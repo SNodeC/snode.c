@@ -85,7 +85,11 @@ int main(int argc, char* argv[]) {
                     std::sregex_iterator it(source.begin(), source.end(), rawSchema);
                     std::sregex_iterator end;
                     for (; it != end; ++it) {
-                        std::string text = std::regex_replace((*it)[1].str(), std::regex("^[ \t\r\n]*\n|\n[ \t\r\n]*$"), "");
+                        std::string text = (*it)[1].str();
+                        if (extension == ".md") {
+                            text = std::regex_replace(text, std::regex("^ *> ?", std::regex_constants::multiline), "");
+                        }
+                        text = std::regex_replace(text, std::regex("^[ \t\r\n]*\n|\n[ \t\r\n]*$"), "");
                         std::size_t indent = std::string::npos;
                         std::istringstream lines(text);
                         for (std::string line; std::getline(lines, line);) {

@@ -100,15 +100,18 @@ namespace apps::mcp {
                 core::SNodeC::init(argc, argv);
                 if (!utils::Config::configRoot.getOption("--daemonize")->as<bool>()) {
                     utils::Config::configRoot.getOption("--daemonize")->check(CLI::IsMember({"false"}));
-                    registerApplication();
-                    snode::log::application("mcp.development").info() << "SNode.C development stdio ready";
-                    endpoint.setOnConnect([&protocolFd](auto*) {
+                    endpoint.setOnConnect([&protocolFd, &registerApplication](auto*) {
                         protocolFd = -1;
+                        registerApplication();
+                        snode::log::application("mcp.development").info() << "SNode.C development stdio ready";
                     });
                     int failure = 0;
                     endpoint.attach(net::stdio::SocketAddress(STDIN_FILENO, protocolFd), [&failure](const auto&, auto state) {
                         if (state != core::socket::State::OK) {
                             failure = state == core::socket::State::DISABLED ? 0 : 1;
+                            if (failure != 0) {
+                                snode::log::application("mcp.development").error() << state.what();
+                            }
                             core::SNodeC::stop();
                         }
                     });
