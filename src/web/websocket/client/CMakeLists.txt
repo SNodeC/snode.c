@@ -39,8 +39,6 @@
 
 cmake_minimum_required(VERSION 3.18)
 
-get_target_property(HTTP_INSTALL_RPATH http-client HTTP_INSTALL_RPATH)
-
 set(WEBSOCKETCLIENT_CPP
     SocketContextUpgrade.cpp SocketContextUpgradeFactory.cpp SubProtocol.cpp
     SubProtocolFactorySelector.cpp
@@ -87,8 +85,7 @@ set_target_properties(
         VERSION ${SNode.C_VERSION}
         SOVERSION ${SNODEC_SOVERSION}
         BUILD_RPATH "${WEBSOCKET_SUBPROTOCOL_COMPILE_LIBDIR}"
-        INSTALL_RPATH
-        "${HTTP_INSTALL_RPATH};${CMAKE_INSTALL_PREFIX}/${HTTP_UPGRADE_INSTALL_LIBDIR}"
+        INSTALL_RPATH "$ORIGIN;$ORIGIN/..;$ORIGIN/../../../.."
         WEBSOCKET_SUBPROTOCOL_COMPILE_LIBDIR
         "${WEBSOCKET_SUBPROTOCOL_COMPILE_LIBDIR}"
         WEBSOCKET_SUBPROTOCOL_INSTALL_LIBDIR

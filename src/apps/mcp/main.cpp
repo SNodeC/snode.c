@@ -56,6 +56,7 @@
 
 #else
 #include "Log.h"
+#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "express/legacy/in/WebApp.h"
 #include "mcp/server/http/Router.h"
@@ -89,35 +90,30 @@ int main(int argc, char* argv[]) {
     app.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
     app.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
     int listenFailure = 0;
-    try {
-        WebApp::init(argc, argv);
-        if (app.getConfig()->Instance::getDisabled()) {
-            core::SNodeC::free();
-            result = 0;
-        } else {
-            apps::mcp::registerDevelopment(server, *config);
-            app.use("/mcp", mcp::server::http::Router(server, *config));
-            app.listen([&listenFailure](const auto& address, const auto& state) {
-                if (state == core::socket::State::OK) {
-                    snode::log::application("mcp.development").info() << "SNode.C development HTTP listening on " << address.toString();
-                } else {
-                    listenFailure = state == core::socket::State::DISABLED ? 0 : 1;
-                    snode::log::application("mcp.development").error() << "HTTP listener unavailable: " << state.what();
-                    core::SNodeC::stop();
-                }
-            });
-            if (core::SNodeC::state() == core::State::STOPPING) {
-                core::SNodeC::free();
-                result = listenFailure;
-            } else {
-                const int loopResult = WebApp::start();
-                result = listenFailure != 0 ? listenFailure : loopResult;
+    WebApp::init(argc, argv);
+    core::EventReceiver::atNextTick([&] {
+        if (core::SNodeC::state() == core::State::RUNNING && !app.getConfig()->Instance::getDisabled()) {
+            try {
+                apps::mcp::registerDevelopment(server, *config);
+                app.use("/mcp", mcp::server::http::Router(server, *config));
+                app.listen([&listenFailure](const auto& address, const auto& state) {
+                    if (state == core::socket::State::OK) {
+                        snode::log::application("mcp.development").info() << "SNode.C development HTTP listening on " << address.toString();
+                    } else {
+                        listenFailure = state == core::socket::State::DISABLED ? 0 : 1;
+                        snode::log::application("mcp.development").error() << "HTTP listener unavailable: " << state.what();
+                        core::SNodeC::stop();
+                    }
+                });
+            } catch (const std::exception& error) {
+                listenFailure = 1;
+                snode::log::application("mcp.development").error() << error.what();
+                core::SNodeC::stop();
             }
         }
-    } catch (const std::exception& error) {
-        snode::log::application("mcp.development").error() << error.what();
-        core::SNodeC::free();
-    }
+    });
+    const int loopResult = WebApp::start();
+    result = listenFailure != 0 ? listenFailure : loopResult;
 #endif
 
     return result;

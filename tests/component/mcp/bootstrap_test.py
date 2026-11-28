@@ -57,6 +57,12 @@ def run(fixture, demo, headers, showcase):
         env = dict(os.environ, XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory)
         wire = json.dumps(request("server/discover", 1)).encode() + b"\n"
         demo_args = ["mcp", "--header-root", headers]
+        for executable in (demo, showcase):
+            command = [executable, "--config-file", "/dev/null"]
+            for option, marker in [("--help", b"Usage:"), ("--version", b"."), ("--show-config", b"log-console")]:
+                result = subprocess.run(command + [option], input=b"", capture_output=True, env=env, timeout=5)
+                assert result.returncode == 2 and not result.stdout and marker in result.stderr, (option, result)
+                assert b"stdio ready" not in result.stderr, (option, result)
         for executable, args in [(fixture, []), (demo, demo_args), (showcase, demo_args)]:
             command = [executable, "--config-file", "/dev/null"]
             refused = subprocess.run(command + ["--daemonize=true"] + args, input=wire, capture_output=True, env=env, timeout=5)
