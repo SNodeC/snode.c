@@ -55,7 +55,9 @@
 #include <csignal>
 #include <functional>
 #include <memory>
+#include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #endif
 namespace {
     class Protocol final : public mcp::client::Mcp {
@@ -88,6 +90,17 @@ namespace {
 
 int main(int argc, char* argv[]) {
     tests::support::TestResult test;
+    char missingPath[] = "/definitely/not/a/program";
+    char* const spawnArguments[] = {missingPath, nullptr};
+    pid_t probe = -1;
+    const int spawnError = ::posix_spawnp(&probe, missingPath, nullptr, nullptr, spawnArguments, environ);
+    int missingStatus = -spawnError;
+    if (spawnError == 0) {
+        test.expectTrue(::waitpid(probe, &missingStatus, 0) == probe && WIFEXITED(missingStatus) && WEXITSTATUS(missingStatus) == 127,
+                        "POSIX spawn may report exec failure as child status 127");
+    } else {
+        test.expectTrue(spawnError == ENOENT, "POSIX spawn reports a missing executable");
+    }
     unsigned exits = 0;
     bool shutdown = false;
     mcp::client::Stdio child("child-lifecycle", [&shutdown]() {
@@ -107,7 +120,7 @@ int main(int argc, char* argv[]) {
     exited = [&](int status) {
         ++exits;
         if (exits == 1) {
-            test.expectTrue(status == -ENOENT, "spawn failure reports errno and releases pipes");
+            test.expectTrue(status == missingStatus, "missing executable reports the platform spawn result and releases pipes");
             child.start({"/bin/true"}, exited);
         } else if (exits == 2) {
             test.expectTrue(WIFEXITED(status) && WEXITSTATUS(status) == 0, "early child EOF is reaped exactly once");
@@ -119,7 +132,7 @@ int main(int argc, char* argv[]) {
             core::SNodeC::stop();
         }
     };
-    child.start({"/definitely/not/a/program"}, exited);
+    child.start({missingPath}, exited);
     core::timer::Timer::singleshotTimer(
         []() {
             core::SNodeC::stop();

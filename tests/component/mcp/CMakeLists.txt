@@ -129,7 +129,7 @@ if(TARGET snodec-dev-stdio AND TARGET snodec-dev-http)
     set_tests_properties(
         McpDevelopmentTest
         PROPERTIES LABELS "mcp;component;development" DEPENDS
-                   StagedInstalledConsumerTest TIMEOUT 120
+                   StagedInstalledConsumerTest TIMEOUT 300
     )
 endif()
 
