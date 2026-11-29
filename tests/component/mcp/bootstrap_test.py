@@ -53,6 +53,42 @@ import tty
 from stdio_test import Client, request
 
 
+def check_pty_response(command, env, wire, ready):
+    master, slave = pty.openpty()
+    tty.setraw(slave)
+    child = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave, env=env)
+    os.close(slave)
+    try:
+        data = b""
+        until = time.monotonic() + 5
+        sent = False
+        complete = False
+        while not complete and child.poll() is None and time.monotonic() < until:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    data += os.read(master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                if not sent and ready in data:
+                    os.write(master, wire)
+                    sent = True
+                complete = sent and any(
+                    line.startswith(b"{") and line.endswith(b"}") for line in data.splitlines()
+                )
+        assert complete, (child.poll(), data)
+        responses = [json.loads(line) for line in data.splitlines() if line.startswith(b"{")]
+        assert any(reply.get("jsonrpc") == "2.0" and reply.get("id") == 1 and "result" in reply
+                   for reply in responses), data
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=5) == 241
+    finally:
+        os.close(master)
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+
+
 def run(fixture, demo, headers, showcase):
     with tempfile.TemporaryDirectory(prefix="mcp-bootstrap-") as directory:
         env = dict(os.environ, XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory)
@@ -100,35 +136,9 @@ def run(fixture, demo, headers, showcase):
                                  input=wire, capture_output=True, env=env, timeout=5)
         assert reparsed.returncode == 2 and reparsed.stdout == b"", reparsed
         assert b"daemonize" in reparsed.stderr and b"AddressSanitizer" not in reparsed.stderr, reparsed.stderr
-        master, slave = pty.openpty()
-        tty.setraw(slave)
-        child = subprocess.Popen([demo, "--config-file", "/dev/null"] + demo_args,
-                                 stdin=slave, stdout=slave, stderr=slave, env=env)
-        os.close(slave)
-        try:
-            os.write(master, wire)
-            data = b""
-            until = time.monotonic() + 5
-            complete = False
-            while not complete and child.poll() is None and time.monotonic() < until:
-                if select.select([master], [], [], 0.1)[0]:
-                    try:
-                        data += os.read(master, 65536)
-                    except OSError as error:
-                        if error.errno != errno.EIO:
-                            raise
-                    complete = b"stdio ready" in data and any(
-                        line.startswith(b"{") and line.endswith(b"}") for line in data.splitlines()
-                    )
-            assert complete, (child.poll(), data)
-            assert any(json.loads(line)["id"] == 1 for line in data.splitlines() if line.startswith(b'{')), data
-            child.send_signal(signal.SIGTERM)
-            assert child.wait(timeout=5) == 241
-        finally:
-            os.close(master)
-            if child.poll() is None:
-                child.kill()
-                child.wait()
+        check_pty_response([demo, "--config-file", "/dev/null"] + demo_args, env, wire, b"stdio ready")
+        check_pty_response([fixture, "--config-file", "/dev/null"],
+                           dict(env, SNODEC_TEST_STDIO_WRITE_EAGAIN="1"), wire, b"MCP fixture ready")
         print("PASS: stdout retention, silent daemon refusal, bootstrap reparse cleanup, shared console pipes and non-quiet tty")
 
 

@@ -39,7 +39,7 @@
 
 find_program(MCP_PYTHON NAMES python3 REQUIRED)
 add_executable(McpStdioFixture StdioFixture.cpp)
-target_link_libraries(McpStdioFixture PRIVATE mcp-app-stdio)
+target_link_libraries(McpStdioFixture PRIVATE mcp-app-stdio ${CMAKE_DL_LIBS})
 add_test(NAME McpStdioTest
          COMMAND ${MCP_PYTHON} -B ${CMAKE_CURRENT_SOURCE_DIR}/stdio_test.py
                  $<TARGET_FILE:McpStdioFixture>
