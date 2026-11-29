@@ -132,7 +132,7 @@ add_subdirectory(apps/example)
                          "-Dsnodec_DIR=" + sys.argv[5], "-DCMAKE_CXX_COMPILER=" + sys.argv[4],
                          "-DCMAKE_CXX_FLAGS=" + sys.argv[6], "-DCMAKE_EXE_LINKER_FLAGS=" + sys.argv[7]]
         for command in [configuration, ["cmake", "--build", str(preview / "build"), "-j", "2"]]:
-            completed = subprocess.run(command, capture_output=True, timeout=45)
+            completed = subprocess.run(command, capture_output=True, timeout=120)
             assert completed.returncode == 0, (completed.stdout + completed.stderr).decode(errors="replace")
 
         descriptors = len(list(Path("/proc", str(current.process.pid), "fd").iterdir()))

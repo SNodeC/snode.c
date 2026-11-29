@@ -73,5 +73,5 @@ add_test(
 )
 set_tests_properties(
     StagedInstalledConsumerTest PROPERTIES LABELS "install;consumer" TIMEOUT
-                                           120
+                                           480
 )

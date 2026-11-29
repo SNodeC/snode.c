@@ -37,6 +37,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -108,11 +109,19 @@ def run(fixture, demo, headers, showcase):
             os.write(master, wire)
             data = b""
             until = time.monotonic() + 5
-            while not any(line.startswith(b'{') and line.endswith(b"}") for line in data.splitlines()) and time.monotonic() < until:
+            complete = False
+            while not complete and child.poll() is None and time.monotonic() < until:
                 if select.select([master], [], [], 0.1)[0]:
-                    data += os.read(master, 65536)
+                    try:
+                        data += os.read(master, 65536)
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                    complete = b"stdio ready" in data and any(
+                        line.startswith(b"{") and line.endswith(b"}") for line in data.splitlines()
+                    )
+            assert complete, (child.poll(), data)
             assert any(json.loads(line)["id"] == 1 for line in data.splitlines() if line.startswith(b'{')), data
-            assert b"stdio ready" in data, data
             child.send_signal(signal.SIGTERM)
             assert child.wait(timeout=5) == 241
         finally:
