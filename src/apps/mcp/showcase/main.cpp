@@ -42,6 +42,7 @@
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 
 #include "Features.h"
+#include "HttpConfig.h"
 #include "Tools.h"
 #include "mcp-config.h"
 #include "mcp/server/Server.h"
@@ -58,7 +59,6 @@
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 #else
-#include "HttpConfig.h"
 #include "Log.h"
 #include "core/SNodeC.h"
 #include "express/legacy/in/WebApp.h"
@@ -82,11 +82,11 @@
 
 namespace {
 
-    void registrations(mcp::server::Server& server, const apps::mcp::DevelopmentConfig& config) {
+    void registrations(mcp::server::Server& server, const apps::mcp::ShowcaseConfig& config) {
         apps::mcp::registerDevelopment(server, config);
         server.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
         apps::mcp::features::registerContent(server);
-        apps::mcp::features::registerInteractions(server);
+        apps::mcp::features::registerInteractions(server, config.getInputTimeout());
         apps::mcp::features::registerResources(server);
     }
 
@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
     int result = 1;
 #ifdef MCP_STDIO
     mcp::server::Server server(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
-    auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::DevelopmentConfig>();
+    auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::ShowcaseConfig>();
     config->setPageSize(3);
     result = apps::mcp::runStdio(argc, argv, server, *config, [&server, config] {
         registrations(server, *config);

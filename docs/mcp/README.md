@@ -59,7 +59,7 @@ The separate showcase HTTP executable provides the synthetic authorization polic
 | `--maximum-message-bytes` | 1048576 | 1–16777216 bytes per message |
 | `--maximum-output-bytes` | 1048576 | 1024–16777216 queued MCP output bytes |
 | `--page-size` | 128 | 1–128; library default remains 128 |
-| `--deadline-ms` | 30000 | 1–300000 ms for ordinary requests |
+| `--deadline-ms` | 30000 | 1–300000 ms for ordinary requests. Legacy input rounds with an explicit input timeout may exceed it. |
 | `--allowed-origin` | Empty | Repeatable exact browser Origin allowlist |
 
 Restart to change the selected header root and search budgets. Header traversal uses descriptor-relative opens, rejects symlinks and `..`, reads regular `.h`/`.hpp` files only, and bounds directory entries to 8192, queued directories to 512, and path depth to 16. A slice processes at most eight directory entries or one 16 KiB read, then yields through `core::timer::Timer::singleshotTimer`. Cancellation and deadlines are checked between slices. This bounds synchronous work; regular-file reads can still wait on the underlying filesystem.

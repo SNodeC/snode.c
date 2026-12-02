@@ -48,6 +48,7 @@
 #include "mcp/server/detail/UriTemplate.h"
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <chrono>
 #include <map>
 #include <set>
 #include <variant>
@@ -124,7 +125,12 @@ namespace mcp::server::detail {
 
         Completion result(Json value) final;
         Completion inputRequired(ClientInputRequired input);
+        Completion inputRequired(ClientInputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout);
         Completion requestsRequired(Json requests, std::optional<std::string> state);
+        Completion
+        requestsRequired(Json requests, std::optional<std::string> state, std::optional<std::chrono::milliseconds> legacyInputTimeout);
+        void armDeadline();
+        void restoreWorkDeadline();
         bool acceptInput(const std::string& key, const Json& value) final;
         Completion error(int code, const std::string& message, Json data = nullptr) final;
         void notify(const std::string& method, Json params);
@@ -135,6 +141,7 @@ namespace mcp::server::detail {
         void expire();
         void listen(Json notifications = Json::object());
 
+        std::optional<utils::Timeval> remainingWork;
         std::optional<ProgressToken> progressToken;
         std::optional<CancelReason> cancellation;
         std::vector<RequestContext::OnCancel> observers;

@@ -71,6 +71,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <initializer_list>
 #include <map>
@@ -158,6 +159,30 @@ namespace mcp::server {
         }
     }
 
+    void detail::Response::armDeadline() {
+        auto previous = std::move(timer);
+        previous.cancel();
+        timer = core::timer::Timer::singleshotTimer(
+            [weak = weak_from_this()] {
+                if (const auto current = weak.lock(); current && !current->done && !current->subscription) {
+                    if (utils::Timeval::currentTime() < current->deadline) {
+                        current->armDeadline();
+                    } else {
+                        current->cancel(CancelReason::Deadline);
+                    }
+                }
+            },
+            std::max(utils::Timeval(), deadline - utils::Timeval::currentTime()));
+    }
+
+    void detail::Response::restoreWorkDeadline() {
+        if (remainingWork) {
+            deadline = utils::Timeval::currentTime() + *remainingWork;
+            remainingWork.reset();
+            armDeadline();
+        }
+    }
+
     void detail::Response::expire() {
         if (!done && utils::Timeval::currentTime() >= deadline && !subscription) {
             cancel(CancelReason::Deadline);
@@ -219,19 +244,32 @@ namespace mcp::server {
     }
 
     Completion detail::Response::inputRequired(ClientInputRequired input) {
+        return inputRequired(std::move(input), std::nullopt);
+    }
+
+    Completion detail::Response::inputRequired(ClientInputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout) {
         Json requests = Json::object();
         for (const auto& [key, request] : input.requests) {
             requests[key] = mcp::detail::encodeInput(request);
         }
-        return requestsRequired(std::move(requests), std::move(input.requestState));
+        return requestsRequired(std::move(requests), std::move(input.requestState), legacyInputTimeout);
     }
 
     Completion detail::Response::requestsRequired(Json requests, std::optional<std::string> state) {
+        return requestsRequired(std::move(requests), std::move(state), std::nullopt);
+    }
+
+    Completion detail::Response::requestsRequired(Json requests,
+                                                  std::optional<std::string> state,
+                                                  std::optional<std::chrono::milliseconds> legacyInputTimeout) {
         Completion completion = Completion::Inactive;
         const auto keep = weak_from_this().lock();
         expire();
         if (!done) {
-            if (!requests.is_object() || requests.size() > 16 || (requests.empty() && !state) || (state && state->size() > 16384)) {
+            if (legacyInputTimeout &&
+                (*legacyInputTimeout <= std::chrono::milliseconds::zero() || *legacyInputTimeout > std::chrono::hours(24))) {
+                completion = error(-32603, "Client input timeout must be between 1 and 86400000 milliseconds");
+            } else if (!requests.is_object() || requests.size() > 16 || (requests.empty() && !state) || (state && state->size() > 16384)) {
                 completion = error(-32603, "Invalid continuation size or missing input/state");
             } else {
                 Json value{{"resultType", "input_required"}};
@@ -309,6 +347,12 @@ namespace mcp::server {
                                 if (const auto store = record->store.lock()) {
                                     store->input(record, value);
                                 }
+                            } else if (legacyInputTimeout) {
+                                const auto now = utils::Timeval::currentTime();
+                                remainingWork = std::max(utils::Timeval(), deadline - now);
+                                const utils::Timeval requestedWait(std::chrono::duration<double>(*legacyInputTimeout).count());
+                                deadline = now + std::max(*remainingWork, requestedWait);
+                                armDeadline();
                             }
                             clientRequests = value["inputRequests"];
                             inputResponses.clear();
@@ -421,10 +465,11 @@ namespace mcp::server {
             cancellation = reason;
             auto callbacks = std::move(observers);
             if (reason == CancelReason::Deadline) {
+                const char* message = remainingWork ? "Client input timed out" : "Request deadline exceeded";
                 if (toolRequest) {
-                    result({{"isError", true}, {"content", {{{"type", "text"}, {"text", "Request deadline exceeded"}}}}});
+                    result({{"isError", true}, {"content", {{{"type", "text"}, {"text", message}}}}});
                 } else {
-                    error(-32603, "Request deadline exceeded");
+                    error(-32603, message);
                 }
             } else if (reason == CancelReason::Shutdown && subscription && closure == SubscriptionClosure::Complete) {
                 result({{"_meta", {{subscriptionKey, id}}}});
@@ -693,14 +738,7 @@ namespace mcp::server {
         reply->principal = std::move(principal);
         reply->channel = channel;
         if (era == ProtocolEra::Initialization20251125 || method != "subscriptions/listen") {
-            const std::weak_ptr<Response> weak = reply;
-            reply->timer = core::timer::Timer::singleshotTimer(
-                [weak] {
-                    if (const auto current = weak.lock()) {
-                        current->cancel(CancelReason::Deadline);
-                    }
-                },
-                timeout);
+            reply->armDeadline();
         }
 
         try {
@@ -1334,6 +1372,13 @@ namespace mcp::server {
     Completion Reply<Result>::inputRequired(InputRequired input)
         requires(!std::is_same_v<Result, CompletionResult>)
     {
+        return inputRequired(std::move(input), std::nullopt);
+    }
+
+    template <class Result>
+    Completion Reply<Result>::inputRequired(InputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout)
+        requires(!std::is_same_v<Result, CompletionResult>)
+    {
         ClientInputRequired mixed{{}, std::move(input.requestState)};
         for (auto& [key, item] : input.requests) {
             std::visit(
@@ -1342,14 +1387,21 @@ namespace mcp::server {
                 },
                 item);
         }
-        return clientInputRequired(std::move(mixed));
+        return clientInputRequired(std::move(mixed), legacyInputTimeout);
     }
 
     template <class Result>
     Completion Reply<Result>::clientInputRequired(ClientInputRequired input)
         requires(!std::is_same_v<Result, CompletionResult>)
     {
-        return impl->inputRequired(std::move(input));
+        return clientInputRequired(std::move(input), std::nullopt);
+    }
+
+    template <class Result>
+    Completion Reply<Result>::clientInputRequired(ClientInputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout)
+        requires(!std::is_same_v<Result, CompletionResult>)
+    {
+        return impl->inputRequired(std::move(input), legacyInputTimeout);
     }
 
     template <class Result>

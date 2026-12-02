@@ -76,7 +76,8 @@ namespace mcp::server {
                 return error.empty() && !std::isfinite(std::stod(value)) ? "Finite deadline required" : error;
             },
             range.get_description());
-        impl->deadline = addOption("--deadline-ms", "Ordinary request deadline", "milliseconds", 30000.0, deadline);
+        impl->deadline =
+            addOption("--deadline-ms", "Ordinary request deadline (legacy input rounds may exceed it)", "milliseconds", 30000.0, deadline);
         impl->origins =
             addOptionVariable(
                 "--allowed-origin", impl->allowedOrigins, "Exact allowed browser Origin (repeatable)", "origin", CLI::Validator())

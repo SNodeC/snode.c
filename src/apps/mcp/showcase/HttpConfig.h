@@ -53,13 +53,23 @@ namespace utils {
 }
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
+#include <chrono>
 #include <cstddef>
 #include <string>
 #endif
 
 namespace apps::mcp {
 
-    class HttpConfig final : public DevelopmentConfig {
+    class ShowcaseConfig : public DevelopmentConfig {
+    public:
+        explicit ShowcaseConfig(utils::SubCommand* parent);
+        std::chrono::milliseconds getInputTimeout() const;
+
+    private:
+        CLI::Option* inputTimeout;
+    };
+
+    class HttpConfig final : public ShowcaseConfig {
     public:
         explicit HttpConfig(utils::SubCommand* parent, bool tls = false);
         ~HttpConfig() override;

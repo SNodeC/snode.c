@@ -436,6 +436,7 @@ namespace mcp::server {
                                         store->working(task);
                                     }
                                 }
+                                response->restoreWorkDeadline();
                                 const auto resume = response->resume;
                                 resume();
                             }
