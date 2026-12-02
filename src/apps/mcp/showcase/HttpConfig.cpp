@@ -44,10 +44,22 @@
 #include "Tools.h"
 #include "utils/CLI11.hpp"
 
+#include <chrono>
+
 namespace apps::mcp {
 
+    ShowcaseConfig::ShowcaseConfig(utils::SubCommand* parent)
+        : DevelopmentConfig(parent)
+        , inputTimeout(addOption(
+              "--input-timeout-ms", "Minimum wait budget for a legacy input round", "milliseconds", 120000, CLI::Range(1, 86400000))) {
+    }
+
+    std::chrono::milliseconds ShowcaseConfig::getInputTimeout() const {
+        return std::chrono::milliseconds(inputTimeout->as<int>());
+    }
+
     HttpConfig::HttpConfig(utils::SubCommand* parent, bool tls)
-        : DevelopmentConfig(parent) {
+        : ShowcaseConfig(parent) {
         setPageSize(3);
         token = addOption("--demo-token", "Optional demo bearer token; empty disables auth", "token", std::string{}, CLI::Validator{});
         issuer =

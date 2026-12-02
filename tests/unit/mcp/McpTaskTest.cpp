@@ -51,6 +51,7 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -225,6 +226,22 @@ int main(int argc, char* argv[]) {
         test.expectTrue(last(call(Era::PerRequest20260728, "tasks/get", {{"taskId", inputId}}))["result"]["result"]["content"][0]["text"] ==
                             "approved",
                         "task input resumes the existing asynchronous reply handler");
+        const auto inputTask = call(Era::Initialization20251125,
+                                    "tools/call",
+                                    {{"name", "job"}, {"task", Json::object()}, {"arguments", {{"ttl", 5000}}}},
+                                    true,
+                                    channel);
+        const auto taskRecord = inputTask.first->task.lock();
+        test.expectTrue(taskRecord != nullptr, "legacy input uses a stored task");
+        if (taskRecord) {
+            const auto expires = taskRecord->expires;
+            const auto input = pending.back()->inputRequired(
+                {{{"approve", mcp::FormInput{"Approve", {{"type", "object"}, {"properties", Json::object()}}}}}}, std::chrono::hours(24));
+            test.expectTrue(input == mcp::Completion::Accepted, "legacy task accepts the input round");
+            test.expectTrue(taskRecord->expires == expires && taskRecord->execution->deadline == expires,
+                            "legacy task input keeps its original task TTL");
+        }
+
         auto expiring = call(Era::PerRequest20260728, "tools/call", {{"name", "job"}, {"arguments", {{"ttl", 1}}}}, true, channel);
         const auto expiredId = last(expiring)["result"]["taskId"];
         auto check = core::timer::Timer::singleshotTimer(

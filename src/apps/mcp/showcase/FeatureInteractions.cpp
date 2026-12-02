@@ -51,6 +51,7 @@
 #include "mcp/server/Server.h"
 #include "utils/Uuid.h"
 
+#include <chrono>
 #include <cmath>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -205,9 +206,10 @@ namespace apps::mcp::features {
 
         class InputTool final : public Tool {
         public:
-            explicit InputTool(std::string mode)
+            InputTool(std::string mode, std::chrono::milliseconds inputTimeout)
                 : Tool(inputDefinition(mode))
                 , mode(std::move(mode))
+                , inputTimeout(inputTimeout)
                 , form(labelSchema()) {
             }
 
@@ -235,11 +237,12 @@ namespace apps::mcp::features {
                         input.requests["first"] =
                             UrlInput{"Acknowledge this demonstration URL; no login is performed.", "https://example.com/"};
                     }
-                    reply->inputRequired(std::move(input));
+                    reply->inputRequired(std::move(input), inputTimeout);
                 } else if (mode == "rounds" && state == std::optional<std::string>{"first"}) {
                     const auto* first = call.context.getInputResponse("first", form);
                     if (first != nullptr && first->action == ElicitationAction::Accept) {
-                        reply->inputRequired(InputRequired{{{"second", FormInput{"Confirm with a second label.", form}}}, "second"});
+                        reply->inputRequired(InputRequired{{{"second", FormInput{"Confirm with a second label.", form}}}, "second"},
+                                             inputTimeout);
                     } else {
                         reply->result(ToolResult::json(inputResult(first)));
                     }
@@ -264,6 +267,7 @@ namespace apps::mcp::features {
 
         private:
             std::string mode;
+            std::chrono::milliseconds inputTimeout;
             Json form;
         };
 
@@ -527,7 +531,7 @@ namespace apps::mcp::features {
         };
     } // namespace
 
-    void registerInteractions(Server& server) {
+    void registerInteractions(Server& server, std::chrono::milliseconds inputTimeout) {
         server.tool(std::make_shared<SamplingTool>());
         server.tool(std::make_shared<ClientTaskTool>());
         server.tool(std::make_shared<PingTool>());
@@ -536,7 +540,7 @@ namespace apps::mcp::features {
         server.tool(std::make_shared<WorkTool>("task.optional", TaskSupport::Optional));
         server.tool(std::make_shared<WorkTool>("task.required", TaskSupport::Required));
         for (const auto& mode : {"form", "url", "rounds", "parallel", "task"}) {
-            server.tool(std::make_shared<InputTool>(mode));
+            server.tool(std::make_shared<InputTool>(mode, inputTimeout));
         }
         server.resource(std::make_shared<InputResource>());
         server.prompt(std::make_shared<InputPrompt>());

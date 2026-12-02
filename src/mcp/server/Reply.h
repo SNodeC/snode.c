@@ -47,6 +47,7 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -76,11 +77,17 @@ namespace mcp::server {
         Completion error(ErrorCode code, std::string message, Json data = nullptr);
         /// Request input using the negotiated era and advertised client modes.
         /// Modern: complete with input_required. Legacy: resume the same handler after nested RPC responses.
+        /// A positive legacyInputTimeout sets the wait budget for this ordinary legacy input round.
+        /// Task-backed requests retain their task TTL. Modern continuations return immediately.
         /// Accepted means input was requested; legacy callers must await the resumed handler, not complete again.
         Completion inputRequired(InputRequired input)
             requires(!std::is_same_v<Result, CompletionResult>);
+        Completion inputRequired(InputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout)
+            requires(!std::is_same_v<Result, CompletionResult>);
         /// Mixed elicitation/sampling/roots round; retains the existing request lifetime.
         Completion clientInputRequired(ClientInputRequired input)
+            requires(!std::is_same_v<Result, CompletionResult>);
+        Completion clientInputRequired(ClientInputRequired input, std::optional<std::chrono::milliseconds> legacyInputTimeout)
             requires(!std::is_same_v<Result, CompletionResult>);
         /// Legacy reverse requests, including client-owned task lifecycle and ping.
         /// Low-level untyped escape hatch; prefer clientInputRequired for typed client inputs.

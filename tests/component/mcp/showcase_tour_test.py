@@ -86,6 +86,12 @@ def run():
                 "completion.prompt", "completion.template", "notifications.summary"}
             features = {entry["feature"] for entry in steps}
             if era == "2025-11-25":
+                task_start = next(index for index, entry in enumerate(values)
+                                  if entry.get("feature") == "input.task" and "request" in entry)
+                task_result = next(index for index, entry in enumerate(values)
+                                   if entry.get("feature") == "input.task" and "outcome" in entry)
+                task_inputs = [entry for entry in values[task_start + 1:task_result] if "elicitation" in entry]
+                assert len(task_inputs) == 1 and task_inputs[0]["mode"] == "form", task_inputs
                 assert features >= {"client.ping", "server.ping", "input.url.required",
                     "client.task.sampling.result", "client.task.sampling.cancel",
                     "client.task.elicitation.result", "client.task.elicitation.cancel"}

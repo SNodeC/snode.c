@@ -46,6 +46,7 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <chrono>
 #include <string>
 
 #endif
@@ -59,7 +60,7 @@ namespace apps::mcp::features {
     ::mcp::Json schema(const std::string& text);
     ::mcp::server::ToolDefinition toolDefinition(std::string name, std::string description, ::mcp::Json input);
     void registerContent(::mcp::server::Server& server);
-    void registerInteractions(::mcp::server::Server& server);
+    void registerInteractions(::mcp::server::Server& server, std::chrono::milliseconds inputTimeout);
     void registerResources(::mcp::server::Server& server);
 
 } // namespace apps::mcp::features
