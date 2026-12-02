@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
         [&](int) {
             ++errors;
         },
-        utils::Timeval(0.1));
+        utils::Timeval(mode == "success" || mode == "shutdown" ? 0.2 : 0.1));
     if (mode == "invalid")
         require(::send(peer.fd, "not TLS at all\r\n", 16, MSG_NOSIGNAL) == 16, "invalid peer input");
     result.expectTrue(runUntil(

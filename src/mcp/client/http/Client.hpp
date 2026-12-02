@@ -310,7 +310,7 @@ namespace mcp::client::http {
                         exchange->status = response->statusCode;
                         exchange->sse = web::http::ciContains(response->get("Content-Type"), "text/event-stream");
                         exchange->reusable = !exchange->get && !exchange->sse && response->httpMajor == 1 && response->httpMinor == 1 &&
-                                             !web::http::ciContains(response->get("Connection"), "close");
+                                             exchange->status != "0" && !web::http::ciContains(response->get("Connection"), "close");
                         if (!response->get("Mcp-Session-Id").empty()) {
                             self->session = response->get("Mcp-Session-Id");
                         }
@@ -345,7 +345,7 @@ namespace mcp::client::http {
                 },
                 [weak, exchange, request]() {
                     if (const auto self = weak.lock()) {
-                        if (!exchange->sse) {
+                        if (!exchange->sse && !(exchange->completed && exchange->status == "0")) {
                             if (!exchange->json.empty()) {
                                 self->message(exchange, exchange->json);
                             } else if (!exchange->accepted() || (!exchange->id.is_null() && !exchange->method.empty())) {

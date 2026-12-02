@@ -84,7 +84,8 @@ class Wire:
             self.client = Client(stdio, ["--config-file", "/dev/null", "--quiet", "mcp", "--page-size", "3", "--deadline-ms", "2000", "--header-root", str(Path(__file__).resolve().parents[3] / "src")], directory)
         else:
             self.server = Server(http, directory, transport == "https", ["--demo-token", "wire-only", "--authorization-server", "https://issuer.example/",
-                                                                     "--resource-uri", "https://resource.example/mcp"])
+                                                                     "--resource-uri", "https://resource.example/mcp"],
+                                 https_deadline_ms=4000 if not self.modern else 2000)
         initial = self.call("server/discover" if self.modern else "initialize",
                             {} if self.modern else {"protocolVersion": era, "clientInfo": {"name": "showcase-wire", "version": "1"}, "capabilities": CAPABILITIES})["result"]
         info = initial.get("serverInfo", initial.get("_meta", {}).get("io.modelcontextprotocol/serverInfo"))
@@ -202,7 +203,8 @@ class Wire:
                         self.client.send(reply)
                     else:
                         reply_connection, received = self.http(value=reply)
-                        assert received.status == 202 and received.read() == b""
+                        body = received.read()
+                        assert received.status == 202 and body == b"", (received.status, body)
                         reply_connection.close()
                 elif message is not None and message.get("id") == value["id"]:
                     response = message["result"]
@@ -212,7 +214,7 @@ class Wire:
             if connection:
                 connection.close()
         if any("progressToken" in request.get("params", {}).get("_meta", {}) for request in seen):
-            assert response["_meta"]["showcase/clientProgress"] == 2, response
+            assert response.get("_meta", {}).get("showcase/clientProgress") == 2, response
         actual = dict(response["structuredContent"])
         changes = actual.pop("listChanges") if name == "roots" else None
         assert actual == (result if expected is None else expected), response

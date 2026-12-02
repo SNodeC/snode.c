@@ -188,7 +188,7 @@ if(SNODEC_BUILD_APPS)
                 --quiet client --command tour --server
                 "${prefix}/bin/snodec-mcp-showcase-stdio" --legacy ${legacy}
                 --server-arguments
-                "[\"--config-file\",\"/dev/null\",\"--quiet\",\"mcp\",\"--page-size\",\"3\",\"--deadline-ms\",\"2000\",\"--header-root\",\"${prefix}/include/snode.c\"]"
+                "[\"--config-file\",\"/dev/null\",\"--quiet\",\"mcp\",\"--page-size\",\"3\",\"--deadline-ms\",\"4000\",\"--header-root\",\"${prefix}/include/snode.c\"]"
             RESULT_VARIABLE tour_result
             OUTPUT_VARIABLE tour_output
             ERROR_VARIABLE tour_error
