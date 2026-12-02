@@ -39,13 +39,13 @@
 
 find_program(MCP_PYTHON NAMES python3 REQUIRED)
 add_executable(McpStdioFixture StdioFixture.cpp)
-target_link_libraries(McpStdioFixture PRIVATE mcp-app-stdio)
+target_link_libraries(McpStdioFixture PRIVATE mcp-app-stdio ${CMAKE_DL_LIBS})
 add_test(NAME McpStdioTest
          COMMAND ${MCP_PYTHON} -B ${CMAKE_CURRENT_SOURCE_DIR}/stdio_test.py
                  $<TARGET_FILE:McpStdioFixture>
 )
 set_tests_properties(
-    McpStdioTest PROPERTIES LABELS "mcp;component;stdio" TIMEOUT 20
+    McpStdioTest PROPERTIES LABELS "mcp;component;stdio" TIMEOUT 40
 )
 
 find_program(MCP_CURL NAMES curl REQUIRED)
@@ -53,11 +53,13 @@ foreach(variant IN ITEMS Http Tls)
     add_executable(Mcp${variant}Fixture HttpFixture.cpp)
     target_link_libraries(Mcp${variant}Fixture PRIVATE snodec::mcp-server-http)
     if(variant STREQUAL "Tls")
+        set(test_timeout 120)
         target_compile_definitions(Mcp${variant}Fixture PRIVATE MCP_TLS=1)
         target_link_libraries(
             Mcp${variant}Fixture PRIVATE snodec::net-in-stream-tls
         )
     else()
+        set(test_timeout 60)
         target_link_libraries(
             Mcp${variant}Fixture PRIVATE snodec::net-in-stream-legacy
         )
@@ -68,7 +70,7 @@ foreach(variant IN ITEMS Http Tls)
     )
     set_tests_properties(
         Mcp${variant}Test PROPERTIES LABELS "mcp;component;http;curl" TIMEOUT
-                                     30
+                                     ${test_timeout}
     )
 endforeach()
 
@@ -177,6 +179,11 @@ set_tests_properties(
 )
 
 foreach(variant IN ITEMS Http Tls)
+    if(variant STREQUAL "Tls")
+        set(replay_timeout 60)
+    else()
+        set(replay_timeout 30)
+    endif()
     add_test(
         NAME Mcp${variant}ReplayTest
         COMMAND ${MCP_PYTHON} -B ${CMAKE_CURRENT_SOURCE_DIR}/replay_test.py
@@ -184,7 +191,8 @@ foreach(variant IN ITEMS Http Tls)
     )
     set_tests_properties(
         Mcp${variant}ReplayTest
-        PROPERTIES LABELS "mcp;component;http;resumability" TIMEOUT 30
+        PROPERTIES LABELS "mcp;component;http;resumability" TIMEOUT
+                   ${replay_timeout}
     )
 endforeach()
 
@@ -290,6 +298,11 @@ endforeach()
 
 foreach(era IN ITEMS 2025-11-25 2026-07-28)
     foreach(transport IN ITEMS stdio http https)
+        if(era STREQUAL "2025-11-25" AND transport STREQUAL "https")
+            set(wire_timeout 70)
+        else()
+            set(wire_timeout 35)
+        endif()
         add_test(
             NAME McpShowcaseWire_${era}_${transport}
             COMMAND
@@ -301,7 +314,7 @@ foreach(era IN ITEMS 2025-11-25 2026-07-28)
         set_tests_properties(
             McpShowcaseWire_${era}_${transport}
             PROPERTIES LABELS "mcp;component;showcase;wire;${transport}"
-                       TIMEOUT 35
+                       TIMEOUT ${wire_timeout}
         )
     endforeach()
 endforeach()

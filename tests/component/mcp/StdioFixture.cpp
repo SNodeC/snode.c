@@ -64,6 +64,11 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <atomic>
+#include <cerrno>
+#include <cstddef>
+#include <cstdlib>
+#include <dlfcn.h>
 #include <exception>
 #include <fcntl.h>
 #include <fstream>
@@ -79,6 +84,23 @@
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 using mcp::server::ToolResult;
+
+namespace {
+    std::atomic<int> writeWouldBlockFd{-1};
+} // namespace
+
+// Report a single transient failure after the protocol writer has been armed.
+extern "C" ssize_t write(int fd, const void* bytes, std::size_t size) {
+    static const auto real = reinterpret_cast<decltype(&::write)>(dlsym(RTLD_NEXT, "write"));
+    int expected = fd;
+    ssize_t result = -1;
+    if (fd >= 0 && writeWouldBlockFd.compare_exchange_strong(expected, -1)) {
+        errno = EAGAIN;
+    } else {
+        result = real(fd, bytes, size);
+    }
+    return result;
+}
 
 int main(int argc, char* argv[]) {
     const auto objectSchema = nlohmann::ordered_json::parse(R"json(
@@ -96,6 +118,10 @@ int main(int argc, char* argv[]) {
     mcp::server::Server server("stdio-fixture", "test-version");
     int result = 1;
     int protocolFd = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
+    const bool injectWriteWouldBlock = std::getenv("SNODEC_TEST_STDIO_WRITE_EAGAIN") != nullptr;
+    if (injectWriteWouldBlock) {
+        writeWouldBlockFd = protocolFd;
+    }
     apps::mcp::configureStdioConsole(protocolFd);
     if (protocolFd >= 0 && ::dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) {
         using Endpoint =
@@ -178,6 +204,10 @@ int main(int argc, char* argv[]) {
 
     if (protocolFd >= 0) {
         ::close(protocolFd);
+    }
+
+    if (injectWriteWouldBlock && writeWouldBlockFd.load() >= 0) {
+        result = 1;
     }
 
     return result;

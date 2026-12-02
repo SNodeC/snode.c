@@ -49,7 +49,7 @@ import time
 
 
 class Server:
-    def __init__(self, executable, directory, tls=False, extra=(), header_roots=None):
+    def __init__(self, executable, directory, tls=False, extra=(), header_roots=None, https_deadline_ms=2000):
         self.tls = tls
         self.directory = Path(directory)
         self.log_path = self.directory / "server.log"
@@ -65,7 +65,7 @@ class Server:
                             "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost", "-keyout", str(key), "-out", str(self.cert), "-days", "1"],
                            check=True, capture_output=True)
             args += ["mcp-https", "local", "--host", "127.0.0.1", "--port", "0", "tls", "--cert", str(self.cert), "--cert-key", str(key),
-                     "mcp", "--page-size", "3", "--deadline-ms", "2000", "--allowed-origin", "http://localhost:3000", "--header-root", str(roots[1])] + list(extra)
+                     "mcp", "--page-size", "3", "--deadline-ms", str(https_deadline_ms), "--allowed-origin", "http://localhost:3000", "--header-root", str(roots[1])] + list(extra)
         self.process = subprocess.Popen(args, stdout=self.log, stderr=self.log,
                                         env=dict(os.environ, XDG_CONFIG_HOME=str(self.directory), XDG_STATE_HOME=str(self.directory)))
         ports = {}

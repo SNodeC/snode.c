@@ -140,10 +140,10 @@ namespace core::socket::stream {
                     drainPending = false;
                     onDrain();
                 }
-            } else if ((errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) && isSuspended()) {
-                resume();
-            } else {
+            } else if (retWrite == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
                 onStatus(retWrite == 0 ? 0 : errno);
+            } else if (isSuspended()) {
+                resume();
             }
         } else {
             if (!isSuspended()) {
