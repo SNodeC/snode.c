@@ -43,11 +43,13 @@
 
 #include "mcp/server/Server.h"
 
+#include <chrono>
+
 int main() {
     mcp::server::Server server(apps::mcp::features::implementation("installed"));
     server.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
     apps::mcp::features::registerContent(server);
-    apps::mcp::features::registerInteractions(server);
+    apps::mcp::features::registerInteractions(server, std::chrono::seconds{120});
     apps::mcp::features::registerResources(server);
     return 0;
 }
