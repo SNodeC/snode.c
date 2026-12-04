@@ -53,6 +53,7 @@
 #include <mysql.h>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <utility>
 
 // IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
@@ -70,7 +71,7 @@ std::string timeToString(std::chrono::time_point<std::chrono::system_clock> time
     auto in_time_t = std::chrono::system_clock::to_time_t(time);
     std::stringstream ss;
     ss << std::put_time(std::localtime(&in_time_t), "%Y-%m-%d %X");
-    return ss.str();
+    return std::move(ss).str();
 }
 
 std::string getNewUUID() {

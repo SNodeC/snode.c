@@ -58,6 +58,7 @@ namespace iot::mqtt::server::broker {
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -85,10 +86,10 @@ namespace iot::mqtt::server::broker {
         public:
             explicit TopicLevel(iot::mqtt::server::broker::Broker* broker);
 
-            void retain(const Message& message, std::string topic);
-            bool release(std::string topic);
+            void retain(Message&& message, std::string_view topic);
+            bool release(std::string_view topic);
 
-            void appear(const std::string& clientId, std::string topic, uint8_t qoS);
+            void appear(const std::string& clientId, std::string_view topic, uint8_t qoS);
 
             std::list<std::pair<std::string, std::pair<std::string, uint8_t>>> getRetainTree() const;
 

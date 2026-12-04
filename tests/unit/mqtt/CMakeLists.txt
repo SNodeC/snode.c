@@ -23,3 +23,14 @@ set_tests_properties(
     MqttLifecycleTest PROPERTIES LABELS "unit;mqtt;protocol;lifecycle;log"
                                  TIMEOUT 10
 )
+
+snodec_add_test(MqttOwnershipTest MqttOwnershipTest.cpp)
+target_include_directories(MqttOwnershipTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    MqttOwnershipTest PRIVATE snodec-test-support snodec::mqtt-server
+                              snodec::logger
+)
+set_tests_properties(
+    MqttOwnershipTest PROPERTIES LABELS "unit;mqtt;ownership;retained" TIMEOUT
+                                 5
+)

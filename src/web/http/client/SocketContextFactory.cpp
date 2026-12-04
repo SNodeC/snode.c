@@ -47,6 +47,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <string>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -55,8 +56,16 @@ namespace web::http::client {
     SocketContextFactory::SocketContextFactory(const std::function<void(const std::shared_ptr<MasterRequest>&)>& onHttpConnected,
                                                const std::function<void(const std::shared_ptr<MasterRequest>&)>& onHttpDisconnected,
                                                const std::function<net::config::ConfigInstance&()>& getConfigInstance)
-        : onHttpConnected(onHttpConnected)
-        , onHttpDisconnected(onHttpDisconnected)
+        : SocketContextFactory(std::function<void(const std::shared_ptr<MasterRequest>&)>(onHttpConnected),
+                               std::function<void(const std::shared_ptr<MasterRequest>&)>(onHttpDisconnected),
+                               getConfigInstance) {
+    }
+
+    SocketContextFactory::SocketContextFactory(std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
+                                               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected,
+                                               const std::function<net::config::ConfigInstance&()>& getConfigInstance)
+        : onHttpConnected(std::move(onHttpConnected))
+        , onHttpDisconnected(std::move(onHttpDisconnected))
         , configInstance(getConfigInstance()) {
     }
 

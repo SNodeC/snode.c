@@ -16,3 +16,7 @@ The public logging API and the format of its semantic text output.
 - [Public logging API](public-api.md#banner)
 - [Semantic text output format](text-output-format.md#banner)
 <!-- snodec:end section-pages -->
+
+## Performance analysis
+
+[Logging performance analysis and open issues](performance-analysis.md) records the MQTT profiling measurements and the three pending copy and allocation optimizations.

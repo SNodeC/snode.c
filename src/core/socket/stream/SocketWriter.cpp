@@ -93,6 +93,10 @@ namespace core::socket::stream {
         return totalQueued;
     }
 
+    std::size_t SocketWriter::queuedBytes() const {
+        return totalQueued - totalSent;
+    }
+
     void SocketWriter::writeEvent() {
         if (writeActivationBlocked) {
             if (isEnabled() && !isSuspended()) {
@@ -117,15 +121,16 @@ namespace core::socket::stream {
     }
 
     void SocketWriter::doWrite() {
-        if (!writePuffer.empty()) {
-            const std::size_t writeLen = (writePuffer.size() < blockSize) ? writePuffer.size() : blockSize;
-            const ssize_t retWrite = write(writePuffer.data(), writeLen);
+        const std::size_t queued = queuedBytes();
+        if (queued != 0) {
+            const std::size_t writeLen = std::min(queued, blockSize);
+            const ssize_t retWrite = write(writePuffer.data() + writePuffer.size() - queued, writeLen);
 
             if (retWrite > 0) {
                 totalSent += static_cast<std::size_t>(retWrite);
-                writePuffer.erase(writePuffer.begin(), writePuffer.begin() + retWrite);
-
-                if (writePuffer.capacity() > writePuffer.size() * 2) {
+                const std::size_t remaining = queuedBytes();
+                if (writePuffer.capacity() - remaining > remaining) {
+                    writePuffer.erase(writePuffer.begin(), writePuffer.end() - static_cast<std::ptrdiff_t>(remaining));
                     writePuffer.shrink_to_fit();
                 }
 
@@ -136,7 +141,7 @@ namespace core::socket::stream {
                 resumeSourceAtLowWatermark();
                 span();
 
-                if (drainPending && isEnabled() && !shutdownInProgress && !markShutdown && writePuffer.size() <= writeQueueLowWatermark) {
+                if (drainPending && isEnabled() && !shutdownInProgress && !markShutdown && queuedBytes() <= writeQueueLowWatermark) {
                     drainPending = false;
                     onDrain();
                 }
@@ -172,9 +177,13 @@ namespace core::socket::stream {
         } else if (!isEnabled()) {
             log().warn("Send while not enabled");
         } else {
-            const bool wasEmpty = writePuffer.empty();
+            const std::size_t queued = queuedBytes();
+            const bool wasEmpty = queued == 0;
 
             if (chunkLen != 0) {
+                if (writePuffer.size() != queued && chunkLen > writePuffer.capacity() - writePuffer.size()) {
+                    writePuffer.erase(writePuffer.begin(), writePuffer.end() - static_cast<std::ptrdiff_t>(queued));
+                }
                 writePuffer.insert(writePuffer.end(), chunk, chunk + chunkLen);
                 totalQueued += chunkLen;
             }
@@ -184,7 +193,7 @@ namespace core::socket::stream {
             }
 
             suspendSourceAtHighWatermark();
-            writable = writePuffer.size() < effectiveWriteQueueHighWatermark;
+            writable = queuedBytes() < effectiveWriteQueueHighWatermark;
         }
 
         return writable;
@@ -226,7 +235,7 @@ namespace core::socket::stream {
     }
 
     void SocketWriter::suspendSourceAtHighWatermark() {
-        if (writePuffer.size() >= effectiveWriteQueueHighWatermark) {
+        if (queuedBytes() >= effectiveWriteQueueHighWatermark) {
             drainPending = true;
             if (source != nullptr && !sourceSuspended) {
                 source->suspend();
@@ -236,7 +245,7 @@ namespace core::socket::stream {
     }
 
     void SocketWriter::resumeSourceAtLowWatermark() {
-        if (!shutdownInProgress && !markShutdown && source != nullptr && sourceSuspended && writePuffer.size() <= writeQueueLowWatermark) {
+        if (!shutdownInProgress && !markShutdown && source != nullptr && sourceSuspended && queuedBytes() <= writeQueueLowWatermark) {
             sourceSuspended = false;
             source->resume();
         }
@@ -261,7 +270,7 @@ namespace core::socket::stream {
 
     void SocketWriter::unblockWriteActivation() {
         writeActivationBlocked = false;
-        if (isEnabled() && !writePuffer.empty()) {
+        if (isEnabled() && queuedBytes() != 0) {
             resume();
             span();
         }
@@ -276,7 +285,7 @@ namespace core::socket::stream {
             shutdownInProgress = true;
 
             SocketWriter::onShutdown = onShutdown;
-            if (writePuffer.empty()) {
+            if (queuedBytes() == 0) {
                 log().trace("Write shutdown started");
                 doWriteShutdown(onShutdown);
             } else {

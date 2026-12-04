@@ -116,12 +116,15 @@ namespace core::socket::stream {
         void suspendSourceAtHighWatermark();
         void resumeSourceAtLowWatermark();
         void updateEffectiveHighWatermark();
+        std::size_t queuedBytes() const;
 
         std::function<void(int)> onStatus;
 
     protected:
         std::function<void()> onShutdown;
 
+        // Unsent bytes form the suffix of this storage; its prefix may already be sent.
+        // The unsent length is getTotalQueued() - getTotalSent().
         std::vector<char> writePuffer;
 
         bool shutdownInProgress = false;

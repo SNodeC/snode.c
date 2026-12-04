@@ -138,7 +138,7 @@ namespace CLI {
                 out << quoteJson(values[i]);
             }
             out << ']';
-            return out.str();
+            return std::move(out).str();
         }
 
         std::string optionKey(const std::string& prefix, const Option* opt) {
@@ -399,7 +399,7 @@ namespace CLI {
                 }
             }
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     CLI11_INLINE std::string
@@ -494,7 +494,7 @@ namespace CLI {
 
         out << std::endl;
 
-        return out.str();
+        return std::move(out).str();
     }
 
     CLI11_INLINE std::string HelpFormatter::make_footer(const App* app) const {
@@ -578,7 +578,7 @@ namespace CLI {
         out.str(tmp);
         out.clear();
 
-        return out.str();
+        return std::move(out).str();
     }
 
     CLI11_INLINE std::string HelpFormatter::make_subcommand(const App* sub) const {
@@ -598,7 +598,7 @@ namespace CLI {
 
         out << '\n';
 
-        return out.str();
+        return std::move(out).str();
     }
 
     CLI11_INLINE std::string HelpFormatter::make_expanded(const App* sub, AppFormatMode mode) const {
@@ -682,7 +682,7 @@ namespace CLI {
                 }
             }
         }
-        return out.str();
+        return std::move(out).str();
     }
 
 #endif // CLI11_ORIGINAL_FORMATTER

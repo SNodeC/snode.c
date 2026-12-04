@@ -56,6 +56,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <system_error>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -103,7 +104,7 @@ namespace httputils {
             }
         }
 
-        return escaped.str();
+        return std::move(escaped).str();
     }
 
     std::string& str_trimm(std::string& text) {
@@ -336,7 +337,7 @@ namespace httputils {
                               << utils::hexDump(body.data(), body.size(), 0, false, palette) << "\n";
             }
 
-            std::string string = requestStream.str();
+            std::string string = std::move(requestStream).str();
             if (!string.empty()) {
                 string.pop_back();
             }
@@ -403,7 +404,7 @@ namespace httputils {
                               << utils::hexDump(body.data(), body.size(), 0, false, palette) << "\n";
             }
 
-            std::string string = requestStream.str();
+            std::string string = std::move(requestStream).str();
             if (!string.empty()) {
                 string.pop_back();
             }

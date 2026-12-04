@@ -46,6 +46,7 @@
 #include <cstdio>
 #include <optional>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace snodec::control {
@@ -141,7 +142,7 @@ namespace snodec::control {
         out << "  ]\n";
         out << "}\n";
 
-        return out.str();
+        return std::move(out).str();
     }
 
 } // namespace snodec::control

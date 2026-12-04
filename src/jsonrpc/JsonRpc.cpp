@@ -157,7 +157,8 @@ namespace jsonrpc {
     }
 
     bool JsonRpc::isResponse(const json& value) {
-        const json error = value.is_object() ? value.value("error", json()) : json();
+        const json absent;
+        const json& error = value.is_object() && value.contains("error") ? value["error"] : absent;
         return value.is_object() && value.value("jsonrpc", json()) == "2.0" && !value.contains("method") && value.contains("id") &&
                messages::isValidId(value["id"]) && value.contains("result") != value.contains("error") &&
                (!value.contains("error") ||
@@ -205,12 +206,12 @@ namespace jsonrpc {
 
     void JsonRpc::dispatch(const json& value, const std::shared_ptr<Batch>& batch) {
         if (isRequest(value)) {
-            const auto params = value.contains("params") ? std::optional<json>(value["params"]) : std::nullopt;
-            const std::string method = value["method"].get<std::string>();
+            auto params = value.contains("params") ? std::optional<json>(value["params"]) : std::nullopt;
+            std::string method = value["method"].get<std::string>();
             if (value.contains("id")) {
-                _onRequest(messages::Request{value["id"], method, params}, batch);
+                _onRequest(messages::Request{value["id"], std::move(method), std::move(params)}, batch);
             } else {
-                _onNotification(messages::Notification{method, params});
+                _onNotification(messages::Notification{std::move(method), std::move(params)});
             }
         } else if (isResponse(value)) {
             if (value.contains("result")) {

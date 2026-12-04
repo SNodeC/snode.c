@@ -57,6 +57,7 @@
 #include <sys/types.h>
 #include <system_error>
 #include <unistd.h>
+#include <utility>
 
 namespace snodec::control {
 
@@ -148,7 +149,7 @@ namespace snodec::control {
         for (const ConfigSection& section : model.sections) {
             out << "  - " << (section.name.empty() ? "(global)" : section.name) << ": " << section.options.size() << " option(s)\n";
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatOptionBlock(const ConfigOption& option) {
@@ -189,7 +190,7 @@ namespace snodec::control {
         if (!option.description.empty()) {
             out << "  description: " << firstLineOf(option.description) << "\n";
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatListOptions(const ConfigModel& model) {
@@ -204,27 +205,27 @@ namespace snodec::control {
                 out << formatOptionBlock(option);
             }
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatDiff(const std::vector<ChangeRecord>& changes) {
         std::ostringstream out;
         if (changes.empty()) {
             out << "No option changes.\n";
-            return out.str();
+            return std::move(out).str();
         }
         out << "Changed options:\n";
         for (const ChangeRecord& change : changes) {
             out << "  " << change.fullKey << ": " << change.before << " -> " << change.after << "\n";
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatMissingRequired(const std::vector<const ConfigOption*>& missing) {
         std::ostringstream out;
         if (missing.empty()) {
             out << "All required options have a usable value.\n";
-            return out.str();
+            return std::move(out).str();
         }
         out << "Missing required options:\n";
         for (const ConfigOption* option : missing) {
@@ -234,7 +235,7 @@ namespace snodec::control {
             }
             out << "\n";
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     bool writeFile(const std::string& path, const std::string& content, std::string& error) {

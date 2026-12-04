@@ -57,6 +57,7 @@ namespace iot::mqtt::server::broker {
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -91,11 +92,11 @@ namespace iot::mqtt::server::broker {
 
             void appear(const std::string& clientId, const std::string& topic);
 
-            bool subscribe(const std::string& clientId, uint8_t qoS, std::string topic);
+            bool subscribe(const std::string& clientId, uint8_t qoS, std::string_view topic);
 
-            void publish(Message& message, std::string topic);
+            void publish(Message& message, std::string_view topic);
 
-            bool unsubscribe(const std::string& clientId, std::string topic);
+            bool unsubscribe(const std::string& clientId, std::string_view topic);
             bool unsubscribe(const std::string& clientId);
 
             std::list<std::string> getSubscriptions(const std::string& clientId) const;

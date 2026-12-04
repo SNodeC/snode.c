@@ -205,7 +205,7 @@ namespace core::socket::stream {
         oss << std::setw(2) << std::setfill('0') << hours << ":" << std::setw(2) << std::setfill('0') << minutes << ":" << std::setw(2)
             << std::setfill('0') << seconds;
 
-        return oss.str();
+        return std::move(oss).str();
     }
 
 } // namespace core::socket::stream

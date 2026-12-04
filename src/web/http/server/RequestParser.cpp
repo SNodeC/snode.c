@@ -110,10 +110,10 @@ namespace web::http::server {
 
                         std::tie(query, queriesLine) = httputils::str_split(queriesLine, '&');
                         const auto [rawKey, rawVal] = httputils::str_split(query, '=');
-                        const std::string key = httputils::url_decode(rawKey);
-                        const std::string val = httputils::url_decode(rawVal);
+                        std::string key = httputils::url_decode(rawKey);
+                        std::string val = httputils::url_decode(rawVal);
                         if (!key.empty()) {
-                            request.queries.insert_or_assign(key, val); // last value wins
+                            request.queries.insert_or_assign(std::move(key), std::move(val)); // last value wins
                         }
                     }
                 }

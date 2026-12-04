@@ -52,6 +52,7 @@
 #include <algorithm>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 
 // IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
 
@@ -159,16 +160,16 @@ namespace iot::mqtt::server::broker {
         }
     }
 
-    bool SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::string topic) {
+    bool SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::string_view topic) {
         if (topic.empty()) {
             log().info() << "Subscribe";
             log().info() << "ClientId: " << clientId;
 
             clientIds[clientId] = qoS;
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
-            topic.erase(0, topicLevel.size() + 1);
+            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
             const auto& [it, inserted] = topicLevels.insert({topicLevel, SubscriptionTree::TopicLevel(broker, topicLevel)});
 
@@ -184,7 +185,7 @@ namespace iot::mqtt::server::broker {
         return !topicLevels.empty() || !clientIds.empty();
     }
 
-    void SubscriptionTree::TopicLevel::publish(Message& message, std::string topic) {
+    void SubscriptionTree::TopicLevel::publish(Message& message, std::string_view topic) {
         const auto& log = this->log();
         if (topic.empty()) {
             log.info() << "Found match:";
@@ -210,9 +211,9 @@ namespace iot::mqtt::server::broker {
                 log.info() << "... distributing PUBLISH for match completed";
             }
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
-            topic.erase(0, topicLevel.size() + 1);
+            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
             auto foundNode = topicLevels.find(topicLevel);
             if (foundNode != topicLevels.end()) {
@@ -239,7 +240,7 @@ namespace iot::mqtt::server::broker {
         }
     }
 
-    bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId, std::string topic) {
+    bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId, std::string_view topic) {
         if (topic.empty()) {
             if (clientIds.erase(clientId) != 0) {
                 log().info() << "Unsubscribe";
@@ -247,11 +248,11 @@ namespace iot::mqtt::server::broker {
                 log().info() << "Topic: " << topicLevel;
             }
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
             auto&& it = topicLevels.find(topicLevel);
             if (it != topicLevels.end()) {
-                topic.erase(0, topicLevel.size() + 1);
+                topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
                 if (it->second.unsubscribe(clientId, topic)) {
                     log().debug() << "Erase Topic: " << it->first;

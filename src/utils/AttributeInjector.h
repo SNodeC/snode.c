@@ -48,6 +48,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -80,7 +81,11 @@ namespace utils {
     class AttributeProxy {
     public:
         constexpr explicit AttributeProxy(const Attribute& attribute)
-            : attribute(attribute) { // copy constructor neccessary
+            : attribute(attribute) {
+        }
+
+        constexpr explicit AttributeProxy(Attribute&& attribute)
+            : attribute(std::move(attribute)) {
         }
 
         constexpr Attribute& operator*() {
@@ -107,12 +112,12 @@ namespace utils {
         }
 
         template <InjectableAttribute Attribute>
-        constexpr bool setAttribute(const Attribute&& attribute, bool overwrite = false) {
+        constexpr bool setAttribute(Attribute&& attribute, bool overwrite = false) {
             bool inserted = false;
 
             if (!this->attribute || overwrite) {
                 attributeType = typeid(Attribute).name();
-                this->attribute = std::shared_ptr<void>(new AttributeProxy<Attribute>(attribute));
+                this->attribute = std::shared_ptr<void>(new AttributeProxy<Attribute>(std::move(attribute)));
                 inserted = true;
             }
 
@@ -161,12 +166,12 @@ namespace utils {
         }
 
         template <InjectableAttribute Attribute, fixed_string key = "">
-        constexpr bool setAttribute(const Attribute&& attribute, const std::string& subKey = "", bool overwrite = false) {
+        constexpr bool setAttribute(Attribute&& attribute, const std::string& subKey = "", bool overwrite = false) {
             bool inserted = false;
 
             if (!attributes.contains(typeid(Attribute).name() + std::string(key) + subKey) || overwrite) {
                 attributes[typeid(Attribute).name() + std::string(key) + subKey] =
-                    std::shared_ptr<void>(new AttributeProxy<Attribute>(attribute));
+                    std::shared_ptr<void>(new AttributeProxy<Attribute>(std::move(attribute)));
                 inserted = true;
             }
 

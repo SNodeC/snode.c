@@ -169,7 +169,7 @@ namespace web::http::decoder {
                 httputils::str_trimm(value);
 
                 if (!fields.contains(headerFieldName)) {
-                    fields.emplace(headerFieldName, value);
+                    fields.emplace(std::move(headerFieldName), std::move(value));
                 } else {
                     fields[headerFieldName] += "," + value;
                 }

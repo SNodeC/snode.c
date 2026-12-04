@@ -159,7 +159,7 @@ namespace snodec::control::ui {
                 case UiNodeType::Option:
                     break;
             }
-            return out.str();
+            return std::move(out).str();
         }
 
         void printLines(const std::string& text, int startY, int maxY, int maxX) {

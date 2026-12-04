@@ -86,3 +86,17 @@ if(TARGET snodec-dev-http)
                                            TIMEOUT 20
     )
 endif()
+
+snodec_add_test(
+    AttributeInjectorOwnershipTest AttributeInjectorOwnershipTest.cpp
+)
+target_include_directories(
+    AttributeInjectorOwnershipTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    AttributeInjectorOwnershipTest PRIVATE snodec-test-support snodec::utils
+)
+set_tests_properties(
+    AttributeInjectorOwnershipTest PROPERTIES LABELS "unit;utils;ownership"
+                                              TIMEOUT 5
+)

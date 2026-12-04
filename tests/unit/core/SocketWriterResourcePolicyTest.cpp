@@ -17,9 +17,11 @@
 #include "tests/support/TestResult.h"
 #include "utils/Timeval.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <signal.h>
 #include <string>
 #include <sys/socket.h>
@@ -101,6 +103,9 @@ namespace {
 
     class TestWriter final : public core::socket::stream::SocketWriter {
     public:
+        using SocketWriter::blockWriteActivation;
+        using SocketWriter::unblockWriteActivation;
+
         TestWriter(std::size_t blockSize, std::size_t maximum, std::size_t high, std::size_t low)
             : SocketWriter(
                   "SocketWriterResourcePolicyTest",
@@ -174,9 +179,10 @@ namespace {
         }
 
         std::size_t queuedBytes() const {
-            return writePuffer.size();
+            return getTotalQueued() - getTotalSent();
         }
 
+        std::size_t maximumWrite = std::numeric_limits<std::size_t>::max();
         int lastError = 0;
         int writeError = 0;
         int drains = 0;
@@ -188,8 +194,9 @@ namespace {
         ssize_t write(const char* chunk, std::size_t chunkLen) override {
             ssize_t result = -1;
             if (writeError == 0) {
-                written.append(chunk, chunkLen);
-                result = static_cast<ssize_t>(chunkLen);
+                const std::size_t count = std::min(chunkLen, maximumWrite);
+                written.append(chunk, count);
+                result = static_cast<ssize_t>(count);
             } else {
                 errno = writeError;
             }
@@ -491,6 +498,51 @@ int main() {
         result.expectEqual(EIO, writer.lastError, "write failure follows the existing error path");
         releaseDisabledWriters();
         result.expectEqual(0, writer.drains, "write failure does not notify drain");
+    }
+
+    {
+        SocketPair pair;
+        TestWriter writer(64, 0, 1024, 256);
+        writer.maximumWrite = 13;
+        result.expectTrue(writer.open(pair.writerFd()), "partial-write writer is enabled");
+        std::string first(8192, '\0');
+        std::string second(6144, '\0');
+        for (std::size_t index = 0; index < first.size(); ++index) {
+            first[index] = static_cast<char>(index % 251);
+        }
+        for (std::size_t index = 0; index < second.size(); ++index) {
+            second[index] = static_cast<char>((index + 89) % 251);
+        }
+        result.expectTrue(!writer.enqueue(first), "large first chunk establishes pressure");
+        for (int tick = 0; tick < 17; ++tick) {
+            processOneEventLoopTick();
+        }
+        result.expectTrue(writer.written == first.substr(0, 221), "short writes consume only their accepted prefix");
+        const std::size_t pending = writer.queuedBytes();
+        for (int error : {EAGAIN, EINTR}) {
+            writer.writeError = error;
+            processOneEventLoopTick();
+            result.expectTrue(writer.queuedBytes() == pending, "retryable write error leaves all unsent bytes queued");
+            result.expectEqual(0, writer.lastError, "retryable write error keeps the connection open");
+        }
+        writer.writeError = 0;
+        writer.blockWriteActivation();
+        processOneEventLoopTick();
+        result.expectTrue(writer.queuedBytes() == pending, "blocked write activation preserves the queued suffix");
+        result.expectTrue(!writer.enqueue(second), "append during a partial drain retains the complete second chunk");
+        writer.unblockWriteActivation();
+        writer.beginShutdown();
+        for (int tick = 0; tick < 2048 && !writer.shutdownCallback; ++tick) {
+            processOneEventLoopTick();
+        }
+        result.expectTrue(writer.shutdownCallback, "queued shutdown completes after short writes and retries");
+        result.expectTrue(writer.queuedBytes() == 0, "shutdown drains every queued byte");
+        result.expectTrue(writer.totalQueued() == first.size() + second.size(),
+                          "accepted-byte accounting survives partial drains and appends");
+        result.expectTrue(writer.written == first + second, "partial writes, retries and compaction preserve every byte in order");
+        result.expectEqual(0, writer.drains, "shutdown suppresses drain callbacks during a partial drain");
+        writer.closeWriter();
+        releaseDisabledWriters();
     }
 
     core::SNodeC::free();

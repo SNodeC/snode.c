@@ -69,6 +69,8 @@ namespace web::http::server {
 
         explicit SocketContextFactory(
             const std::function<void(const std::shared_ptr<Request>&, const std::shared_ptr<Response>&)>& onRequestReady);
+        explicit SocketContextFactory(
+            std::function<void(const std::shared_ptr<Request>&, const std::shared_ptr<Response>&)>&& onRequestReady);
 
     private:
         core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* socketConnection) override;

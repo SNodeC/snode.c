@@ -230,8 +230,7 @@ namespace web::http {
         if (contentDecoder->isComplete()) {
             contentDecoder = decoderQueue.back();
 
-            std::vector<char> chunk = contentDecoder->getContent();
-            content.insert(content.end(), chunk.begin(), chunk.end());
+            content = contentDecoder->getContent();
 
             if (transferEncoding == TransferEncoding::Chunked) {
                 parserState = Parser::ParserState::TRAILER;

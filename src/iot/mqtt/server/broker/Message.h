@@ -57,8 +57,10 @@ namespace iot::mqtt::server::broker {
         Message() = default;
         Message(const std::string& originClientId, const std::string& topic, const std::string& message, uint8_t qoS, bool originRetain);
         Message(const Message& message) = default;
+        Message(Message&& message) noexcept = default;
 
         Message& operator=(const Message&) = default;
+        Message& operator=(Message&&) noexcept = default;
 
         const std::string& getOriginClientId() const;
 

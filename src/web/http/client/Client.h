@@ -51,6 +51,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
@@ -87,8 +88,8 @@ namespace web::http::client {
                     onConnect,
                     onConnected,
                     onDisconnect,
-                    std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpConnected),
-                    std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpDisconnected),
+                    std::move(onHttpConnected),
+                    std::move(onHttpDisconnected),
                     [this]() -> net::config::ConfigInstance& {
                         return *Super::getConfig();
                     }) {
@@ -107,38 +108,18 @@ namespace web::http::client {
                const std::function<void(SocketConnection*)>& onDisconnect,
                std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
                std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Client("",
-                     onConnect,
-                     onConnected,
-                     onDisconnect,
-                     std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpConnected),
-                     std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpDisconnected)) {
+            : Client("", onConnect, onConnected, onDisconnect, std::move(onHttpConnected), std::move(onHttpDisconnected)) {
         }
 
         Client(const std::string& name,
                std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
                std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Super(name,
-                    std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpConnected),
-                    std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpDisconnected),
-                    [this]() -> net::config::ConfigInstance& {
-                        return *Super::getConfig();
-                    }) {
-            Super::getConfig()->net::config::ConfigInstance::template newSubCommand<ConfigHTTP>();
-            Super::getConfig()->net::config::ConfigInstance::template newSubCommand<web::http::ConfigWebSocket>();
-            Super::setOnConnect([config = Super::getConfig()->net::config::ConfigInstance::template getSubCommand<ConfigHTTP>()](
-                                    SocketConnection* socketConnection) {
-                if (config->getHostHeader().empty()) {
-                    config->setHostHeader(socketConnection->getConfig()->Remote::getSocketAddress().toString(false));
-                }
-            });
+            : Client(name, {}, {}, {}, std::move(onHttpConnected), std::move(onHttpDisconnected)) {
         }
 
         Client(std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
                std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Client("",
-                     std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpConnected),
-                     std::forward<std::function<void(const std::shared_ptr<MasterRequest>&)>>(onHttpDisconnected)) {
+            : Client("", std::move(onHttpConnected), std::move(onHttpDisconnected)) {
         }
     };
 
