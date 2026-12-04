@@ -13,38 +13,19 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 
 ## Release compatibility
 
-Use semantic release versions `MAJOR.MINOR.PATCH`:
+Starting with `v4.0.0`, use `vA.B.C` according to the action required of existing consumers to remain compatible:
 
-- Increment **major** for a backward-incompatible public API or ABI change.
-- Increment **minor** for API additions or new features that preserve both API
-  and ABI compatibility.
-- Increment **patch** for backward-compatible bug fixes that preserve API and ABI
-  compatibility. Correcting observable buggy behaviour can be a patch change.
+- **C:** Nothing required: no recompilation and no relinking.
+- **B:** Relinking required, without recompilation; existing compiled object files can be reused.
+- **A:** Rebuild required: recompile and link the consumer.
 
-Assess source and binary compatibility separately. In C++, adding a data member
-to a public class or changing its virtual interface can break ABI even when
-existing application source still compiles. Such changes require a major release.
-Use the highest required increment among the changes included in a release.
+The highest required action wins: **A > B > C**. Incrementing A resets B and C to zero; incrementing B resets C to zero. Compatible API additions belong to C when existing consumers require neither recompilation nor relinking. Optional rebuilding to use a new API or obtain header/template optimizations does not itself require an A increment. Do not equate every API change with A or every ABI change with B; establish the actual consumer action from the affected headers, layout, symbols, and contracts.
 
-A private data member added in existing padding of a class in an installed header
-is ABI-compatible and requires a minor release only when all of the following
-are demonstrated and recorded:
+Library VERSION follows the complete release version. The current framework SOVERSION scheme follows A; MCP libraries retain their independent SOVERSION. Version numbering alone does not prove compatibility.
 
-- `gdb ptype /o` or equivalent DWARF evidence shows identical `sizeof` and
-  identical offsets for every pre-existing member.
-- No installed inline code constructs the class, takes its `sizeof`, or accesses
-  its members.
-- The member is set by its default initializer and by every reset/init path.
-- A probe built against the old header runs correctly with the new library.
+`v4.0.0` establishes the new numbering baseline on the merged copy-ownership implementation. Its protected `SocketWriter::writePuffer` storage can contain a consumed prefix; subclasses using that storage must follow the documented unsent-suffix invariant.
 
-Otherwise, the major-release rule applies.
-
-Library VERSION follows the complete release version; SOVERSION follows its major
-number. Version numbering does not automatically prove ABI compatibility.
-
-The unreleased copy-ownership change makes `SocketWriter::writePuffer` storage contain an optional consumed prefix. This is an intentional protected-interface behavior break: the next release containing it requires a major version increment, even though no class data member or virtual function was added. Do not publish that development state as a compatible 3.x patch or minor release. Update VERSION/SOVERSION when a release is separately authorized.
-
-The MCP libraries (`mcp-server`, `mcp-server-stdio`, and `mcp-server-http`), their installed headers under `mcp/server`, and the `snodec-dev` applications are EXPERIMENTAL: their API and ABI may change in a minor SNode.C release. The MCP libraries carry their own SOVERSION, incremented on every MCP ABI break independently of the SNode.C SOVERSION; their VERSION continues to follow the SNode.C release version. Changes to the MCP module never by themselves require a major SNode.C release. All other libraries remain subject to the compatibility rules above, including the padding rule.
+The MCP libraries (`mcp-server`, `mcp-server-stdio`, and `mcp-server-http`), installed headers under `mcp/server`, and `snodec-dev` applications remain EXPERIMENTAL. Their VERSION follows the framework release, and their independent SOVERSION is incremented on an MCP ABI break. Classify framework release increments by the required consumer action above; experimental status does not waive that rule.
 
 Never create, move, or push a version tag without the user's explicit approval for that
 tag and action. Approval to modify code, commit, push a branch, or run CI does not
@@ -52,7 +33,7 @@ authorize creating or pushing version tags. Do not infer release approval from
 the versioning policy.
 
 For an explicitly approved release, commit the matching VERSION file and create the
-`vMAJOR.MINOR.PATCH` tag on that commit. Moving and force-pushing a release
+`vA.B.C` tag on that commit. Moving and force-pushing a release
 tag also requires explicit approval for that tag and action. Ordinary development builds do not require a new version or tag.
 
 ## README documentation policy
