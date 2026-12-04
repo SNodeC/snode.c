@@ -26,6 +26,7 @@
 #include "utils/hexdump.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -46,6 +47,7 @@
 #include <stdio.h>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <type_traits>
 #include <unistd.h>
 #include <utility>
@@ -345,59 +347,80 @@ namespace logger::detail {
                                     : disableColor                                   ? RenderMode::Plain
                                                                                      : RenderMode::Color;
             std::uint16_t flags = 0;
-            if (record.instance)
+            std::array<std::string_view, 10> strings{record.component, record.message};
+            std::size_t stringCount = 2;
+            if (record.instance) {
                 flags |= HasInstance;
-            if (record.role)
-                flags |= HasRole;
-            if (record.connection)
-                flags |= HasConnection;
-            if (record.event)
-                flags |= HasEvent;
-            if (record.terminalMessage)
-                flags |= HasTerminalMessage;
-            if (record.error)
-                flags |= HasError;
-            if (record.source)
-                flags |= HasSource;
-            if (record.hexDump)
-                flags |= HasHexDump;
-
-            std::string payload;
-            appendValue(payload, std::uint8_t{1});
-            appendValue(payload, static_cast<std::int64_t>(record.v));
-            appendValue(
-                payload,
-                static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(record.ts.time_since_epoch()).count()));
-            appendValue(payload, static_cast<std::uint8_t>(record.level));
-            appendValue(payload, static_cast<std::uint8_t>(record.origin));
-            appendValue(payload, static_cast<std::uint8_t>(record.boundary));
-            appendValue(payload, static_cast<std::uint8_t>(record.messageFormat));
-            appendValue(payload, static_cast<std::uint8_t>(mode));
-            appendValue(payload, flags);
-            appendValue(payload, static_cast<std::uint8_t>(record.role.value_or(LogRole::Unknown)));
-            appendValue(payload, static_cast<std::int64_t>(record.error ? record.error->code : 0));
-            appendValue(payload, static_cast<std::int64_t>(record.source ? record.source->line : 0));
-            appendString(payload, record.component);
-            appendString(payload, record.message);
-            if (record.instance)
-                appendString(payload, *record.instance);
-            if (record.connection)
-                appendString(payload, *record.connection);
-            if (record.event)
-                appendString(payload, *record.event);
-            if (record.terminalMessage)
-                appendString(payload, *record.terminalMessage);
-            if (record.error)
-                appendString(payload, record.error->text);
-            if (record.source) {
-                appendString(payload, record.source->file);
-                appendString(payload, record.source->func);
+                strings[stringCount++] = *record.instance;
             }
-            if (record.hexDump)
-                appendString(payload, *record.hexDump);
+            if (record.role) {
+                flags |= HasRole;
+            }
+            if (record.connection) {
+                flags |= HasConnection;
+                strings[stringCount++] = *record.connection;
+            }
+            if (record.event) {
+                flags |= HasEvent;
+                strings[stringCount++] = *record.event;
+            }
+            if (record.terminalMessage) {
+                flags |= HasTerminalMessage;
+                strings[stringCount++] = *record.terminalMessage;
+            }
+            if (record.error) {
+                flags |= HasError;
+                strings[stringCount++] = record.error->text;
+            }
+            if (record.source) {
+                flags |= HasSource;
+                strings[stringCount++] = record.source->file;
+                strings[stringCount++] = record.source->func;
+            }
+            if (record.hexDump) {
+                flags |= HasHexDump;
+                strings[stringCount++] = *record.hexDump;
+            }
+
+            const auto header = std::tuple{
+                std::uint8_t{1},
+                static_cast<std::int64_t>(record.v),
+                static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(record.ts.time_since_epoch()).count()),
+                static_cast<std::uint8_t>(record.level),
+                static_cast<std::uint8_t>(record.origin),
+                static_cast<std::uint8_t>(record.boundary),
+                static_cast<std::uint8_t>(record.messageFormat),
+                static_cast<std::uint8_t>(mode),
+                flags,
+                static_cast<std::uint8_t>(record.role.value_or(LogRole::Unknown)),
+                static_cast<std::int64_t>(record.error ? record.error->code : 0),
+                static_cast<std::int64_t>(record.source ? record.source->line : 0)};
+            std::size_t payloadSize = std::apply(
+                                          [](const auto&... values) {
+                                              return (sizeof(values) + ...);
+                                          },
+                                          header) +
+                                      sizeof(std::uint64_t);
+            for (std::size_t index = 0; index < stringCount; ++index) {
+                payloadSize += sizeof(std::uint64_t) + strings[index].size();
+            }
+            for (const std::string& argument : record.messageArguments) {
+                payloadSize += sizeof(std::uint64_t) + argument.size();
+            }
+            std::string payload;
+            payload.reserve(payloadSize);
+            std::apply(
+                [&payload](const auto&... values) {
+                    (appendValue(payload, values), ...);
+                },
+                header);
+            for (std::size_t index = 0; index < stringCount; ++index) {
+                appendString(payload, strings[index]);
+            }
             appendValue(payload, static_cast<std::uint64_t>(record.messageArguments.size()));
-            for (const std::string& argument : record.messageArguments)
+            for (const std::string& argument : record.messageArguments) {
                 appendString(payload, argument);
+            }
             return payload;
         }
 
@@ -524,21 +547,22 @@ namespace logger::detail {
             }
             auto callbackSink = std::make_shared<spdlog::sinks::callback_sink_st>(
                 [consoleSink, fileSink = semanticFileSink](const spdlog::details::log_msg& message) {
-                    const auto decoded = decodeRecord(message);
-                    if (!decoded)
-                        return;
-                    const auto rendered = renderRecord(std::move(decoded->record), decoded->mode);
-                    if (!rendered)
-                        return;
-                    if (consoleSink) {
-                        consoleSink->log({message.time,
-                                          message.source,
-                                          message.logger_name,
-                                          message.level,
-                                          rendered->terminal.empty() ? rendered->plain : rendered->terminal});
+                    auto decoded = decodeRecord(message);
+                    if (decoded) {
+                        const auto rendered = renderRecord(std::move(decoded->record), decoded->mode);
+                        if (rendered) {
+                            if (consoleSink) {
+                                consoleSink->log({message.time,
+                                                  message.source,
+                                                  message.logger_name,
+                                                  message.level,
+                                                  rendered->terminal.empty() ? rendered->plain : rendered->terminal});
+                            }
+                            if (fileSink) {
+                                fileSink->log({message.time, message.source, message.logger_name, message.level, rendered->plain});
+                            }
+                        }
                     }
-                    if (fileSink)
-                        fileSink->log({message.time, message.source, message.logger_name, message.level, rendered->plain});
                 });
             semanticWorkerLogger = makeAsyncLogger("snodec-semantic-worker", callbackSink);
         }

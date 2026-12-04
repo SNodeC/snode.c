@@ -116,3 +116,16 @@ target_link_libraries(
     EventSourceParserTest PRIVATE snodec::http-client snodec-test-support
 )
 set_tests_properties(EventSourceParserTest PROPERTIES LABELS "unit;http;sse")
+
+snodec_add_test(HttpCallbackOwnershipTest HttpCallbackOwnershipTest.cpp)
+target_include_directories(
+    HttpCallbackOwnershipTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    HttpCallbackOwnershipTest
+    PRIVATE snodec-test-support snodec::http-client snodec::http-server
+            snodec::net snodec::core
+)
+set_tests_properties(
+    HttpCallbackOwnershipTest PROPERTIES LABELS "unit;http;ownership" TIMEOUT 5
+)

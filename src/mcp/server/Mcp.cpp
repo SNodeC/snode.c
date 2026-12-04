@@ -454,7 +454,7 @@ namespace mcp::server {
     void detail::Channel::progress(const Json& params) const {
         try {
             const Progress progress = mcp::detail::decodeProgress(params);
-            const Json token = params.at("progressToken");
+            const Json& token = params.at("progressToken");
             bool delivered = false;
             std::shared_ptr<Response> receiver;
             std::function<void(const Progress&)> observer;

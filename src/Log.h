@@ -75,7 +75,7 @@ namespace snode::log {
         std::string stringify(T&& value) {
             std::ostringstream out;
             out << std::forward<T>(value);
-            return out.str();
+            return std::move(out).str();
         }
 
         template <class... Args>

@@ -71,6 +71,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -375,7 +376,7 @@ namespace utils {
             }
         }
 
-        return out.str();
+        return std::move(out).str();
     }
 
     static void createCommandLineTemplate(std::stringstream& out, CLI::App* app, utils::CallForCommandline::Mode mode) {
@@ -455,7 +456,7 @@ namespace utils {
             << Color::Code::FG_DEFAULT << createCommandLineTemplate(commandlineTriggerApp, mode) << std::endl
             << std::endl;
 
-        return out.str();
+        return std::move(out).str();
     }
 
     static std::string getConfig(CLI::App* configTriggeredApp) {
@@ -471,7 +472,7 @@ namespace utils {
                 << "] Showing current config: " << configTriggeredApp->get_name() << " " << e.get_name() << " " << e.what();
         }
 
-        return out.str();
+        return std::move(out).str();
     }
 
     bool Config::writeConfig(const std::string& filename) {
@@ -527,7 +528,7 @@ namespace utils {
                 << e.what();
         }
 
-        return out.str();
+        return std::move(out).str();
     }
 
     ConfigRoot::ConfigRoot()

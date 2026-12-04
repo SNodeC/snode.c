@@ -64,7 +64,7 @@ namespace mcp::detail {
             [&](const Json& node, const std::vector<std::string>& path, bool reachable) {
                 if (node.is_object()) {
                     if (node.contains("x-mcp-header")) {
-                        const Json annotation = node["x-mcp-header"];
+                        const Json& annotation = node["x-mcp-header"];
                         const Json type = node.value("type", Json());
                         valid = valid && reachable && !path.empty() && annotation.is_string() &&
                                 (type == "string" || type == "integer" || type == "boolean");

@@ -507,7 +507,7 @@ namespace mcp::client {
     }
 
     Id Mcp::request(const std::string& method, Json params, RequestOptions options) {
-        return send(Operation{method, std::move(params), options, nullptr, {}, {}, 0, {}, {}});
+        return send(Operation{method, std::move(params), std::move(options), nullptr, {}, {}, 0, {}, {}});
     }
 
     Id Mcp::send(Operation operation) {
@@ -519,7 +519,7 @@ namespace mcp::client {
             (!state->ready && operation.method != "initialize" && operation.method != "server/discover")) {
             invalid(operation.root, "Invalid MCP command or client not ready");
         } else {
-            Json params = operation.params;
+            Json params = std::move(operation.params);
             if (!params.contains("_meta")) {
                 params["_meta"] = Json::object();
             }
@@ -737,7 +737,7 @@ namespace mcp::client {
                     state->capabilities.value("tasks", Json::object()).value("requests", Json::object()).value(category, Json());
                 if (incoming && receiver->request.at("method") != "roots/list" && params.contains("task") && supported.is_object() &&
                     supported.value(operation, Json()).is_object()) {
-                    const Json metadata = params.at("task");
+                    const Json& metadata = params.at("task");
                     const Json ttl = metadata.is_object() ? metadata.value("ttl", Json(std::uint64_t(60000))) : Json();
                     if (!metadata.is_object() || !ttl.is_number_integer() || ttl <= 0) {
                         receiver->error(-32602, "Invalid client task metadata");
@@ -1142,8 +1142,10 @@ namespace mcp::client {
 
     void Mcp::_onNotification(const jsonrpc::messages::Notification& notification) {
         try {
-            const Json params = notification.params.value_or(Json::object());
-            const auto meta = params.value("_meta", Json::object());
+            std::optional<Json> emptyParams;
+            const Json& params = notification.params ? *notification.params : emptyParams.emplace(Json::object());
+            std::optional<Json> emptyMeta;
+            const Json& meta = params.contains("_meta") ? params.at("_meta") : emptyMeta.emplace(params.value("_meta", Json::object()));
             std::optional<Id> subscription;
             bool allowed = state->ready && state->era == ProtocolEra::Initialization20251125;
             if (meta.contains(subscriptionKey)) {
@@ -1159,9 +1161,9 @@ namespace mcp::client {
             }
             if (notification.method == "notifications/subscriptions/acknowledged" && subscription) {
                 const auto operation = state->operations.find(*subscription);
-                const auto filter = params.at("notifications");
+                const auto& filter = params.at("notifications");
                 if (operation != state->operations.end() && operation->second.method == "subscriptions/listen" && filter.is_object()) {
-                    const auto requested = operation->second.params.at("notifications");
+                    const auto& requested = operation->second.params.at("notifications");
                     bool valid = true;
                     for (const auto& [key, value] : filter.items()) {
                         valid = valid && requested.contains(key);
@@ -1215,11 +1217,14 @@ namespace mcp::client {
                         taskStatus(parseTask(params));
                     }
                 } else if (method == "notifications/progress") {
-                    const auto token = params.at("progressToken");
+                    const auto& token = params.at("progressToken");
                     const Progress progress = mcp::detail::decodeProgress(params);
                     bool correlated = false;
                     const auto accept = [&](Operation& operation) {
-                        const auto metadata = operation.params.value("_meta", Json::object());
+                        std::optional<Json> emptyMetadata;
+                        const Json& metadata = operation.params.contains("_meta")
+                                                   ? operation.params.at("_meta")
+                                                   : emptyMetadata.emplace(operation.params.value("_meta", Json::object()));
                         if (metadata.value("progressToken", Json()) == token && mcp::detail::validProgressToken(token) &&
                             mcp::detail::validProgress(progress, operation.progress)) {
                             operation.progress = progress.value;
@@ -1242,7 +1247,7 @@ namespace mcp::client {
                         onProgress(parsed, progress);
                     }
                 } else if (method == "notifications/cancelled") {
-                    const auto id = params.at("requestId");
+                    const auto& id = params.at("requestId");
                     const auto operation = state->operations.find(id);
                     if (operation != state->operations.end()) {
                         const Id root = operation->second.root;
@@ -1312,15 +1317,15 @@ namespace mcp::client {
     }
 
     Id Mcp::callTool(const std::string& name, Json arguments, RequestOptions options) {
-        return request("tools/call", {{"name", name}, {"arguments", std::move(arguments)}}, options);
+        return request("tools/call", {{"name", name}, {"arguments", std::move(arguments)}}, std::move(options));
     }
 
     Id Mcp::readResource(const std::string& uri, RequestOptions options) {
-        return request("resources/read", {{"uri", uri}}, options);
+        return request("resources/read", {{"uri", uri}}, std::move(options));
     }
 
     Id Mcp::getPrompt(const std::string& name, Json arguments, RequestOptions options) {
-        return request("prompts/get", {{"name", name}, {"arguments", std::move(arguments)}}, options);
+        return request("prompts/get", {{"name", name}, {"arguments", std::move(arguments)}}, std::move(options));
     }
 
     Id Mcp::complete(Json reference, const std::string& name, const std::string& value, Json arguments) {

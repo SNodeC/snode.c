@@ -51,6 +51,7 @@
 
 #include <algorithm>
 #include <nlohmann/json.hpp>
+#include <string_view>
 #include <utility>
 
 // IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
@@ -75,7 +76,7 @@ namespace iot::mqtt::server::broker {
     void RetainTree::retain(Message&& message) {
         if (!message.getTopic().empty()) {
             if (!message.getMessage().empty()) {
-                head.retain(message, message.getTopic());
+                head.retain(std::move(message), message.getTopic());
             } else {
                 head.release(message.getTopic());
             }
@@ -135,7 +136,7 @@ namespace iot::mqtt::server::broker {
         return *this;
     }
 
-    void RetainTree::TopicLevel::retain(const Message& message, std::string topic) {
+    void RetainTree::TopicLevel::retain(Message&& message, std::string_view topic) {
         const auto& log = this->log();
         if (topic.empty()) {
             log.debug() << "Retain:";
@@ -143,28 +144,28 @@ namespace iot::mqtt::server::broker {
             log.hexDump(logger::LogLevel::Debug, "Message", message.getMessage());
             log.debug() << "QoS: " << static_cast<uint16_t>(message.getQoS());
 
-            this->message = message;
+            this->message = std::move(message);
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
-            topic.erase(0, topicLevel.size() + 1);
+            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
-            subTopicLevels.insert({topicLevel, RetainTree::TopicLevel(broker)}).first->second.retain(message, topic);
+            subTopicLevels.insert({topicLevel, RetainTree::TopicLevel(broker)}).first->second.retain(std::move(message), topic);
         }
     }
 
-    bool RetainTree::TopicLevel::release(std::string topic) {
+    bool RetainTree::TopicLevel::release(std::string_view topic) {
         if (topic.empty()) {
             log().debug() << "Release retained:";
             log().debug() << "Topic: " << message.getTopic();
 
             message = Message();
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
             auto&& it = subTopicLevels.find(topicLevel);
             if (it != subTopicLevels.end()) {
-                topic.erase(0, topicLevel.size() + 1);
+                topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
                 if (it->second.release(topic)) {
                     log().debug() << "               Erase: " << topicLevel;
@@ -177,7 +178,7 @@ namespace iot::mqtt::server::broker {
         return subTopicLevels.empty() && message.getMessage().empty();
     }
 
-    void RetainTree::TopicLevel::appear(const std::string& clientId, std::string topic, uint8_t qoS) {
+    void RetainTree::TopicLevel::appear(const std::string& clientId, std::string_view topic, uint8_t qoS) {
         const auto& log = this->log();
         if (topic.empty()) {
             if (!message.getTopic().empty()) {
@@ -193,9 +194,9 @@ namespace iot::mqtt::server::broker {
                 log.info() << "... distributing message completed";
             }
         } else {
-            const std::string topicLevel = topic.substr(0, topic.find('/'));
+            const std::string topicLevel(topic.substr(0, topic.find('/')));
 
-            topic.erase(0, topicLevel.size() + 1);
+            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
 
             auto foundNode = subTopicLevels.find(topicLevel);
             if (foundNode != subTopicLevels.end()) {

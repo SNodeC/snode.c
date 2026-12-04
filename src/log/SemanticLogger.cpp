@@ -94,7 +94,7 @@ namespace logger {
                         break;
                 }
             }
-            return out.str();
+            return std::move(out).str();
         }
 
         void appendField(std::ostringstream& out, bool& first, std::string_view name, const std::string& value) {
@@ -517,7 +517,7 @@ namespace logger {
         gmtime_r(&time, &tm);
         std::ostringstream out;
         out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%S") << '.' << std::setw(3) << std::setfill('0') << millis.count() << 'Z';
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatMessage(const std::string_view pattern, const std::vector<std::string>& arguments, const LogMessageFormat format) {
@@ -589,7 +589,7 @@ namespace logger {
             first = false;
         }
         out << "}";
-        return out.str();
+        return std::move(out).str();
     }
 
     std::string formatText(const LogRecord& record) {
@@ -644,7 +644,7 @@ namespace logger {
                 out << '\n' << styled("│ ", dim) << lines[i];
             }
         }
-        return out.str();
+        return std::move(out).str();
     }
 
     LogStream::LogStream(const BoundaryLogger* logger, LogLevel level)
@@ -665,8 +665,9 @@ namespace logger {
 
     LogStream& LogStream::operator=(LogStream&& other) noexcept {
         if (this != &other) {
-            if (!flushed && enabled && logger != nullptr)
-                logger->emit(level, stream.str());
+            if (!flushed && enabled && logger != nullptr) {
+                logger->emit(level, std::move(stream).str());
+            }
             logger = other.logger;
             level = other.level;
             enabled = other.enabled;
@@ -678,8 +679,9 @@ namespace logger {
     }
 
     LogStream::~LogStream() {
-        if (!flushed && enabled && logger != nullptr)
-            logger->emit(level, stream.str());
+        if (!flushed && enabled && logger != nullptr) {
+            logger->emit(level, std::move(stream).str());
+        }
     }
 
     bool knownLogRole(LogRole role) noexcept {

@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -112,7 +113,7 @@ namespace utils {
         /* Reset for next run */
         reset();
 
-        return result.str();
+        return std::move(result).str();
     }
 
     void SHA1::reset() {

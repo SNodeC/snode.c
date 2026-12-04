@@ -47,13 +47,20 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <utility>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace web::http::server {
 
     SocketContextFactory::SocketContextFactory(
         const std::function<void(const std::shared_ptr<Request>&, const std::shared_ptr<Response>&)>& onRequestReady)
-        : onRequestReady(onRequestReady) {
+        : SocketContextFactory(std::function<void(const std::shared_ptr<Request>&, const std::shared_ptr<Response>&)>(onRequestReady)) {
+    }
+
+    SocketContextFactory::SocketContextFactory(
+        std::function<void(const std::shared_ptr<Request>&, const std::shared_ptr<Response>&)>&& onRequestReady)
+        : onRequestReady(std::move(onRequestReady)) {
     }
 
     core::socket::stream::SocketContext* SocketContextFactory::create(core::socket::stream::SocketConnection* socketConnection) {

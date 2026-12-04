@@ -1495,7 +1495,7 @@ namespace mcp::server {
             if (value.contains("action")) {
                 valid = mcp::detail::validInputResult({{"method", "elicitation/create"}}, value);
                 if (valid) {
-                    const auto action = value["action"];
+                    const auto& action = value["action"];
                     inputResponses[key] = InputResponse{action == "accept"    ? ElicitationAction::Accept
                                                         : action == "decline" ? ElicitationAction::Decline
                                                                               : ElicitationAction::Cancel,
@@ -1700,7 +1700,8 @@ namespace mcp::server {
     }
 
     Server* Server::resourceTemplate(std::shared_ptr<ResourceTemplate> handler) {
-        const auto definition = handler ? handler->getDefinition() : ResourceTemplateDefinition{};
+        std::optional<ResourceTemplateDefinition> emptyDefinition;
+        const auto& definition = handler ? handler->getDefinition() : emptyDefinition.emplace();
         Json description{{"uriTemplate", definition.uriTemplate},
                          {"name", definition.name},
                          {"description", definition.description},
@@ -1777,7 +1778,8 @@ namespace mcp::server {
     }
 
     Server* Server::tool(std::shared_ptr<Tool> handler) {
-        const auto definition = handler ? handler->getDefinition() : ToolDefinition{};
+        std::optional<ToolDefinition> emptyDefinition;
+        const auto& definition = handler ? handler->getDefinition() : emptyDefinition.emplace();
         Json description{{"name", definition.name}, {"description", definition.description}, {"inputSchema", definition.inputSchema}};
         if (definition.outputSchema) {
             description["outputSchema"] = *definition.outputSchema;
@@ -1790,7 +1792,7 @@ namespace mcp::server {
             description["execution"]["taskSupport"] = definition.taskSupport == TaskSupport::Required ? "required" : "optional";
         }
         if (!definition.annotations.is_null()) {
-            description["annotations"] = std::move(definition.annotations);
+            description["annotations"] = definition.annotations;
         }
 
         impl->add(RegistrationKind::Tool, std::move(description), std::move(handler));
@@ -1803,7 +1805,8 @@ namespace mcp::server {
     }
 
     Server* Server::resource(std::shared_ptr<Resource> handler) {
-        const auto definition = handler ? handler->getDefinition() : ResourceDefinition{};
+        std::optional<ResourceDefinition> emptyDefinition;
+        const auto& definition = handler ? handler->getDefinition() : emptyDefinition.emplace();
         Json description{
             {"uri", definition.uri}, {"name", definition.name}, {"description", definition.description}, {"mimeType", definition.mimeType}};
         display(description, definition.title, definition.icons);
@@ -1828,7 +1831,8 @@ namespace mcp::server {
     }
 
     Server* Server::prompt(std::shared_ptr<Prompt> handler) {
-        const auto definition = handler ? handler->getDefinition() : PromptDefinition{};
+        std::optional<PromptDefinition> emptyDefinition;
+        const auto& definition = handler ? handler->getDefinition() : emptyDefinition.emplace();
         Json description{{"name", definition.name}, {"description", definition.description}, {"arguments", Json::array()}};
         for (const auto& argument : definition.arguments) {
             description["arguments"].push_back({{"name", argument.name},

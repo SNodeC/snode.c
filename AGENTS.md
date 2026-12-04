@@ -2,6 +2,15 @@
 
 Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g. `/tmp/snc`), because the MariaDB fixtures reject long Unix-socket paths.
 
+## Checkout, builds, and formatting
+
+- Canonical source: `/home/voc/projects/snodec/snode.c/`.
+- Manual builds: `/home/voc/projects/snodec/build/qtcreator/snode.c/<configuration>/`.
+- Persistent agent builds: `/home/voc/projects/snodec/build/codex/snode.c/<configuration>/`.
+- The stream write-queue measurements use `stream-write-queue-clang-release` in the persistent agent build root, with Clang 21, Release, and tests enabled. Task-controlled temporary compiler files use `/tmp/codex/build/snode.c/stream-write-queue/tmp/`.
+- The complete copy-ownership work reuses that Release build with the control TUI and its tests enabled. Its temporary compiler files use `/tmp/codex/build/snode.c/full-ownership/tmp/`; measurements and preserved baseline DSOs are recorded under `local/docs/performance/copy-ownership-implementation-2026-12-04/`.
+- Keep the committed formatting and analysis baseline self-contained. The CMake formatting modules retain repository-specific discovery adjustments: include `ci/*.cmake` and exclude the vendored `json-schema-validator` sources. Formatting remains an explicit target, separate from ordinary compilation.
+
 ## Release compatibility
 
 Use semantic release versions `MAJOR.MINOR.PATCH`:
@@ -32,6 +41,8 @@ Otherwise, the major-release rule applies.
 
 Library VERSION follows the complete release version; SOVERSION follows its major
 number. Version numbering does not automatically prove ABI compatibility.
+
+The unreleased copy-ownership change makes `SocketWriter::writePuffer` storage contain an optional consumed prefix. This is an intentional protected-interface behavior break: the next release containing it requires a major version increment, even though no class data member or virtual function was added. Do not publish that development state as a compatible 3.x patch or minor release. Update VERSION/SOVERSION when a release is separately authorized.
 
 The MCP libraries (`mcp-server`, `mcp-server-stdio`, and `mcp-server-http`), their installed headers under `mcp/server`, and the `snodec-dev` applications are EXPERIMENTAL: their API and ABI may change in a minor SNode.C release. The MCP libraries carry their own SOVERSION, incremented on every MCP ABI break independently of the SNode.C SOVERSION; their VERSION continues to follow the SNode.C release version. Changes to the MCP module never by themselves require a major SNode.C release. All other libraries remain subject to the compatibility rules above, including the padding rule.
 

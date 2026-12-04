@@ -183,7 +183,7 @@ namespace mcp::detail {
             result.description = value["description"].get<std::string>();
         }
         for (const auto& message : value.at("messages")) {
-            const auto role = message.at("role");
+            const auto& role = message.at("role");
             if (role != "user" && role != "assistant") {
                 throw std::invalid_argument("Invalid prompt role");
             }

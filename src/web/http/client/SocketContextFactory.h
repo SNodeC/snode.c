@@ -65,6 +65,9 @@ namespace web::http::client {
         SocketContextFactory(const std::function<void(const std::shared_ptr<MasterRequest>&)>& onHttpConnected,
                              const std::function<void(const std::shared_ptr<MasterRequest>&)>& onHttpDisconnected,
                              const std::function<net::config::ConfigInstance&()>& getConfigInstance);
+        SocketContextFactory(std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
+                             std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected,
+                             const std::function<net::config::ConfigInstance&()>& getConfigInstance);
 
     private:
         core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* socketConnection) override;

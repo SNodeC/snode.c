@@ -98,7 +98,7 @@ namespace snode::log {
         if (state && !state->emitted) {
             state->emitted = true;
             if (state->enabled) {
-                state->emit(state->buffer.str());
+                state->emit(std::move(state->buffer).str());
             }
         }
     }
@@ -130,10 +130,10 @@ namespace snode::log {
     }
 
     Stream Logger::stream(const Level level) const {
-        const bool isEnabled = enabled(level);
-        auto state = std::make_unique<Stream::State>();
-        state->enabled = isEnabled;
-        if (isEnabled) {
+        std::unique_ptr<Stream::State> state;
+        if (enabled(level)) {
+            state = std::make_unique<Stream::State>();
+            state->enabled = true;
             const auto implementation = impl;
             state->emit = [implementation, level](std::string message) {
                 implementation->logger.emit(nativeLevel(level), std::move(message));
@@ -167,10 +167,10 @@ namespace snode::log {
     }
 
     Stream Logger::systemError(const Level level, std::error_code error) const {
-        const bool isEnabled = enabled(level);
-        auto state = std::make_unique<Stream::State>();
-        state->enabled = isEnabled;
-        if (isEnabled) {
+        std::unique_ptr<Stream::State> state;
+        if (enabled(level)) {
+            state = std::make_unique<Stream::State>();
+            state->enabled = true;
             const auto implementation = impl;
             state->emit = [implementation, level, error = std::move(error)](std::string message) {
                 implementation->logger.sysError(nativeLevel(level), error, "{}", message);
