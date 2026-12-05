@@ -38,8 +38,8 @@
 # THE SOFTWARE.
 
 add_library(
-    core-socket-stream-stdio SHARED FlowController.cpp SocketReader.cpp
-                                    SocketWriter.cpp
+    core-socket-stream-stdio SHARED FlowController.cpp Launcher.cpp
+                                    SocketReader.cpp SocketWriter.cpp
 )
 add_library(snodec::core-socket-stream-stdio ALIAS core-socket-stream-stdio)
 target_link_libraries(core-socket-stream-stdio PUBLIC core-socket-stream)

@@ -42,7 +42,9 @@
 #ifndef CORE_SOCKET_STREAM_STDIO_PARENTENDPOINT_H
 #define CORE_SOCKET_STREAM_STDIO_PARENTENDPOINT_H
 
+#include "core/file/File.h"
 #include "core/socket/stream/stdio/Endpoint.hpp" // IWYU pragma: export
+#include "core/socket/stream/stdio/Launcher.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -75,12 +77,26 @@ namespace core::socket::stream::stdio {
             return this->queue(
                 {},
                 onStatus,
-                [](const ParentEndpoint& endpoint, const FlowHandle& flow, const SocketAddress& binding, const StatusCallback& status) {
+                [](const ParentEndpoint& endpoint, const FlowHandle& flow, SocketAddress& binding, const StatusCallback& status) {
                     const std::string command = endpoint.config->Remote::getExec();
                     if (command.empty()) {
                         Super::reportError(flow, binding, status, EINVAL, "No program specified");
                     } else {
-                        Super::reportError(flow, binding, status, ENOSYS, "program launch not yet implemented");
+                        core::file::File input;
+                        core::file::File output;
+                        const int error = Launcher::launch(command,
+                                                           flow,
+                                                           endpoint.config->Remote::getTermTimeout(),
+                                                           endpoint.config->Remote::getKillTimeout(),
+                                                           input,
+                                                           output);
+                        if (error != 0) {
+                            Super::reportError(flow, binding, status, error, "Program launch");
+                        } else {
+                            PhysicalSocket socket(input, output);
+                            binding = socket.getBindAddress();
+                            endpoint.establish(flow, binding, std::move(socket), status);
+                        }
                     }
                 });
         }

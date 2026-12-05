@@ -720,7 +720,9 @@ The installed consumer requests and links `snodec::mcp-server`, rejects an obsol
 
 The layout refactor is commit `9617538f1`, merged locally with normal merge commit `78223adb2`. Full GCC and strict Clang+ASan CTest each passed 342/342; the post-merge master GCC rerun also passed 342/342, with zero failures or skips and sequential suites using `TMPDIR=/tmp/snc`. The installed consumer passed in each full suite, and a component-only install verified that the protocol component owns both stream headers and its single export. Formatting and diff checks passed. Repository IWYU checking was enabled: no diagnostics were reported for the task files, while the unchanged `src/net/stdio/SocketAddress.h:27` still requests a direct `net/SocketAddress.hpp` include. That existing advisory is recorded rather than folded into an unrelated component refactor. No push, tag or public action accompanied this design record.
 
-## 21. Configuring a stdio attachment
+## 21. Historical stage 2 attachment configuration
+
+This section records commit `472e43ae3`. Section 22 describes the implemented parent and child APIs.
 
 A named endpoint accepts one shell command string in its `local` section. For an instance named `peer`, the CLI spelling is `peer local --exec 'worker-bin --verbose "x y"'`. The same value can be supplied in the configuration file.
 
@@ -755,4 +757,4 @@ kill-timeout=2
 
 The program receives literal arguments decoded with CLI11. To use shell syntax, supply a shell as the executable, for example `peer remote --exec 'sh -c "a | b"'`. CLI11 interprets a scalar enclosed in brackets before argument splitting. Prefix the scalar with a space to preserve its bracket spelling, or use the `test` command for a shell condition. The term timeout starts at the stop request. The kill timeout starts when SIGTERM is sent.
 
-Both operations return a flow handle. Establishment status and final completion are separate. At the endpoint-split checkpoint, descriptor attachment works and parent launch reports `ENOSYS` until the process launcher is connected.
+Both operations return a flow handle. Establishment status and final completion are separate. The parent establishes a connection through a per-attempt pidfd reader. Child exit settles the wait status independently of stdout EOF. A flow stop half-closes the writer and starts escalation, and final stream release starts escalation if the direct child is still live. The flow delivers completion after the connection is destroyed and the child has been reaped. Typed completions are suppressed from the start of framework shutdown. At shutdown the launcher requests write shutdown and sends SIGTERM. Forced receiver teardown sends SIGKILL and waits for the direct child. Failure to acquire or register its pidfd after spawn uses the same kill-and-wait path and reports the setup errno separately from the child’s wait status.

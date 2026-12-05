@@ -39,39 +39,37 @@
  * THE SOFTWARE.
  */
 
-#pragma once
-#include "utils/Timeval.h"
+#include "mcp/client/SocketContextFactory.h"
+
+#include "jsonrpc/SocketContext.h"
+#include "mcp/client/Mcp.h"
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-#include <functional>
-#include <memory>
-#include <string>
-#include <vector>
+#include <utility>
 #endif
+
 namespace mcp::client {
-    class Mcp;
 
-    struct StdioOptions {
-        utils::Timeval shutdownGrace = utils::Timeval(2);
-        utils::Timeval terminateGrace = utils::Timeval(2);
-    };
+    namespace {
+        class SocketContext final : public jsonrpc::SocketContext {
+        public:
+            using jsonrpc::SocketContext::SocketContext;
 
-    /// Construct before SNodeC::init; start/stop and all callbacks run on the event loop.
-    class Stdio final {
-    public:
-        using Creator = std::function<Mcp*()>;
-        using ExitHandler = std::function<void(int)>;
-        explicit Stdio(const std::string& name, Creator creator, StdioOptions options = {});
-        ~Stdio();
-        Stdio(const Stdio&) = delete;
-        Stdio& operator=(const Stdio&) = delete;
-        Stdio(Stdio&&) = delete;
-        Stdio& operator=(Stdio&&) = delete;
-        /// argv is executed directly, without a shell. stderr is inherited.
-        void start(std::vector<std::string> argv, ExitHandler onExit = {});
-        void stop();
+        private:
+            void end() final;
+        };
 
-    private:
-        struct State;
-        std::shared_ptr<State> state;
-    };
+        void SocketContext::end() {
+            close();
+        }
+    } // namespace
+
+    SocketContextFactory::SocketContextFactory(Creator creator)
+        : creator(std::move(creator)) {
+    }
+
+    core::socket::stream::SocketContext* SocketContextFactory::create(core::socket::stream::SocketConnection* connection) {
+        return new SocketContext(connection, creator());
+    }
+
 } // namespace mcp::client

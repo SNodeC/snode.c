@@ -42,6 +42,7 @@
 #include "net/stdio/phy/stream/PhysicalSocket.h"
 
 #include "Log.h"
+#include "core/Descriptor.h"
 #include "core/system/socket.h" // IWYU pragma: keep
 #include "core/system/unistd.h"
 #include "utils/PreserveErrno.h"
@@ -64,17 +65,25 @@ namespace net::stdio::phy::stream {
         bindings[1].fd = address.getOutputFd();
     }
 
+    PhysicalSocket::PhysicalSocket(core::Descriptor& input, core::Descriptor& output)
+        : PhysicalSocket(SocketAddress(input.getFd(), output.getFd())) {
+        input = -1;
+        output = -1;
+        bindingState = BindingState::Adopted;
+    }
+
     PhysicalSocket::PhysicalSocket(PhysicalSocket&& other) noexcept
         : address(other.address)
         , ownership(other.ownership)
         , bindings(std::exchange(other.bindings, {}))
-        , committed(other.committed)
+        , bindingState(other.bindingState)
         , sharedFlags(other.sharedFlags) {
     }
 
     PhysicalSocket::~PhysicalSocket() {
         const utils::PreserveErrno preserveErrno;
-        if (committed) {
+        if (bindingState != BindingState::Provisional) {
+            bindingState = BindingState::Active;
             release(RDWR);
         } else {
             rollback();
@@ -131,7 +140,7 @@ namespace net::stdio::phy::stream {
     }
 
     void PhysicalSocket::commit() {
-        committed = true;
+        bindingState = BindingState::Active;
     }
 
     int PhysicalSocket::getFd() const {
@@ -205,7 +214,7 @@ namespace net::stdio::phy::stream {
             }
         }
 
-        if (committed) {
+        if (bindingState == BindingState::Active) {
             releaseDirection(0);
             releaseDirection(1);
         }
@@ -218,7 +227,8 @@ namespace net::stdio::phy::stream {
         if (binding.fd >= 0 && binding.released && (!identical || other.released)) {
             int result = 0;
             if (ownership == DescriptorOwnership::TAKE) {
-                if ((!sharedFlags || other.released || other.fd < 0) && ::fcntl(binding.fd, F_SETFL, binding.flags) < 0) {
+                if (binding.flags >= 0 && (!sharedFlags || other.released || other.fd < 0) &&
+                    ::fcntl(binding.fd, F_SETFL, binding.flags) < 0) {
                     snode::log::framework("net.stdio", snode::log::Boundary::Connection).systemError(snode::log::Level::Error, errno)
                         << "restore released descriptor flags";
                 }

@@ -217,8 +217,12 @@ target_include_directories(McpClientProcessTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(
     McpClientProcessTest PRIVATE mcp-client snodec-test-support
 )
+add_test(NAME McpClientExecOverrideTest
+         COMMAND McpClientProcessTest operator --quiet --config-file /dev/null
+                 override remote --exec "sh -c 'exit 37'"
+)
 set_tests_properties(
-    McpClientProcessTest
+    McpClientProcessTest McpClientExecOverrideTest
     PROPERTIES LABELS "component;mcp;client;stdio;lifecycle" TIMEOUT 10
 )
 

@@ -748,6 +748,31 @@ foreach(mode IN ITEMS pipes duplex epipe)
     )
 endforeach()
 
+add_executable(StdioLaunchTest StdioLaunchTest.cpp)
+target_link_libraries(
+    StdioLaunchTest PRIVATE snodec-test-support snodec::net-stdio-stream
+)
+foreach(
+    mode IN
+    ITEMS final-output
+          large-output
+          descendant
+          half-close
+          reply-after-eof
+          escalation
+          activation-failure
+          observer-failure
+          unavailable
+          shutdown
+          queue-clear
+)
+    add_test(NAME StdioLaunch-${mode} COMMAND StdioLaunchTest ${mode})
+    set_tests_properties(
+        StdioLaunch-${mode} PROPERTIES TIMEOUT 15 LABELS
+                                       "component;net;stdio;launch"
+    )
+endforeach()
+
 add_executable(StdioEndpointTest StdioEndpointTest.cpp)
 target_link_libraries(
     StdioEndpointTest PRIVATE snodec-test-support snodec::net-stdio-stream

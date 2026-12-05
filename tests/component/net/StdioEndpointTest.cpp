@@ -64,6 +64,7 @@
 #include <iostream>
 #include <map>
 #include <stdexcept>
+#include <stdlib.h>
 #include <system_error>
 #include <unistd.h>
 #include <variant>
@@ -93,7 +94,7 @@ namespace {
         void onConnected() override {
             ++protocols;
             order += "p";
-            if (mode != "flow-stop") {
+            if (mode != "flow-stop" && !mode.starts_with("exec-")) {
                 close();
             }
         }
@@ -105,7 +106,7 @@ namespace {
             char bytes[16];
 
             const auto count = readFromPeer(bytes, sizeof(bytes));
-            if (mode == "flow-stop") {
+            if (mode == "flow-stop" || mode.starts_with("exec-")) {
                 received.append(bytes, count);
             }
             return count;
@@ -248,38 +249,43 @@ namespace {
         const net::stdio::stream::ParentEndpoint<Factory> endpoint("peer");
         const auto config = endpoint.getConfig();
         const std::string expected = argv[2];
-        argv[2] = argv[0];
+        const int expectedExit = std::stoi(argv[3]);
+        argv[3] = argv[0];
         if (mode == "exec-post-init") {
-            core::SNodeC::init(argc - 2, argv + 2);
+            core::SNodeC::init(argc - 3, argv + 3);
         }
 
         const bool resetting = mode == "exec-reset-before" || mode == "exec-reset-running";
+        const bool invalidProgram = resetting || mode == "exec-invalid-argument";
         int completions = 0;
         const auto status = [&](const auto&, core::socket::State state) {
             ++statuses;
             test.expectTrue(config->Remote::getExec() == expected, "effective --exec at dispatch");
-            test.expectTrue(state == core::socket::State::ERROR &&
-                                state.what().find(resetting ? "No program specified" : "program launch not yet implemented") !=
-                                    std::string::npos,
-                            "launch reports the establishment failure");
+            test.expectTrue(state == (invalidProgram ? core::socket::State::ERROR : core::socket::State::OK),
+                            "launch establishment status");
+            if (resetting) {
+                test.expectTrue(state.what().find("No program specified") != std::string::npos, "cleared program reports missing program");
+            }
             if (mode == "exec-write") {
                 std::cout << utils::Config::configRoot.configToStr();
-            } else if (mode == "exec-decode") {
-                auto words = CLI::detail::split_up(config->Remote::getExec());
-                CLI::detail::remove_quotes(words);
-                for (const auto& word : words) {
-                    std::cout << word << '\0';
-                }
             } else if (mode == "exec-options") {
                 test.expectTrue(config->Remote::getTermTimeout() == 3 && config->Remote::getKillTimeout() == 5, "remote timeouts");
             }
         };
         const auto completed = [&](const core::socket::stream::stdio::Completion& result) {
-            using core::socket::stream::stdio::NoChild;
-            const auto* outcome = std::get_if<NoChild>(&result.child);
-            test.expectTrue(outcome && outcome->reason == NoChild::Reason::SetupError &&
-                                result.establishmentError == (resetting ? EINVAL : ENOSYS),
-                            "launch reports establishment error separately");
+            using namespace core::socket::stream::stdio;
+            if (invalidProgram) {
+                const auto* outcome = std::get_if<NoChild>(&result.child);
+                test.expectTrue(outcome && outcome->reason == NoChild::Reason::SetupError && result.establishmentError == EINVAL,
+                                "invalid program has no child");
+            } else {
+                const auto* child = std::get_if<Exited>(&result.child);
+                test.expectTrue(child && WIFEXITED(child->rawWaitStatus) && WEXITSTATUS(child->rawWaitStatus) == expectedExit,
+                                "each flow reports the program that actually ran");
+                if (mode == "exec-decode") {
+                    std::cout << received;
+                }
+            }
             ++completions;
         };
         const auto reset = [&] {
@@ -288,7 +294,11 @@ namespace {
             test.expectTrue(config->Remote::getExec().empty(), "clearing argv discards the old program default");
             endpoint.launch(status)->setOnCompleted(completed);
         };
-        if (mode == "exec-reset-before") {
+        if (mode == "exec-inspect") {
+            core::EventReceiver::atNextTick([&] {
+                test.expectTrue(config->Remote::getExec() == expected, "CLI11 scalar bracket spelling");
+            });
+        } else if (mode == "exec-reset-before") {
             config->Instance::forceUnrequired();
             reset();
         } else if (mode == "exec-reset-running") {
@@ -311,12 +321,12 @@ namespace {
         }
 
         if (mode != "exec-post-init") {
-            core::SNodeC::init(argc - 2, argv + 2);
+            core::SNodeC::init(argc - 3, argv + 3);
         }
         test.expectEqual(0, core::SNodeC::start(), "endpoint loop");
-        test.expectEqual(mode == "exec-queued" ? 2 : 1, statuses, "one status per attempt");
+        test.expectEqual(mode == "exec-queued" ? 2 : mode == "exec-inspect" ? 0 : 1, statuses, "one status per attempt");
         test.expectEqual(statuses, completions, "one completion per status");
-        test.expectEqual(0, protocols, "failed launch has no protocol");
+        test.expectEqual(invalidProgram ? 0 : statuses, protocols, "each established launch gets its own protocol");
     }
 
 } // namespace

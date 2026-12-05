@@ -70,6 +70,8 @@ namespace core::socket::stream {
 
 namespace core::socket::stream::stdio {
 
+    class Launcher;
+
     struct Exited {
         int rawWaitStatus;
     };
@@ -107,6 +109,8 @@ namespace core::socket::stream::stdio {
         void setOnCompleted(const CompletionCallback& callback);
 
     private:
+        friend class Launcher;
+
         void terminateAsyncSubFlow() override;
 
         void report(NoChild outcome);
@@ -116,7 +120,10 @@ namespace core::socket::stream::stdio {
 
         bool executing = false;
         std::function<void()> shutdownWrite;
-        std::optional<Completion> completion;
+        bool establishmentReported = false;
+        bool awaitingConnectionRelease = false;
+        Launcher* childAwaitingReap = nullptr;
+        std::optional<Completion> completion{Completion{NoChild{NoChild::Reason::DescriptorOnly}}};
         CompletionCallback onCompleted;
 
         template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>

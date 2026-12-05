@@ -68,6 +68,7 @@ namespace core::socket::stream::stdio {
               config)
         , flow(flow) {
         if (flow) {
+            flow->awaitingConnectionRelease = true;
             flow->shutdownWrite = [this] {
                 if (stdio::SocketWriter::isEnabled()) {
                     this->shutdownWrite();

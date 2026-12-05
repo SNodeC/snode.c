@@ -106,7 +106,7 @@ namespace net::stdio::config {
     }
 
     ConfigProgram* ConfigProgram::setTermTimeout(const utils::Timeval& timeout) {
-        setDefaultValue(termTimeoutOpt, timeout);
+        setDefaultValue(termTimeoutOpt, timeout.getMsd() / 1000.0);
 
         return this;
     }
@@ -116,7 +116,7 @@ namespace net::stdio::config {
     }
 
     ConfigProgram* ConfigProgram::setKillTimeout(const utils::Timeval& timeout) {
-        setDefaultValue(killTimeoutOpt, timeout);
+        setDefaultValue(killTimeoutOpt, timeout.getMsd() / 1000.0);
 
         return this;
     }

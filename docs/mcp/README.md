@@ -228,7 +228,7 @@ The client follows opaque `nextCursor` values, including empty strings, and aggr
 
 ### Client transports and CLI
 
-`mcp/client/Stdio.h` belongs to `snodec::mcp-client`. Construct the named `Stdio` facade before `SNodeC::init`, then call `start(argv, onExit)` and enter `SNodeC::start`. Its creator returns a connection-owned `mcp::client::Mcp` subclass. The binding uses `posix_spawnp` without a shell, CLOEXEC pipes, a `net::stdio::stream::ChildEndpoint` to attach its existing TAKE descriptors, and newline JSON-RPC framing. stderr is inherited. Child signal masks/defaults are reset before execution. On Linux, a pidfd read receiver and `waitpid` integrate exit handling without replacing application SIGCHLD handlers. `stop` closes the child stdin first, waits two seconds for clean exit, then sends SIGTERM and escalates to SIGKILL after a further two seconds; teardown reaps the child. `onExit` receives the raw wait status after the child is reaped and the old pipe connection has detached, or negative errno when spawning fails. Destroying the facade suppresses late exit callbacks and cancels queued starts. Start/stop, creators, hooks and final release belong to the event-loop thread.
+`mcp/client/stdio/Client.h` belongs to `snodec::mcp-client`. Construct a named `mcp::client::stdio::Client` with a creator for the connection-owned MCP protocol. Its inherited `launch(argv, onStatus)` queues a parent endpoint attempt and returns its flow handle. The endpoint executes the program directly, connects its stdin and stdout to newline-framed JSON-RPC, and inherits stderr. Operators can replace the whole application default with the instance’s `remote --exec` option. Use `launch(onStatus)` to take the program entirely from configuration. The status callback reports establishment. The flow’s `setOnCompleted` callback receives the direct child’s raw wait status, an unavailable-status error, or a no-child reason, together with any establishment error. Completion follows stream teardown and reap while the event loop is running. A retained flow can stop the attempt, and releasing the facade allows queued and active attempts to finish.
 
 `mcp/client/http/Client.h` belongs to `snodec::mcp-client-http`. `http::Http` and `http::Https` are aliases of a template over the existing IPv4 HTTP/TLS clients, with explicit instantiations. Construct it before init with a newly allocated protocol; the binding owns it. `getConfig()` exposes the original transport configuration, including TLS settings. `start(SocketAddress)` begins negotiation; `Options::path` (or `setPath` before start) selects the MCP endpoint. `Options::bearerToken` supplies an access token per exchange; `Options::onError` reports transport failures. OAuth flows, consent, token storage and refresh remain application responsibilities. Credentials are not written to protocol logs.
 
@@ -250,7 +250,8 @@ For embedding, derive once and select the binding independently:
 ```cpp
 #include <core/SNodeC.h>
 #include <mcp/client/Mcp.h>
-#include <mcp/client/Stdio.h>
+#include <mcp/client/stdio/Client.h>
+#include <iostream>
 
 class Inventory final : public mcp::client::Mcp {
     void onReady(mcp::ProtocolEra, const mcp::Json&) final {
@@ -262,9 +263,13 @@ class Inventory final : public mcp::client::Mcp {
 };
 
 int main(int argc, char* argv[]) {
-    mcp::client::Stdio server("inventory", [] { return new Inventory(); });
+    mcp::client::stdio::Client server("inventory", [] { return new Inventory(); });
+    server.launch({"snodec-dev-stdio", "--config-file", "/dev/null"}, [](const auto&, auto status) {
+        if (status != core::socket::State::OK) {
+            std::cerr << status.what() << '\n';
+        }
+    });
     core::SNodeC::init(argc, argv);
-    server.start({"snodec-dev-stdio", "--config-file", "/dev/null"});
     return core::SNodeC::start();
 }
 ```
@@ -273,7 +278,7 @@ Link `snodec::mcp-client` for this example. Applications own their UI, elicitati
 
 See the [qualification record](QUALIFICATION.md) for the SDK/Inspector/native feature matrices, supported eras and reproducible build discipline.
 
-`StdioOptions::shutdownGrace` and `terminateGrace` configure the EOF-to-SIGTERM and SIGTERM-to-SIGKILL grace periods (both default to two seconds). The stdio client keeps reading stdout until child exit; the demo reports the decoded exit code or signal description.
+A flow stop requests write shutdown and starts the remote `--term-timeout`. On expiry the transport sends SIGTERM to the direct child, followed by SIGKILL after `--kill-timeout`. Both default to two seconds. An MCP disconnect closes the connection and starts the same escalation when the stream is released. The reader delivers final output even if the child has already exited. During loop shutdown the transport sends SIGTERM immediately and forcibly reaps any remaining direct child during receiver destruction.
 
 Task admission also limits each requestor to 16 retained records by default: the legacy session or modern authenticated principal (anonymous modern callers share the anonymous allowance). Configure `Server::setTasksPerRequestor(1..128)` and `Server::setMaximumTaskTtlMs(1..86400000)` on the event loop. Retention requests above the configured maximum are clamped and the actual TTL is returned; zero/invalid parameters return -32602, and capacity rejection returns -32000.
 

@@ -47,8 +47,9 @@
 #include "jsonrpc/messages/Id.h"
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
-#include "mcp/client/Stdio.h"
 #include "mcp/client/http/Client.h"
+#include "mcp/client/stdio/Client.h"
+#include "net/stdio/stream/config/ConfigParentEndpoint.h"
 #include "utils/Config.h"
 #include "web/http/legacy/in/Client.h"
 
@@ -227,9 +228,10 @@ int main(int argc, char* argv[]) {
     config.addOption("--legacy", "Legacy era", "bool", false, CLI::Validator{});
     config.addOption("--server", "Stdio server executable", "path", std::string{}, CLI::Validator{});
     config.addOption("--port", "HTTP port", "port", unsigned{8080}, CLI::Range(1, 65535));
-    mcp::client::Stdio stdio("client-stdio", [&state]() {
+    mcp::client::stdio::Client stdio("client-stdio", [&state]() {
         return new Protocol(state);
     });
+    stdio.getConfig()->Instance::forceUnrequired();
     auto* protocol = new Protocol(state);
     mcp::client::http::Options options;
     options.bearerToken = []() {
@@ -244,7 +246,12 @@ int main(int argc, char* argv[]) {
     protocol->configure();
     const auto executable = config.getOption("--server")->as<std::string>();
     if (!executable.empty()) {
-        stdio.start({executable, "--config-file", "/dev/null", "--log-console", "stderr", "mcp", "--page-size", "1"});
+        stdio.launch({executable, "--config-file", "/dev/null", "--log-console", "stderr", "mcp", "--page-size", "1"},
+                     [](const auto&, auto status) {
+                         if (status != core::socket::State::OK) {
+                             std::cerr << status.what() << std::endl;
+                         }
+                     });
     } else {
         http.start(net::in::SocketAddress("127.0.0.1", config.getOption("--port")->as<std::uint16_t>()));
     }

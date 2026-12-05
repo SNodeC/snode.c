@@ -86,6 +86,7 @@ namespace apps::mcp {
                  std::function<void()> run,
                  std::function<bool(const ::mcp::Json&)> check = {},
                  Outcome outcome = Outcome::Result);
+        void endSession();
         void execute();
         void finish(::mcp::Json result, Outcome outcome = Outcome::Result);
         void onReady(::mcp::ProtocolEra era, const ::mcp::Json& capabilities) override;

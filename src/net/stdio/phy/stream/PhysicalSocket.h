@@ -53,6 +53,10 @@
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
+namespace core {
+    class Descriptor;
+}
+
 namespace net::stdio::phy::stream {
 
     /// Event-loop-owned descriptor pair; never derives from a single-descriptor owner.
@@ -65,6 +69,9 @@ namespace net::stdio::phy::stream {
 
         /// Bind caller-owned handles; prepare and activate before committing TAKE ownership.
         explicit PhysicalSocket(const SocketAddress& address, DescriptorOwnership ownership = DescriptorOwnership::TAKE);
+
+        /// Adopt the parent ends of newly created pipes immediately.
+        PhysicalSocket(core::Descriptor& input, core::Descriptor& output);
 
         PhysicalSocket(const PhysicalSocket&) = delete;
         PhysicalSocket& operator=(const PhysicalSocket&) = delete;
@@ -113,7 +120,8 @@ namespace net::stdio::phy::stream {
         SocketAddress address;
         DescriptorOwnership ownership;
         std::array<Binding, 2> bindings{};
-        bool committed = false;
+        enum class BindingState { Provisional, Adopted, Active };
+        BindingState bindingState = BindingState::Provisional;
         bool sharedFlags = false;
     };
 

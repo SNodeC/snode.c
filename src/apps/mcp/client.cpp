@@ -44,9 +44,10 @@
 #include "ClientConfig.h"
 #include "core/SNodeC.h"
 #include "core/timer/Timer.h"
-#include "mcp/client/Stdio.h"
 #include "mcp/client/http/Client.h"
+#include "mcp/client/stdio/Client.h"
 #include "net/in/stream/legacy/config/ConfigSocketClient.h"
+#include "net/stdio/stream/config/ConfigParentEndpoint.h"
 #include "utils/Config.h"
 #include "web/http/tls/in/Client.h"
 
@@ -56,9 +57,8 @@
 #include <cstring>
 #include <exception>
 #include <iostream>
-#include <string>
 #include <sys/wait.h> // IWYU pragma: keep - POSIX wait-status macros
-#include <utility>
+#include <variant>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -66,9 +66,10 @@ int main(int argc, char* argv[]) {
     int result = 1;
     bool success = false;
     const auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::ClientConfig>();
-    mcp::client::Stdio stdio("mcp-client-stdio", [&success, config] {
+    mcp::client::stdio::Client stdio("mcp-client-stdio", [&success, config] {
         return new apps::mcp::Client(success, *config);
     });
+    stdio.getConfig()->Instance::forceUnrequired();
     mcp::client::http::Options options;
     options.bearerToken = [config] {
         return config->getBearerToken();
@@ -88,13 +89,19 @@ int main(int argc, char* argv[]) {
             std::vector<std::string> arguments{executable};
             const auto extra = config->getServerArguments();
             arguments.insert(arguments.end(), extra.begin(), extra.end());
-            stdio.start(std::move(arguments), [](int status) {
-                if (status < 0) {
-                    std::cerr << "Child spawn error: " << std::strerror(-status) << std::endl;
-                } else if (WIFEXITED(status)) {
-                    std::cerr << "Child exit code: " << WEXITSTATUS(status) << std::endl;
-                } else if (WIFSIGNALED(status)) {
-                    std::cerr << "Child signal: " << ::strsignal(WTERMSIG(status)) << std::endl;
+            const auto flow = stdio.launch(arguments, [](const auto&, auto status) {
+                if (status != core::socket::State::OK) {
+                    std::cerr << status.what() << std::endl;
+                }
+            });
+            flow->setOnCompleted([](const auto& result) {
+                if (const auto* child = std::get_if<core::socket::stream::stdio::Exited>(&result.child)) {
+                    const int status = child->rawWaitStatus;
+                    if (WIFEXITED(status)) {
+                        std::cerr << "Child exit code: " << WEXITSTATUS(status) << std::endl;
+                    } else if (WIFSIGNALED(status)) {
+                        std::cerr << "Child signal: " << ::strsignal(WTERMSIG(status)) << std::endl;
+                    }
                 }
                 core::SNodeC::stop();
             });

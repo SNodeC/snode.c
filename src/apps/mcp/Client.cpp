@@ -854,6 +854,14 @@ namespace apps::mcp {
             });
     }
 
+    void Client::endSession() {
+        disconnect();
+        // Stdio stops the application when its flow has also collected the child's exit status.
+        if (config.getServer().empty()) {
+            core::SNodeC::stop();
+        }
+    }
+
     void Client::execute() {
         if (current < steps.size()) {
             pending = true;
@@ -862,8 +870,7 @@ namespace apps::mcp {
         } else {
             success = true;
             std::cout << Json{{"tour", "PASS"}, {"steps", steps.size()}}.dump() << std::endl;
-            disconnect();
-            core::SNodeC::stop();
+            endSession();
         }
     }
 
@@ -872,8 +879,7 @@ namespace apps::mcp {
             std::cout << result.dump() << std::endl;
             success = outcome == Outcome::Result;
             if (!config.getWatch() || !success) {
-                disconnect();
-                core::SNodeC::stop();
+                endSession();
             }
         } else if (pending && current < steps.size()) {
             const auto& step = steps[current];
@@ -891,8 +897,7 @@ namespace apps::mcp {
                     execute();
                 });
             } else {
-                disconnect();
-                core::SNodeC::stop();
+                endSession();
             }
         }
     }
