@@ -45,6 +45,7 @@
 #include "core/socket/Socket.h"
 #include "core/socket/State.h"
 #include "core/socket/stream/SocketContextFactory.h"
+#include "core/socket/stream/stdio/FlowController.h" // IWYU pragma: export
 #include "core/socket/stream/stdio/SocketConnection.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -71,15 +72,18 @@ namespace core::socket::stream::stdio {
         using Config = ConfigT;
         using SocketConnection = stdio::SocketConnection<PhysicalSocket, Config>;
         using SocketAddress = typename PhysicalSocket::SocketAddress;
+        using FlowHandle = std::shared_ptr<FlowController>;
         using StatusCallback = std::function<void(const SocketAddress&, core::socket::State)>;
 
         /// Construct configuration/factory only; queued attempts retain their shared state independently.
         explicit SocketEndpoint(const std::string& name, Args&&... args);
 
         /// Queue resolution of the configured binding; never acquires descriptors synchronously.
-        void attach(const StatusCallback& onStatus) const;
+        FlowHandle attach(const StatusCallback& onStatus) const;
         /// Queue a snapshot binding; reports one status per executed attempt, without retries.
-        void attach(const SocketAddress& address, const StatusCallback& onStatus) const;
+        FlowHandle attach(const SocketAddress& address, const StatusCallback& onStatus) const;
+        FlowHandle attach(int inputFd, int outputFd, const StatusCallback& onStatus) const;
+
         /// Append a callback before factory attachment; initialize replaces the callback chain.
         const SocketEndpoint& setOnConnect(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
         /// Append a callback after activation; closing here cancels establishment safely.
@@ -102,7 +106,9 @@ namespace core::socket::stream::stdio {
                                 const std::function<void(SocketConnection*)>& callback,
                                 bool initialize);
 
-        void queue(const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const;
+        FlowHandle queue(const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const;
+
+        void establish(const FlowHandle& flow, const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const;
 
         std::shared_ptr<Context> sharedContext;
     };

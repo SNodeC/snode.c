@@ -211,7 +211,7 @@ namespace core::socket::stream {
         if (!prepared || !SocketReader::enable(detail::readFd(physicalSocket))) {
             const utils::PreserveErrno preserveErrno;
             const int error = errno;
-            delete this;
+            this->destruct();
             if (onFailure) {
                 onFailure(error);
             }
@@ -517,6 +517,11 @@ namespace core::socket::stream {
 
         Super::log().info("transport disconnected");
 
+        this->destruct();
+    }
+
+    template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
+    void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::destruct() {
         delete this;
     }
 

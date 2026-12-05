@@ -756,6 +756,8 @@ target_link_libraries(
 foreach(
     mode IN
     ITEMS success
+          flow
+          flow-stop
           destroy
           stop
           disabled

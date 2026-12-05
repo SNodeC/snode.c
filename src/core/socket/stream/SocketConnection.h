@@ -258,6 +258,8 @@ namespace core::socket::stream {
         void writeTimeout() final;
         void unobservedEvent() final;
 
+        void destruct() override;
+
         PhysicalSocket physicalSocket;
 
         std::function<void()> onDisconnect;

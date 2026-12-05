@@ -37,7 +37,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-add_library(core-socket-stream-stdio SHARED SocketReader.cpp SocketWriter.cpp)
+add_library(
+    core-socket-stream-stdio SHARED FlowController.cpp SocketReader.cpp
+                                    SocketWriter.cpp
+)
 add_library(snodec::core-socket-stream-stdio ALIAS core-socket-stream-stdio)
 target_link_libraries(core-socket-stream-stdio PUBLIC core-socket-stream)
 target_include_directories(

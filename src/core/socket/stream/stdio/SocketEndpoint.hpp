@@ -42,7 +42,6 @@
 #ifndef CORE_SOCKET_STREAM_STDIO_SOCKETENDPOINT_HPP
 #define CORE_SOCKET_STREAM_STDIO_SOCKETENDPOINT_HPP
 
-#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/Socket.hpp"                        // IWYU pragma: export
 #include "core/socket/stream/stdio/SocketConnection.hpp" // IWYU pragma: export
@@ -68,98 +67,114 @@ namespace core::socket::stream::stdio {
 
     template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-    void SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const StatusCallback& onStatus) const {
-        queue(std::nullopt, onStatus);
+    auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const StatusCallback& onStatus) const -> FlowHandle {
+        return queue(std::nullopt, onStatus);
     }
 
     template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-    void SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const SocketAddress& address,
-                                                                          const StatusCallback& onStatus) const {
-        queue(address, onStatus);
+    auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const SocketAddress& address,
+                                                                          const StatusCallback& onStatus) const -> FlowHandle {
+        return queue(address, onStatus);
     }
 
     template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-    void SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::queue(const std::optional<SocketAddress>& address,
-                                                                         const StatusCallback& onStatus) const {
-        core::EventReceiver::atNextTick([config = this->config, context = sharedContext, address, onStatus] {
-            SocketAddress binding;
-            if (address) {
-                binding = *address;
-            }
+    auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(int inputFd, int outputFd, const StatusCallback& onStatus) const
+        -> FlowHandle {
+        return attach(SocketAddress(inputFd, outputFd), onStatus);
+    }
 
-            if (core::SNodeC::state() != core::State::RUNNING) {
-                onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, "Endpoint is not running"));
-            } else if (config->Instance::getDisabled()) {
-                onStatus(binding, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
-            } else {
-                SocketConnection* connection = nullptr;
-                auto established = std::make_shared<bool>(false);
-                try {
-                    if (!address) {
-                        binding = config->Local::getSocketAddress();
-                    }
+    template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
+        requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
+    auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::queue(const std::optional<SocketAddress>& address,
+                                                                         const StatusCallback& onStatus) const -> FlowHandle {
+        auto flow = std::make_shared<FlowController>(this->config->getInstanceName());
+        flow->startFlow([endpoint = *this, address, onStatus, flow] {
+            flow->executing = true;
+            endpoint.establish(flow, address, onStatus);
+        });
 
-                    binding.init();
-                    auto* candidate = new SocketConnection(
-                        PhysicalSocket(binding, config->Local::getDescriptorOwnership()),
-                        [context, established](SocketConnection* ended) {
-                            if (*established && context->onDisconnect) {
-                                context->onDisconnect(ended);
-                            }
-                        },
-                        ++context->connections,
-                        config);
-                    const bool active = candidate->activate([binding, onStatus](int error) {
+        return flow;
+    }
+
+    template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
+        requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
+    void SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::establish(const FlowHandle& flow,
+                                                                             const std::optional<SocketAddress>& address,
+                                                                             const StatusCallback& onStatus) const {
+        SocketAddress binding = address.value_or(SocketAddress{});
+        if (core::SNodeC::state() != core::State::RUNNING) {
+            onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, "Endpoint is not running"));
+            flow->report({NoChild::Reason::SetupError, EINVAL});
+        } else if (this->config->Instance::getDisabled()) {
+            onStatus(binding, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
+            flow->report({NoChild::Reason::Disabled});
+        } else {
+            SocketConnection* connection = nullptr;
+            try {
+                if (!address) {
+                    binding = this->config->Local::getSocketAddress();
+                }
+
+                binding.init();
+                auto* candidate = new SocketConnection(
+                    PhysicalSocket(binding, this->config->Local::getDescriptorOwnership()),
+                    [context = sharedContext](SocketConnection* ended) {
+                        if (context->onDisconnect) {
+                            context->onDisconnect(ended);
+                        }
+                    },
+                    ++sharedContext->connections,
+                    this->config,
+                    flow);
+                if (candidate->activate([binding, onStatus, flow](int error) {
                         onStatus(binding,
                                  core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, error, "Endpoint activation"));
-                    });
-                    if (active) {
-                        connection = candidate;
-                        *established = true;
-                        if (context->onConnect) {
-                            context->onConnect(connection);
-                        }
-
-                        if (core::SNodeC::state() == core::State::RUNNING && connection->isActive() && context->onConnected) {
-                            context->onConnected(connection);
-                        }
-
-                        if (core::SNodeC::state() != core::State::RUNNING || !connection->isActive()) {
-                            throw std::runtime_error("Endpoint closed during establishment");
-                        }
-
-                        auto* protocol = context->factory->create(connection);
-                        if (protocol == nullptr) {
-                            throw std::runtime_error("Endpoint factory returned no context");
-                        }
-
-                        connection->setSocketContext(protocol);
-                    } else {
-                        connection = nullptr;
-                    }
-                } catch (const std::exception& error) {
-                    if (connection != nullptr) {
-                        connection->close();
+                        flow->report({NoChild::Reason::SetupError, error});
+                    })) {
+                    connection = candidate;
+                    if (sharedContext->onConnect) {
+                        sharedContext->onConnect(connection);
                     }
 
-                    onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, error.what()));
-                    connection = nullptr;
-                } catch (...) {
-                    if (connection != nullptr) {
-                        connection->close();
+                    if (core::SNodeC::state() == core::State::RUNNING && connection->isActive() && sharedContext->onConnected) {
+                        sharedContext->onConnected(connection);
                     }
 
-                    onStatus(binding,
-                             core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, "Endpoint callback failed"));
-                    connection = nullptr;
+                    if (core::SNodeC::state() != core::State::RUNNING || !connection->isActive()) {
+                        throw std::runtime_error("Endpoint closed during establishment");
+                    }
+
+                    auto* protocol = sharedContext->factory->create(connection);
+                    if (protocol == nullptr) {
+                        throw std::runtime_error("Endpoint factory returned no context");
+                    }
+
+                    connection->setSocketContext(protocol);
                 }
+            } catch (const std::exception& error) {
                 if (connection != nullptr) {
-                    onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+                    connection->close();
                 }
+
+                onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, error.what()));
+                flow->report({NoChild::Reason::SetupError, EINVAL});
+                connection = nullptr;
+            } catch (...) {
+                if (connection != nullptr) {
+                    connection->close();
+                }
+
+                onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, EINVAL, "Endpoint callback failed"));
+                flow->report({NoChild::Reason::SetupError, EINVAL});
+                connection = nullptr;
             }
-        });
+            if (connection != nullptr) {
+                onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+                flow->report({NoChild::Reason::DescriptorOnly});
+            }
+        }
     }
 
     template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
