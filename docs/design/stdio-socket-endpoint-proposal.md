@@ -4,6 +4,8 @@
 
 This proposal records the owner's accepted direction and incorporates review findings F1–F11, follow-up findings N1–N7 and decisions R1–R6. D1–D4 are decided below. All baseline source citations refer to read-only inspection at `e81147c4c`; that revision identifies the evidence, not a revision to pin future builds to. Source references below are relative to this checkout. The existing editor change in `src/mcp/server/Config.cpp` remains outside this work. The baseline sections retain their original design expectations and **UNVERIFIED** planning labels; sections 18–20 record the later owner-authorized implementation, executed checks, component layout and remaining qualifications. Source correctness, slimness and established SNode.C structure govern this series; release-time SOVERSION decisions belong to the owner.
 
+For current stdio command and descriptor selection, see [Configuring a stdio attachment](#21-configuring-a-stdio-attachment).
+
 ## 1. Accepted direction and architectural invariant
 
 The invariant is: **a stream protocol is implemented once as the original `core::socket::stream::SocketContext` and `SocketContextFactory`; transport selection does not require another protocol context, another factory interface or transport conditionals in the protocol.**
@@ -717,3 +719,20 @@ The installed consumer requests and links `snodec::mcp-server`, rejects an obsol
 
 
 The layout refactor is commit `9617538f1`, merged locally with normal merge commit `78223adb2`. Full GCC and strict Clang+ASan CTest each passed 342/342; the post-merge master GCC rerun also passed 342/342, with zero failures or skips and sequential suites using `TMPDIR=/tmp/snc`. The installed consumer passed in each full suite, and a component-only install verified that the protocol component owns both stream headers and its single export. Formatting and diff checks passed. Repository IWYU checking was enabled: no diagnostics were reported for the task files, while the unchanged `src/net/stdio/SocketAddress.h:27` still requests a direct `net/SocketAddress.hpp` include. That existing advisory is recorded rather than folded into an unrelated component refactor. No push, tag or public action accompanied this design record.
+
+## 21. Configuring a stdio attachment
+
+A named endpoint accepts one shell command string in its `local` section. For an instance named `peer`, the CLI spelling is `peer local --exec 'worker-bin --verbose "x y"'`. The same value can be supplied in the configuration file.
+
+```ini
+[peer.local]
+exec='worker-bin --verbose "x y"'
+```
+
+`attach(argv, onStatus)` sets the application default by shell-quoting each literal argument. An empty vector clears that default. At startup, an explicit CLI value replaces the file value, and either replaces the application default. While the loop is running, the setter takes effect immediately. Each queued attachment reads the effective value when it executes.
+
+A nonempty effective `--exec` selects the program. An empty value selects the configured input and output descriptors (defaults 0 and 1). Explicit `--exec` conflicts with explicit `--input-fd` or `--output-fd`, including when the options come from different sources or the explicit command is empty. Application defaults do not count toward this exclusion. With an application-default program, explicit descriptor options alone leave the program selected. Use `--exec ''` alone to select the application’s descriptor defaults. The address and two-fd overloads of `attach` always use the supplied descriptors.
+
+CLI11 interprets bracketed option values using its scalar list syntax. For example, `--exec '[[aa]]'` yields `[a]`. A leading space inside the quoted value preserves the spelling, as in `--exec ' [[aa]]'`. For a shell condition, use `--exec ' [ -n "$HOME" ]'` or `--exec 'test -n "$HOME"'`.
+
+The shell invocation specified for program launch is `/bin/sh -c` with the effective string as its command argument. At this stage, selecting a program reports `ERROR` with `ENOSYS` and completes with `NoChild{SetupError}`. Descriptor attachment is available.

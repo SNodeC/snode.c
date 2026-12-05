@@ -52,6 +52,7 @@
 #include "net/stdio/stream/SocketEndpoint.h"
 #include "net/stdio/stream/config/ConfigSocketEndpoint.h"
 #include "support/TestResult.h"
+#include "utils/Config.h"
 
 #include <cstddef>
 #include <optional>
@@ -60,10 +61,13 @@
 
 #include <cerrno>
 #include <fcntl.h>
+#include <iostream>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 #include <unistd.h>
 #include <variant>
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -240,6 +244,61 @@ namespace {
         ::close(peers[1]);
     }
 
+    void execAttachment(int argc, char* argv[]) {
+        const Endpoint endpoint("peer");
+        const auto config = endpoint.getConfig();
+        config->Instance::forceUnrequired();
+
+        const std::string expected = argv[2];
+        argv[2] = argv[0];
+        core::SNodeC::init(argc - 2, argv + 2);
+
+        const bool descriptors = expected.empty() || mode == "exec-address" || mode == "exec-fds";
+        int completions = 0;
+        const auto status = [&](const auto&, core::socket::State state) {
+            ++statuses;
+            test.expectTrue(config->Local::getExec() == expected, "effective --exec at dispatch");
+            test.expectTrue(descriptors ? state == core::socket::State::OK
+                                        : state == core::socket::State::ERROR &&
+                                              state.what().find("program launch not yet implemented") != std::string::npos,
+                            "descriptor selection or program launch status");
+            if (mode == "exec-write") {
+                std::cout << utils::Config::configRoot.configToStr();
+            }
+        };
+        const auto completed = [&](const core::socket::stream::stdio::Completion& result) {
+            using core::socket::stream::stdio::NoChild;
+            const auto* outcome = std::get_if<NoChild>(&result.child);
+            test.expectTrue(outcome && (descriptors ? outcome->reason == NoChild::Reason::DescriptorOnly
+                                                    : outcome->reason == NoChild::Reason::SetupError && outcome->error == ENOSYS),
+                            "completion identifies the selected transport");
+            ++completions;
+        };
+        if (mode == "exec-runtime") {
+            core::EventReceiver::atNextTick([&] {
+                test.expectTrue(config->Local::getExec() == "operator", "CLI is effective before the running setter");
+                endpoint.attach({"runtime"}, status)->setOnCompleted(completed);
+            });
+        } else if (mode == "exec-queued") {
+            endpoint.attach(std::vector<std::string>{}, status)->setOnCompleted(completed);
+            endpoint.attach({"a"}, status)->setOnCompleted(completed);
+            endpoint.attach({"b"}, status)->setOnCompleted(completed);
+        } else if (mode == "exec-configured") {
+            endpoint.attach(status)->setOnCompleted(completed);
+        } else if (mode == "exec-address") {
+            endpoint.attach(net::stdio::SocketAddress(STDIN_FILENO, STDOUT_FILENO), status)->setOnCompleted(completed);
+        } else if (mode == "exec-fds") {
+            endpoint.attach(STDIN_FILENO, STDOUT_FILENO, status)->setOnCompleted(completed);
+        } else {
+            endpoint.attach({"application"}, status)->setOnCompleted(completed);
+        }
+
+        test.expectEqual(0, core::SNodeC::start(), "endpoint loop");
+        test.expectEqual(mode == "exec-queued" ? 3 : 1, statuses, "one status per attempt");
+        test.expectEqual(statuses, completions, "one completion per status");
+        test.expectEqual(descriptors ? 1 : 0, protocols, "only descriptor attachment constructs a protocol");
+    }
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -247,7 +306,25 @@ int main(int argc, char* argv[]) {
     char file[] = "--config-file=/dev/null";
     char quiet[] = "--quiet";
     char* arguments[] = {argv[0], file, quiet};
-    if (mode == "flow") {
+    if (std::string_view(argv[0]) == "prog") {
+        for (int index = 0; index < argc; ++index) {
+            std::cout << argv[index] << '\0';
+        }
+    } else if (mode == "exec-quote") {
+        const Endpoint endpoint("peer");
+        const auto config = endpoint.getConfig();
+        config->Local::setExec(std::vector<std::string>(argv + 2, argv + argc));
+        const auto exec = config->Local::getExec();
+        try {
+            config->Local::setExec({"bad", std::string("x\0y", 3)});
+            test.expectTrue(false, "--exec rejects an embedded NUL");
+        } catch (const std::invalid_argument&) {
+            test.expectTrue(config->Local::getExec() == exec, "invalid argv preserves the previous default");
+        }
+        std::cout << exec;
+    } else if (mode.starts_with("exec-")) {
+        execAttachment(argc, argv);
+    } else if (mode == "flow") {
         descriptorFlow(arguments);
     } else if (mode == "flow-stop") {
         stopDescriptorFlow(arguments);

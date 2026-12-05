@@ -753,6 +753,19 @@ target_link_libraries(
     StdioEndpointTest PRIVATE snodec-test-support snodec::net-stdio-stream
                               snodec::net-in-stream-legacy
 )
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(check IN ITEMS quoting roundtrip precedence selection brackets invalid)
+    add_test(
+        NAME StdioExec-${check}
+        COMMAND
+            ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/stdio_exec_test.py
+            $<TARGET_FILE:StdioEndpointTest> ${check}
+    )
+    set_tests_properties(
+        StdioExec-${check} PROPERTIES TIMEOUT 20 LABELS "component;net;stdio"
+    )
+endforeach()
 foreach(
     mode IN
     ITEMS success

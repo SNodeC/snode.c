@@ -56,6 +56,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -80,6 +81,9 @@ namespace core::socket::stream::stdio {
 
         /// Queue resolution of the configured binding; never acquires descriptors synchronously.
         FlowHandle attach(const StatusCallback& onStatus) const;
+        /// Set the --exec default from literal arguments. Startup parsing restores operator values.
+        /// While the loop is running the new default takes effect. Queued attempts resolve it at dispatch.
+        FlowHandle attach(const std::vector<std::string>& argv, const StatusCallback& onStatus) const;
         /// Queue a snapshot binding; reports one status per executed attempt, without retries.
         FlowHandle attach(const SocketAddress& address, const StatusCallback& onStatus) const;
         FlowHandle attach(int inputFd, int outputFd, const StatusCallback& onStatus) const;

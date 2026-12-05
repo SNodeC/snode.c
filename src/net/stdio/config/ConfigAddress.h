@@ -54,6 +54,8 @@ namespace net::config {
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <vector>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace net::stdio::config {
@@ -83,6 +85,10 @@ namespace net::stdio::config {
         ConfigAddress* setOutputFd(int outputFd);
         /// Read the effective configured output handle.
         int getOutputFd() const;
+        /// Set the default shell command from literal arguments. An empty vector selects descriptors.
+        ConfigAddress* setExec(const std::vector<std::string>& argv);
+        /// Return the effective shell command line.
+        std::string getExec() const;
         /// Set ownership for future attachments without acquiring any handle.
         ConfigAddress* setDescriptorOwnership(DescriptorOwnership ownership);
         /// Read the effective ownership policy.
@@ -95,6 +101,7 @@ namespace net::stdio::config {
 
         CLI::Option* inputFdOpt;
         CLI::Option* outputFdOpt;
+        CLI::Option* execOpt;
         CLI::Option* ownershipOpt;
     };
 

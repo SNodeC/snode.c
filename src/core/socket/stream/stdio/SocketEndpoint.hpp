@@ -73,6 +73,15 @@ namespace core::socket::stream::stdio {
 
     template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
+    auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const std::vector<std::string>& argv,
+                                                                          const StatusCallback& onStatus) const -> FlowHandle {
+        this->config->Local::setExec(argv);
+
+        return attach(onStatus);
+    }
+
+    template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
+        requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
     auto SocketEndpoint<PhysicalSocket, Config, Factory, Args...>::attach(const SocketAddress& address,
                                                                           const StatusCallback& onStatus) const -> FlowHandle {
         return queue(address, onStatus);
@@ -110,6 +119,10 @@ namespace core::socket::stream::stdio {
         } else if (this->config->Instance::getDisabled()) {
             onStatus(binding, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
             flow->report({NoChild::Reason::Disabled});
+        } else if (const std::string exec = address ? std::string{} : this->config->Local::getExec(); !exec.empty()) {
+            onStatus(binding,
+                     core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, ENOSYS, "program launch not yet implemented"));
+            flow->report({NoChild::Reason::SetupError, ENOSYS});
         } else {
             SocketConnection* connection = nullptr;
             try {
