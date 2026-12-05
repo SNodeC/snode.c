@@ -39,25 +39,39 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_SOCKETENDPOINT_H
-#define NET_STDIO_STREAM_SOCKETENDPOINT_H
+#ifndef NET_STDIO_STREAM_CONFIG_CONFIGCHILDENDPOINT_H
+#define NET_STDIO_STREAM_CONFIG_CONFIGCHILDENDPOINT_H
 
-#include "core/socket/stream/stdio/SocketEndpoint.h"
-#include "core/socket/stream/stdio/SocketEndpoint.hpp" // IWYU pragma: export
-#include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/config/ConfigConnection.h"
+#include "net/config/ConfigInstance.h"
+#include "net/stdio/config/ConfigAddress.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <string>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream {
+namespace net::stdio::stream::config {
 
-    /// Stdio binding of the original stream factory; no protocol-specific endpoint interface.
-    template <typename Factory, typename... Args>
-    using SocketEndpoint = core::socket::stream::stdio::
-        SocketEndpoint<net::stdio::phy::stream::PhysicalSocket, config::ConfigSocketEndpoint, Factory, Args...>;
+    /// Original instance/connection policy and local descriptor options; Remote is non-CLI.
+    class ConfigChildEndpoint
+        : public net::config::ConfigInstance
+        , public net::config::ConfigConnection
+        , public net::stdio::config::ConfigAddress
+        , public net::stdio::config::ConfigAddressRemote {
+    public:
+        using Connection = net::config::ConfigConnection;
+        using Local = net::stdio::config::ConfigAddress;
+        using Remote = net::stdio::config::ConfigAddressRemote;
 
-} // namespace net::stdio::stream
+        /// Register an endpoint instance before init; descriptor ownership begins only on activation.
+        explicit ConfigChildEndpoint(const std::string& name);
 
-#endif // NET_STDIO_STREAM_SOCKETENDPOINT_H
+        /// Destroy after all shared wrappers/connections release their configuration.
+        ~ConfigChildEndpoint() override;
+    };
+
+} // namespace net::stdio::stream::config
+
+#endif // NET_STDIO_STREAM_CONFIG_CONFIGCHILDENDPOINT_H

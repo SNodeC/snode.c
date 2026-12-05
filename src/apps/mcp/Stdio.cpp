@@ -44,14 +44,13 @@
 #include "Log.h"
 #include "Tools.h"
 #include "core/SNodeC.h"
-#include "core/socket/State.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/stream/SocketContextFactory.h"
 #include "net/config/ConfigConnection.h" // IWYU pragma: keep - directly used configuration base
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/stdio/stream/ChildEndpoint.h"
+#include "net/stdio/stream/config/ConfigChildEndpoint.h"
 #include "utils/CLI11.hpp"
 #include "utils/Config.h"
 
@@ -60,8 +59,6 @@
 #include <exception>
 #include <fcntl.h>
 #include <functional>
-#include <memory>
-#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -92,7 +89,7 @@ namespace apps::mcp {
         configureStdioConsole(protocolFd);
         if (protocolFd >= 0 && ::dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) {
             using Endpoint = net::stdio::stream::
-                SocketEndpoint<::mcp::server::stream::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&>;
+                ChildEndpoint<::mcp::server::stream::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&>;
             const Endpoint endpoint("mcp-stdio", server, config);
             endpoint.getConfig()->Instance::forceUnrequired();
             endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0);

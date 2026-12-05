@@ -39,22 +39,17 @@
  * THE SOFTWARE.
  */
 
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
+#include "net/stdio/stream/ParentEndpoint.h"
+
+#include "core/socket/Socket.h"                        // IWYU pragma: keep
+#include "core/socket/stream/SocketConnection.h"       // IWYU pragma: keep
+#include "core/socket/stream/stdio/SocketConnection.h" // IWYU pragma: keep
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
-
-    ConfigSocketEndpoint::ConfigSocketEndpoint(const std::string& name)
-        : ConfigInstance(name, Role::ENDPOINT)
-        , ConfigConnection(this)
-        , Local(this)
-        , Remote(this) {
-    }
-
-    ConfigSocketEndpoint::~ConfigSocketEndpoint() {
-    }
-
-} // namespace net::stdio::stream::config
+template class core::socket::Socket<net::stdio::stream::config::ConfigParentEndpoint>;
+template class core::socket::stream::stdio::SocketConnection<net::stdio::phy::stream::PhysicalSocket,
+                                                             net::stdio::stream::config::ConfigParentEndpoint>;

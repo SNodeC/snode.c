@@ -39,39 +39,57 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
-#define NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
+#ifndef NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H
+#define NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H
 
-#include "net/config/ConfigConnection.h"
-#include "net/config/ConfigInstance.h"
-#include "net/stdio/config/ConfigAddress.h"
+#include "net/config/ConfigAddressBase.h"
+#include "net/config/ConfigSection.h"
+#include "net/stdio/SocketAddress.h" // IWYU pragma: keep (SockAddr and SockLen in ConfigAddressBase)
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <string>
+#include "utils/Timeval.h"
+
+#include <string_view>
+#include <vector>
+
+namespace net::config {
+    class ConfigInstance;
+}
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace net::stdio::stream::config {
 
-    /// Original instance/connection policy and local descriptor options; Remote is non-CLI.
-    class ConfigSocketEndpoint
-        : public net::config::ConfigInstance
-        , public net::config::ConfigConnection
-        , public net::stdio::config::ConfigAddress
-        , public net::stdio::config::ConfigAddressRemote {
+    class ConfigProgram
+        : public net::config::ConfigSection
+        , public net::config::ConfigAddressBase<net::stdio::SocketAddress> {
     public:
-        using Connection = net::config::ConfigConnection;
-        using Local = net::stdio::config::ConfigAddress;
-        using Remote = net::stdio::config::ConfigAddressRemote;
+        static constexpr std::string_view NAME{"remote"};
+        static constexpr std::string_view DESCRIPTION{"Program to launch"};
 
-        /// Register an endpoint instance before init; descriptor ownership begins only on activation.
-        explicit ConfigSocketEndpoint(const std::string& name);
+        ConfigProgram* setExec(const std::vector<std::string>& argv);
+        std::string getExec() const;
 
-        /// Destroy after all shared wrappers/connections release their configuration.
-        ~ConfigSocketEndpoint() override;
+        ConfigProgram* setTermTimeout(const utils::Timeval& timeout);
+        utils::Timeval getTermTimeout() const;
+
+        ConfigProgram* setKillTimeout(const utils::Timeval& timeout);
+        utils::Timeval getKillTimeout() const;
+
+    protected:
+        explicit ConfigProgram(net::config::ConfigInstance* instance);
+
+        ~ConfigProgram() override;
+
+    private:
+        CLI::Option* execOpt;
+        CLI::Option* termTimeoutOpt;
+        CLI::Option* killTimeoutOpt;
     };
 
 } // namespace net::stdio::stream::config
 
-#endif // NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
+extern template class net::config::ConfigAddressBase<net::stdio::SocketAddress>;
+
+#endif // NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H

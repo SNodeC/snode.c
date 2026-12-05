@@ -754,7 +754,7 @@ target_link_libraries(
                               snodec::net-in-stream-legacy
 )
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-foreach(check IN ITEMS quoting roundtrip precedence selection brackets invalid)
+foreach(check IN ITEMS quoting roundtrip precedence options brackets invalid)
     add_test(
         NAME StdioExec-${check}
         COMMAND

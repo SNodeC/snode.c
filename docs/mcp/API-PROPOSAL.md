@@ -984,7 +984,7 @@ This addendum describes the implemented API, superseding earlier sealed-registry
 | Client replies | Typed `onTools/onResources/onResourceTemplates/onPrompts/onToolResult/onResourceResult/onPromptResult/onCompletion`, plus `onOtherResult` for extension calls; request ids correlate to the original logical operation across pages, MRTR and tasks |
 | Client events | `onReady`, `onToolsListChanged/onResourcesListChanged/onPromptsListChanged`, `onResourceUpdated`, `onSubscriptionAcknowledged`, `onLogMessage`, `onTaskCreated/onTaskStatus/onTasks`, `onProgress`, `onCancelled`, `onRemoteError`, `onTimeout`; `onElicitation(key, input, responder)` declines by default; retain the shared `ElicitationReply` to answer asynchronously |
 | Client continuation choice | MQTT-style send methods and virtual hooks; no per-call continuation overloads and no duplicate timeout/correlation ledger alongside JsonRpc |
-| Stdio client | `mcp::client::Stdio(name, Creator)`, `start(argv, ExitHandler)`, `stop`; owns process lifecycle and uses existing TAKE endpoint/newline JsonRpc adapter |
+| Stdio client | `mcp::client::Stdio(name, Creator)`, `start(argv, ExitHandler)`, `stop`; owns the process lifecycle, attaches the pipe descriptors through `net::stdio::stream::ChildEndpoint`, and uses the newline JsonRpc adapter |
 | HTTP client | `snodec::mcp-client-http`: `http::Client<Transport>` with explicit Http/Https aliases, `Options`, `getConfig`, `setPath`, `start`, `stop`; private protocol context drives exchanges rather than adding an HTTP JsonRpc context adapter |
 
 ### Normative decisions by revision

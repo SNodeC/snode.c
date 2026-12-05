@@ -57,9 +57,9 @@
 namespace core::socket::stream {
     class SocketContextFactory;
     namespace stdio {
-        template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
+        template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>
             requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-        class SocketEndpoint; // IWYU pragma: keep
+        class Endpoint; // IWYU pragma: keep
 
         template <typename PhysicalSocket, typename Config>
         class SocketConnection; // IWYU pragma: keep
@@ -110,6 +110,7 @@ namespace core::socket::stream::stdio {
         void terminateAsyncSubFlow() override;
 
         void report(NoChild outcome);
+        void reportEstablishment(int error);
         void connectionReleased();
         void complete();
 
@@ -118,9 +119,9 @@ namespace core::socket::stream::stdio {
         std::optional<Completion> completion;
         CompletionCallback onCompleted;
 
-        template <typename PhysicalSocket, typename Config, typename Factory, typename... Args>
+        template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>
             requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-        friend class SocketEndpoint;
+        friend class Endpoint;
 
         template <typename PhysicalSocket, typename Config>
         friend class SocketConnection;

@@ -66,7 +66,7 @@
 #include <mcp/server/stream/SocketContextFactory.h>
 #include <net/in/stream/legacy/SocketClient.h>
 #include <net/in/stream/legacy/SocketServer.h>
-#include <net/stdio/stream/SocketEndpoint.h>
+#include <net/stdio/stream/ChildEndpoint.h>
 #include <net/un/stream/legacy/SocketClient.h>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -213,7 +213,7 @@ int main([[maybe_unused]] int argc, char* argv[]) {
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();
     const mcp::server::stream::SocketContextFactory protocolFactory(server, *config);
     if (::socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0) {
-        const net::stdio::stream::SocketEndpoint<InstalledFactory> endpoint("installed-endpoint");
+        const net::stdio::stream::ChildEndpoint<InstalledFactory> endpoint("installed-endpoint");
         endpoint.getConfig()->Instance::forceUnrequired();
         char file[] = "--config-file=/dev/null";
         char quiet[] = "--quiet";

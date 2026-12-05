@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -25,61 +24,50 @@ with tempfile.TemporaryDirectory() as directory:
     config = work / "peer.conf"
     config.touch()
 
-    def attach(expected, *options, mode="exec-startup"):
-        return output(mode, expected, "--quiet", "--config-file", str(config), "peer", "local", *options)
+    def launch(expected, *options, mode="exec-startup"):
+        return output(mode, expected, "--quiet", "--config-file", str(config), "peer", "remote", *options)
 
     if check == "quoting":
         command = output("exec-quote", *arguments).decode()
-        assert command == " ".join("'" + arg.replace("'", "'\\''") + "'" for arg in arguments)
-        assert output("exec-quote") == b""
-        (work / "prog").symlink_to(endpoint)
-        env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"])
-        result = subprocess.run(["/bin/sh", "-c", command], cwd=work, env=env, capture_output=True, check=True)
-        assert result.stdout == b"".join(arg.encode() + b"\0" for arg in arguments), result.stdout
+        received = launch(command, "--exec", command, mode="exec-decode")
+        assert received == b"".join(arg.encode() + b"\0" for arg in arguments), received
     elif check == "roundtrip":
         command = output("exec-quote", *arguments).decode()
-        config.write_bytes(attach(command, "--exec", command, mode="exec-write"))
-        attach(command)
+        config.write_bytes(launch(command, "--exec", command, mode="exec-write"))
+        launch(command)
     elif check == "precedence":
-        attach("'application'")
+        launch('"application"')
         file_value = 'worker --verbose "x y"'
-        config.write_text("[peer.local]\nexec='worker --verbose \"x y\"'\n", encoding="utf-8")
-        attach(file_value)
+        config.write_text("[peer.remote]\nexec='worker --verbose \"x y\"'\n", encoding="utf-8")
+        launch(file_value)
+        launch(file_value, mode="exec-post-init")
         cli_value = '  worker-cli --other "new value"  '
-        attach(cli_value, "--exec", cli_value)
+        launch(cli_value, "--exec", cli_value, mode="exec-post-init")
         config.write_text("")
-        attach(cli_value, "--exec", cli_value)
-        attach("'runtime'", "--exec", "operator", mode="exec-runtime")
-        attach("'b'", mode="exec-queued")
-        attach("operator", "--exec", "operator", mode="exec-queued")
-    elif check == "selection":
-        attach("worker", "--exec", "worker", mode="exec-configured")
-        attach("", "--exec", "")
-        for fd, value in (("--input-fd", "0"), ("--output-fd", "1")):
-            attach("'application'", fd, value)
-            attach("", fd, value, mode="exec-configured")
-        attach("'application'", "--input-fd", "3", "--output-fd", "4")
-        attach("", "--input-fd", "0", "--output-fd", "1", mode="exec-configured")
-        config.write_text("[peer.local]\ninput-fd=0\noutput-fd=1\n")
-        attach("'application'")
-        attach("", mode="exec-configured")
-        config.write_text("")
-        for mode in ("exec-address", "exec-fds"):
-            attach("worker", "--exec", "worker", mode=mode)
+        launch(cli_value, "--exec", cli_value)
+        launch('"runtime"', "--exec", "operator", mode="exec-runtime")
+        launch('"b"', mode="exec-queued")
+        launch("operator", "--exec", "operator", mode="exec-queued")
+    elif check == "options":
+        command = 'sh -c "a | b"'
+        assert launch(command, "--exec", command, mode="exec-decode") == b"sh\x00-c\x00a | b\x00"
+        shell_argv = output("exec-quote", "sh", "-c", "a | b").decode()
+        assert launch(shell_argv, "--exec", shell_argv, mode="exec-decode") == b"sh\x00-c\x00a | b\x00"
+        launch("worker", "--exec", "worker", "--term-timeout", "3", "--kill-timeout", "5", mode="exec-options")
     elif check == "brackets":
         for value, expected in (("[[aa]]", "[a]"), (" [[aa]]", " [[aa]]"),
                                 (' [ -n "$HOME" ]', ' [ -n "$HOME" ]'), ('test -n "$HOME"', 'test -n "$HOME"')):
-            attach(expected, "--exec", value)
+            launch(expected, "--exec", value)
     elif check == "invalid":
-        def reject(file_options, cli_options, diagnostic):
-            config.write_text("[peer.local]\n" + file_options)
-            result = invoke("exec-startup", "one", "--quiet", "--config-file", str(config), "peer", "local", *cli_options)
+        def reject(file_options, cli_options, diagnostic, mode="exec-startup"):
+            config.write_text("[peer.remote]\n" + file_options)
+            result = invoke(mode, "one", "--quiet", "--config-file", str(config), "peer", "remote", *cli_options)
             assert result.returncode != 0 and diagnostic in result.stderr, (file_options, cli_options, result.stderr)
 
         reject("", ["--exec", "one", "--exec", "two"], b"[ArgumentMismatch] --exec")
-        for fd, value in (("input-fd", "0"), ("output-fd", "1")):
-            reject("", ["--exec", "one", "--" + fd, value], b"[ExcludesError]")
-            reject("exec=one\n" + fd + "=" + value + "\n", [], b"[ExcludesError]")
-            reject("exec=one\n", ["--" + fd, value], b"[ExcludesError]")
-            reject(fd + "=" + value + "\n", ["--exec", "one"], b"[ExcludesError]")
-        reject("", ["--exec", "", "--input-fd", "0"], b"[ExcludesError]")
+        for options in (["--exec", ""], ["--exec", '"" arg']):
+            reject("", options, b"program must not be empty")
+        reject("exec=\"\"\n", [], b"program must not be empty")
+        reject("exec='\"\" arg'\n", [], b"program must not be empty")
+        reject("", [], b"--exec", mode="exec-empty")
+        reject("", [], b"--exec", mode="exec-configured")

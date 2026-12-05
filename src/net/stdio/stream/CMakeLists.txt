@@ -38,8 +38,17 @@
 # THE SOFTWARE.
 
 add_library(
-    net-stdio-stream SHARED SocketEndpoint.cpp config/ConfigSocketEndpoint.cpp
-                            SocketEndpoint.h config/ConfigSocketEndpoint.h
+    net-stdio-stream SHARED
+    ChildEndpoint.cpp
+    ChildEndpoint.h
+    ParentEndpoint.cpp
+    ParentEndpoint.h
+    config/ConfigChildEndpoint.cpp
+    config/ConfigChildEndpoint.h
+    config/ConfigParentEndpoint.cpp
+    config/ConfigParentEndpoint.h
+    config/ConfigProgram.cpp
+    config/ConfigProgram.h
 )
 add_library(snodec::net-stdio-stream ALIAS net-stdio-stream)
 target_link_libraries(
@@ -61,12 +70,13 @@ install(
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT net-stdio-stream
 )
 install(
-    FILES SocketEndpoint.h
+    FILES ChildEndpoint.h ParentEndpoint.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/net/stdio/stream
     COMPONENT net-stdio-stream
 )
 install(
-    FILES config/ConfigSocketEndpoint.h
+    FILES config/ConfigChildEndpoint.h config/ConfigParentEndpoint.h
+          config/ConfigProgram.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/net/stdio/stream/config
     COMPONENT net-stdio-stream
 )

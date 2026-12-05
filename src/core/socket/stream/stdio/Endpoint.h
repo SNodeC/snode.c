@@ -39,34 +39,31 @@
  * THE SOFTWARE.
  */
 
-#ifndef CORE_SOCKET_STREAM_STDIO_SOCKETENDPOINT_H
-#define CORE_SOCKET_STREAM_STDIO_SOCKETENDPOINT_H
+#ifndef CORE_SOCKET_STREAM_STDIO_ENDPOINT_H
+#define CORE_SOCKET_STREAM_STDIO_ENDPOINT_H
 
 #include "core/socket/Socket.h"
-#include "core/socket/State.h"
-#include "core/socket/stream/SocketContextFactory.h"
+#include "core/socket/State.h"                       // IWYU pragma: export
+#include "core/socket/stream/SocketContextFactory.h" // IWYU pragma: export
 #include "core/socket/stream/stdio/FlowController.h" // IWYU pragma: export
 #include "core/socket/stream/stdio/SocketConnection.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
-#include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <type_traits>
-#include <vector>
+#include <functional>  // IWYU pragma: export
+#include <string>      // IWYU pragma: export
+#include <type_traits> // IWYU pragma: export
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core::socket::stream::stdio {
 
-    /// Configurable, copyable attachment facade; use and callbacks belong to the event-loop thread.
+    /// Shared stdio connection establishment and factory callbacks on the event-loop thread.
     /// Status callbacks must not throw; TAKE requires exclusive use of the supplied descriptor numbers.
-    template <typename PhysicalSocket, typename ConfigT, typename Factory, typename... Args>
+    template <typename Facade, typename PhysicalSocket, typename ConfigT, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-    class SocketEndpoint : public core::socket::Socket<ConfigT> {
+    class Endpoint : public core::socket::Socket<ConfigT> {
         using Super = core::socket::Socket<ConfigT>;
 
     public:
@@ -76,24 +73,27 @@ namespace core::socket::stream::stdio {
         using FlowHandle = std::shared_ptr<FlowController>;
         using StatusCallback = std::function<void(const SocketAddress&, core::socket::State)>;
 
+    protected:
         /// Construct configuration/factory only; queued attempts retain their shared state independently.
-        explicit SocketEndpoint(const std::string& name, Args&&... args);
+        explicit Endpoint(const std::string& name, Args&&... args);
 
-        /// Queue resolution of the configured binding; never acquires descriptors synchronously.
-        FlowHandle attach(const StatusCallback& onStatus) const;
-        /// Set the --exec default from literal arguments. Startup parsing restores operator values.
-        /// While the loop is running the new default takes effect. Queued attempts resolve it at dispatch.
-        FlowHandle attach(const std::vector<std::string>& argv, const StatusCallback& onStatus) const;
-        /// Queue a snapshot binding; reports one status per executed attempt, without retries.
-        FlowHandle attach(const SocketAddress& address, const StatusCallback& onStatus) const;
-        FlowHandle attach(int inputFd, int outputFd, const StatusCallback& onStatus) const;
+        Endpoint(const Endpoint&) = default;
 
+        template <typename Attempt>
+        FlowHandle queue(SocketAddress binding, const StatusCallback& onStatus, Attempt attempt) const;
+
+        void establish(const FlowHandle& flow, const SocketAddress& binding, PhysicalSocket&& socket, const StatusCallback& onStatus) const;
+
+        static void reportError(
+            const FlowHandle& flow, const SocketAddress& binding, const StatusCallback& onStatus, int error, const std::string& message);
+
+    public:
         /// Append a callback before factory attachment; initialize replaces the callback chain.
-        const SocketEndpoint& setOnConnect(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
+        const Facade& setOnConnect(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
         /// Append a callback after activation; closing here cancels establishment safely.
-        const SocketEndpoint& setOnConnected(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
+        const Facade& setOnConnected(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
         /// Append teardown paired with onConnect, including later establishment failure; no facade pointer is retained.
-        const SocketEndpoint& setOnDisconnect(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
+        const Facade& setOnDisconnect(const std::function<void(SocketConnection*)>& callback, bool initialize = false) const;
         /// Return shared ownership of the original stream factory.
         std::shared_ptr<Factory> getSocketContextFactory() const;
 
@@ -110,13 +110,9 @@ namespace core::socket::stream::stdio {
                                 const std::function<void(SocketConnection*)>& callback,
                                 bool initialize);
 
-        FlowHandle queue(const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const;
-
-        void establish(const FlowHandle& flow, const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const;
-
         std::shared_ptr<Context> sharedContext;
     };
 
 } // namespace core::socket::stream::stdio
 
-#endif // CORE_SOCKET_STREAM_STDIO_SOCKETENDPOINT_H
+#endif // CORE_SOCKET_STREAM_STDIO_ENDPOINT_H

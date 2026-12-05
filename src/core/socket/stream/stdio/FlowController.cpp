@@ -87,8 +87,12 @@ namespace core::socket::stream::stdio {
     }
 
     void FlowController::report(NoChild outcome) {
-        completion = Completion{outcome};
+        completion = Completion{outcome, outcome.error};
         complete();
+    }
+
+    void FlowController::reportEstablishment(int error) {
+        report({error == 0 ? NoChild::Reason::DescriptorOnly : NoChild::Reason::SetupError, error});
     }
 
     void FlowController::connectionReleased() {

@@ -1,10 +1,10 @@
-# Stdio SocketEndpoint architecture and implementation proposal
+# Stdio stream endpoints
 
 **Status: design record for the implemented stdio endpoint, locally merged at `fa8ef9600`; the subsequent MQTT-aligned MCP component decision is recorded in section 20.**
 
 This proposal records the owner's accepted direction and incorporates review findings F1–F11, follow-up findings N1–N7 and decisions R1–R6. D1–D4 are decided below. All baseline source citations refer to read-only inspection at `e81147c4c`; that revision identifies the evidence, not a revision to pin future builds to. Source references below are relative to this checkout. The existing editor change in `src/mcp/server/Config.cpp` remains outside this work. The baseline sections retain their original design expectations and **UNVERIFIED** planning labels; sections 18–20 record the later owner-authorized implementation, executed checks, component layout and remaining qualifications. Source correctness, slimness and established SNode.C structure govern this series; release-time SOVERSION decisions belong to the owner.
 
-For current stdio command and descriptor selection, see [Configuring a stdio attachment](#21-configuring-a-stdio-attachment).
+Sections 1–21 preserve the historical design and its implementation evidence, including the former `SocketEndpoint` API. See [Parent and child endpoints](#22-parent-and-child-endpoints) for the current API.
 
 ## 1. Accepted direction and architectural invariant
 
@@ -736,3 +736,23 @@ A nonempty effective `--exec` selects the program. An empty value selects the co
 CLI11 interprets bracketed option values using its scalar list syntax. For example, `--exec '[[aa]]'` yields `[a]`. A leading space inside the quoted value preserves the spelling, as in `--exec ' [[aa]]'`. For a shell condition, use `--exec ' [ -n "$HOME" ]'` or `--exec 'test -n "$HOME"'`.
 
 The shell invocation specified for program launch is `/bin/sh -c` with the effective string as its command argument. At this stage, selecting a program reports `ERROR` with `ENOSYS` and completes with `NoChild{SetupError}`. Descriptor attachment is available.
+
+
+## 22. Parent and child endpoints
+
+Parent and child describe the process relationship. The socket context chooses the protocol behavior. An MCP server started by a host uses `net::stdio::stream::ChildEndpoint<Factory>` and can speak as soon as its context connects.
+
+`ChildEndpoint::attach(onStatus)` reads the instance’s local input fd, output fd and ownership policy. The defaults are 0, 1 and TAKE. The address and two-fd overloads attach the exact pair supplied by the caller, read fd first. One fd can serve both directions.
+
+`net::stdio::stream::ParentEndpoint<Factory>::launch(onStatus)` resolves the remote program when the queued attempt executes. The remote section requires `--exec` unless the application supplies a default with `launch(argv, onStatus)` or `Remote::setExec(argv)`. An empty vector clears the default and restores the requirement. At startup the CLI value takes precedence over the config file, then the application default. During normal dispatch a new application default takes effect immediately. Repeating `--exec` on the CLI is an error.
+
+```ini
+[peer.remote]
+exec='worker --verbose "x y"'
+term-timeout=2
+kill-timeout=2
+```
+
+The program receives literal arguments decoded with CLI11. To use shell syntax, supply a shell as the executable, for example `peer remote --exec 'sh -c "a | b"'`. CLI11 interprets a scalar enclosed in brackets before argument splitting. Prefix the scalar with a space to preserve its bracket spelling, or use the `test` command for a shell condition. The term timeout starts at the stop request. The kill timeout starts when SIGTERM is sent.
+
+Both operations return a flow handle. Establishment status and final completion are separate. At the endpoint-split checkpoint, descriptor attachment works and parent launch reports `ENOSYS` until the process launcher is connected.

@@ -42,19 +42,16 @@
 #include "mcp/client/Stdio.h"
 
 #include "core/eventreceiver/ReadEventReceiver.h"
-#include "core/socket/State.h"
 #include "core/socket/stream/SocketConnection.h"
-#include "core/socket/stream/SocketContextFactory.h"
 #include "core/socket/stream/stdio/DescriptorOwnership.h"
-#include "core/socket/stream/stdio/SocketEndpoint.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/SocketContext.h"
 #include "mcp/client/Mcp.h"
 #include "net/config/ConfigInstance.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/stdio/config/ConfigAddress.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/stdio/stream/ChildEndpoint.h"
+#include "net/stdio/stream/config/ConfigChildEndpoint.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <array>
@@ -71,7 +68,7 @@
 #include <system_error>
 #include <unistd.h>
 #include <utility>
-// These template definitions are provided once by SocketEndpoint.hpp.
+// The stdio endpoint includes these template definitions through Endpoint.hpp.
 // IWYU pragma: no_include "core/socket/Socket.hpp"
 // IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
 #include "log/SemanticLogger.h"
@@ -127,7 +124,7 @@ namespace mcp::client {
     } // namespace
 
     struct Stdio::State : std::enable_shared_from_this<State> {
-        using Endpoint = net::stdio::stream::SocketEndpoint<Factory, Creator, std::function<void()>>;
+        using Endpoint = net::stdio::stream::ChildEndpoint<Factory, Creator, std::function<void()>>;
 
         class Reaper final : public core::eventreceiver::ReadEventReceiver {
         public:

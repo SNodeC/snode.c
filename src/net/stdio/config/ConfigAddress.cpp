@@ -47,8 +47,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <stdexcept>
-
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace net::stdio::config {
@@ -58,14 +56,6 @@ namespace net::stdio::config {
         , Super(this) {
         inputFdOpt = addOption("--input-fd", "Protocol input descriptor", "fd", 0, CLI::TypeValidator<int>() & CLI::NonNegativeNumber);
         outputFdOpt = addOption("--output-fd", "Protocol output descriptor", "fd", 1, CLI::TypeValidator<int>() & CLI::NonNegativeNumber);
-        execOpt = addOption("--exec",
-                            "Shell command line for /bin/sh -c (empty selects descriptors). CLI11 interprets bracketed values. "
-                            "Prefix a space or use test instead of [ for shell conditions.",
-                            "command",
-                            "",
-                            CLI::TypeValidator<std::string>())
-                      ->multi_option_policy(CLI::MultiOptionPolicy::Throw)
-                      ->excludes(inputFdOpt, outputFdOpt);
         ownershipOpt = addOption("--ownership", "Descriptor ownership", "take|borrow", "take", CLI::IsMember({"take", "borrow"}));
     }
 
@@ -102,33 +92,6 @@ namespace net::stdio::config {
         return outputFdOpt->as<int>();
     }
 
-    ConfigAddress* ConfigAddress::setExec(const std::vector<std::string>& argv) {
-        std::string exec;
-        for (const std::string& argument : argv) {
-            if (!exec.empty()) {
-                exec += ' ';
-            }
-            exec += '\'';
-            for (const char character : argument) {
-                if (character == '\0') {
-                    throw std::invalid_argument("--exec argument contains NUL");
-                } else if (character == '\'') {
-                    exec += "'\\''";
-                } else {
-                    exec += character;
-                }
-            }
-            exec += '\'';
-        }
-        setDefaultValue(execOpt, exec);
-
-        return this;
-    }
-
-    std::string ConfigAddress::getExec() const {
-        return execOpt->as<std::string>();
-    }
-
     ConfigAddress* ConfigAddress::setDescriptorOwnership(DescriptorOwnership ownership) {
         setDefaultValue(ownershipOpt, ownership == DescriptorOwnership::TAKE ? "take" : "borrow");
 
@@ -142,7 +105,6 @@ namespace net::stdio::config {
     void ConfigAddress::configurable(bool configurable) {
         setConfigurable(inputFdOpt, configurable);
         setConfigurable(outputFdOpt, configurable);
-        setConfigurable(execOpt, configurable);
         setConfigurable(ownershipOpt, configurable);
     }
 

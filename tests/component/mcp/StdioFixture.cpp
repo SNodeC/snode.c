@@ -56,8 +56,8 @@
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigSection.h"
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/stdio/stream/ChildEndpoint.h"
+#include "net/stdio/stream/config/ConfigChildEndpoint.h"
 #include "utils/Config.h"
 
 #include <map>
@@ -125,7 +125,7 @@ int main(int argc, char* argv[]) {
     apps::mcp::configureStdioConsole(protocolFd);
     if (protocolFd >= 0 && ::dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) {
         using Endpoint =
-            net::stdio::stream::SocketEndpoint<mcp::server::stream::SocketContextFactory, mcp::server::Server&, mcp::server::Config&>;
+            net::stdio::stream::ChildEndpoint<mcp::server::stream::SocketContextFactory, mcp::server::Server&, mcp::server::Config&>;
         const Endpoint endpoint("mcp-stdio", server, *config);
         endpoint.getConfig()->Instance::forceUnrequired();
         endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0)->setMaximumWriteQueueBytes(1);

@@ -41,16 +41,16 @@
 
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContext.h"
-#include "core/socket/stream/SocketContextFactory.h"
 #include "core/socket/stream/stdio/DescriptorOwnership.h"
-#include "core/socket/stream/stdio/SocketEndpoint.h"
 #include "net/in/stream/legacy/SocketClient.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/stdio/config/ConfigAddress.h"
 #include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/stdio/stream/ChildEndpoint.h"
+#include "net/stdio/stream/ParentEndpoint.h"
+#include "net/stdio/stream/config/ConfigChildEndpoint.h"
+#include "net/stdio/stream/config/ConfigParentEndpoint.h"
 #include "support/TestResult.h"
 #include "utils/Config.h"
 
@@ -64,7 +64,7 @@
 #include <iostream>
 #include <map>
 #include <stdexcept>
-#include <string_view>
+#include <system_error>
 #include <unistd.h>
 #include <variant>
 #include <vector>
@@ -125,7 +125,7 @@ namespace {
             order += "f";
             Context* context = nullptr;
             if (mode == "throw") {
-                throw std::runtime_error("test factory");
+                throw std::system_error(EIO, std::generic_category(), "test factory");
             } else if (mode != "null") {
                 context = new Context(connection);
             }
@@ -149,7 +149,7 @@ namespace {
         }
     };
 
-    using Endpoint = net::stdio::stream::SocketEndpoint<Factory>;
+    using Endpoint = net::stdio::stream::ChildEndpoint<Factory>;
 
     void descriptorFlow(char* arguments[]) {
         using core::socket::stream::stdio::Completion;
@@ -244,59 +244,65 @@ namespace {
         ::close(peers[1]);
     }
 
-    void execAttachment(int argc, char* argv[]) {
-        const Endpoint endpoint("peer");
+    void launchProgram(int argc, char* argv[]) {
+        const net::stdio::stream::ParentEndpoint<Factory> endpoint("peer");
         const auto config = endpoint.getConfig();
-        config->Instance::forceUnrequired();
-
         const std::string expected = argv[2];
         argv[2] = argv[0];
-        core::SNodeC::init(argc - 2, argv + 2);
+        if (mode == "exec-post-init") {
+            core::SNodeC::init(argc - 2, argv + 2);
+        }
 
-        const bool descriptors = expected.empty() || mode == "exec-address" || mode == "exec-fds";
         int completions = 0;
         const auto status = [&](const auto&, core::socket::State state) {
             ++statuses;
-            test.expectTrue(config->Local::getExec() == expected, "effective --exec at dispatch");
-            test.expectTrue(descriptors ? state == core::socket::State::OK
-                                        : state == core::socket::State::ERROR &&
-                                              state.what().find("program launch not yet implemented") != std::string::npos,
-                            "descriptor selection or program launch status");
+            test.expectTrue(config->Remote::getExec() == expected, "effective --exec at dispatch");
+            test.expectTrue(state == core::socket::State::ERROR &&
+                                state.what().find("program launch not yet implemented") != std::string::npos,
+                            "launch reports pending implementation");
             if (mode == "exec-write") {
                 std::cout << utils::Config::configRoot.configToStr();
+            } else if (mode == "exec-decode") {
+                auto words = CLI::detail::split_up(config->Remote::getExec());
+                CLI::detail::remove_quotes(words);
+                for (const auto& word : words) {
+                    std::cout << word << '\0';
+                }
+            } else if (mode == "exec-options") {
+                test.expectTrue(config->Remote::getTermTimeout() == 3 && config->Remote::getKillTimeout() == 5, "remote timeouts");
             }
         };
         const auto completed = [&](const core::socket::stream::stdio::Completion& result) {
             using core::socket::stream::stdio::NoChild;
             const auto* outcome = std::get_if<NoChild>(&result.child);
-            test.expectTrue(outcome && (descriptors ? outcome->reason == NoChild::Reason::DescriptorOnly
-                                                    : outcome->reason == NoChild::Reason::SetupError && outcome->error == ENOSYS),
-                            "completion identifies the selected transport");
+            test.expectTrue(outcome && outcome->reason == NoChild::Reason::SetupError && result.establishmentError == ENOSYS,
+                            "launch reports establishment error separately");
             ++completions;
         };
         if (mode == "exec-runtime") {
             core::EventReceiver::atNextTick([&] {
-                test.expectTrue(config->Local::getExec() == "operator", "CLI is effective before the running setter");
-                endpoint.attach({"runtime"}, status)->setOnCompleted(completed);
+                test.expectTrue(config->Remote::getExec() == "operator", "CLI is effective before the running setter");
+                endpoint.launch({"runtime"}, status)->setOnCompleted(completed);
             });
         } else if (mode == "exec-queued") {
-            endpoint.attach(std::vector<std::string>{}, status)->setOnCompleted(completed);
-            endpoint.attach({"a"}, status)->setOnCompleted(completed);
-            endpoint.attach({"b"}, status)->setOnCompleted(completed);
-        } else if (mode == "exec-configured") {
-            endpoint.attach(status)->setOnCompleted(completed);
-        } else if (mode == "exec-address") {
-            endpoint.attach(net::stdio::SocketAddress(STDIN_FILENO, STDOUT_FILENO), status)->setOnCompleted(completed);
-        } else if (mode == "exec-fds") {
-            endpoint.attach(STDIN_FILENO, STDOUT_FILENO, status)->setOnCompleted(completed);
+            endpoint.launch({"a"}, status)->setOnCompleted(completed);
+            endpoint.launch({"b"}, status)->setOnCompleted(completed);
+        } else if (mode == "exec-startup" || mode == "exec-post-init") {
+            endpoint.launch({"application"}, status)->setOnCompleted(completed);
+        } else if (mode == "exec-empty") {
+            config->Remote::setExec({"cleared"});
+            endpoint.launch({}, status)->setOnCompleted(completed);
         } else {
-            endpoint.attach({"application"}, status)->setOnCompleted(completed);
+            endpoint.launch(status)->setOnCompleted(completed);
         }
 
+        if (mode != "exec-post-init") {
+            core::SNodeC::init(argc - 2, argv + 2);
+        }
         test.expectEqual(0, core::SNodeC::start(), "endpoint loop");
-        test.expectEqual(mode == "exec-queued" ? 3 : 1, statuses, "one status per attempt");
+        test.expectEqual(mode == "exec-queued" ? 2 : 1, statuses, "one status per attempt");
         test.expectEqual(statuses, completions, "one completion per status");
-        test.expectEqual(descriptors ? 1 : 0, protocols, "only descriptor attachment constructs a protocol");
+        test.expectEqual(0, protocols, "failed launch has no protocol");
     }
 
 } // namespace
@@ -306,24 +312,23 @@ int main(int argc, char* argv[]) {
     char file[] = "--config-file=/dev/null";
     char quiet[] = "--quiet";
     char* arguments[] = {argv[0], file, quiet};
-    if (std::string_view(argv[0]) == "prog") {
-        for (int index = 0; index < argc; ++index) {
-            std::cout << argv[index] << '\0';
-        }
-    } else if (mode == "exec-quote") {
-        const Endpoint endpoint("peer");
+    if (mode == "exec-quote") {
+        const net::stdio::stream::ParentEndpoint<Factory> endpoint("peer");
         const auto config = endpoint.getConfig();
-        config->Local::setExec(std::vector<std::string>(argv + 2, argv + argc));
-        const auto exec = config->Local::getExec();
-        try {
-            config->Local::setExec({"bad", std::string("x\0y", 3)});
-            test.expectTrue(false, "--exec rejects an embedded NUL");
-        } catch (const std::invalid_argument&) {
-            test.expectTrue(config->Local::getExec() == exec, "invalid argv preserves the previous default");
+        config->Remote::setExec(std::vector<std::string>(argv + 2, argv + argc));
+        const auto exec = config->Remote::getExec();
+        for (const std::vector<std::string>& invalid :
+             std::vector<std::vector<std::string>>{{"", "arg"}, {"bad", std::string("x\0y", 3)}}) {
+            try {
+                config->Remote::setExec(invalid);
+                test.expectTrue(false, "--exec rejects invalid argv");
+            } catch (const std::invalid_argument&) {
+                test.expectTrue(config->Remote::getExec() == exec, "invalid argv preserves the previous default");
+            }
         }
         std::cout << exec;
     } else if (mode.starts_with("exec-")) {
-        execAttachment(argc, argv);
+        launchProgram(argc, argv);
     } else if (mode == "flow") {
         descriptorFlow(arguments);
     } else if (mode == "flow-stop") {
@@ -435,6 +440,9 @@ int main(int argc, char* argv[]) {
                                           : mode == "disabled" ? core::socket::State::DISABLED
                                                                : core::socket::State::ERROR),
                                 "one appropriate attachment status");
+                if (mode == "throw") {
+                    test.expectTrue(state.what().ends_with("[" + std::to_string(EINVAL) + "]"), "factory exceptions report EINVAL");
+                }
                 if (!success || mode == "stop") {
                     core::SNodeC::stop();
                 }
@@ -446,7 +454,7 @@ int main(int argc, char* argv[]) {
             }
 
             if (mode == "retry" || mode == "first") {
-                using FailingEndpoint = core::socket::stream::stdio::SocketEndpoint<FailingPhysical, Endpoint::Config, Factory>;
+                using FailingEndpoint = core::socket::stream::stdio::ChildEndpoint<FailingPhysical, Endpoint::Config, Factory>;
                 const FailingEndpoint failure("failure");
                 failure.getConfig()->Instance::forceUnrequired();
                 const auto failed = failure.attach(net::stdio::SocketAddress(handles[0], handles[0]), [&](const auto&, auto state) {
