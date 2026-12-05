@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory() as directory:
         config.write_text("")
         launch(cli_value, "--exec", cli_value)
         launch('"runtime"', "--exec", "operator", mode="exec-runtime")
+        launch("", mode="exec-reset-before")
+        launch("", "--exec", "operator", mode="exec-reset-running")
         launch('"b"', mode="exec-queued")
         launch("operator", "--exec", "operator", mode="exec-queued")
     elif check == "options":

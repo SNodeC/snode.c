@@ -42,11 +42,11 @@
 #ifndef NET_STDIO_STREAM_CONFIG_CONFIGPARENTENDPOINT_H
 #define NET_STDIO_STREAM_CONFIG_CONFIGPARENTENDPOINT_H
 
-#include "net/config/ConfigAddressBase.h"
+#include "net/config/ConfigAddressReverse.h"
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigInstance.h"
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/config/ConfigProgram.h"
+#include "net/stdio/config/ConfigProgram.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -56,15 +56,16 @@
 
 namespace net::stdio::stream::config {
 
-    /// Instance and connection policy for a program launched through the remote section.
+    /// Compose stream and remote program options directly. Pipes have no physical client socket to configure.
     class ConfigParentEndpoint
         : public net::config::ConfigInstance
         , public net::config::ConfigConnection
-        , public ConfigProgram {
+        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress>
+        , public net::stdio::config::ConfigProgram {
     public:
         using Connection = net::config::ConfigConnection;
-        using Local = net::config::ConfigAddressBase<net::stdio::SocketAddress>;
-        using Remote = ConfigProgram;
+        using Local = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
+        using Remote = net::stdio::config::ConfigProgram;
 
         /// Register the parent instance and its remote program options before init.
         explicit ConfigParentEndpoint(const std::string& name);

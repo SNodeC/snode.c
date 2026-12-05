@@ -51,7 +51,7 @@ namespace net::stdio::stream::config {
         : ConfigInstance(name, Role::ENDPOINT)
         , ConfigConnection(this)
         , Local(this)
-        , Remote(this) {
+        , Remote(static_cast<net::config::ConfigInstance*>(this)) {
     }
 
     ConfigChildEndpoint::~ConfigChildEndpoint() {

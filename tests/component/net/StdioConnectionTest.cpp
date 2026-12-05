@@ -43,6 +43,7 @@
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/stdio/SocketConnection.h"
 #include "core/socket/stream/stdio/SocketConnection.hpp"
+#include "net/config/ConfigAddressReverse.h"
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigInstance.h"
 #include "net/stdio/SocketAddress.h"
@@ -80,16 +81,16 @@ namespace {
         : public net::config::ConfigInstance
         , public net::config::ConfigConnection
         , public net::stdio::config::ConfigAddress
-        , public net::stdio::config::ConfigAddressRemote {
+        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress> {
     public:
         using Local = net::stdio::config::ConfigAddress;
-        using Remote = net::stdio::config::ConfigAddressRemote;
+        using Remote = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
 
         Config()
             : ConfigInstance("stdio", Role::CLIENT)
             , ConfigConnection(this)
             , Local(this)
-            , Remote(this) {
+            , Remote(static_cast<net::config::ConfigInstance*>(this)) {
             Instance::forceUnrequired();
             setReadTimeout(0)->setWriteTimeout(0)->setReadBlockSize(2)->setWriteBlockSize(3)->setTerminateTimeout(0.3);
         }

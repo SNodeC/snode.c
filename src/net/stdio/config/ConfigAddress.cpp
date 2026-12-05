@@ -108,13 +108,6 @@ namespace net::stdio::config {
         setConfigurable(ownershipOpt, configurable);
     }
 
-    ConfigAddressRemote::ConfigAddressRemote(net::config::ConfigInstance* instance)
-        : ConfigAddressBase(instance) {
-    }
-
-    ConfigAddressRemote::~ConfigAddressRemote() {
-    }
-
 } // namespace net::stdio::config
 
 template class net::config::ConfigAddressBase<net::stdio::SocketAddress>;

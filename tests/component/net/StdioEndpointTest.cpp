@@ -253,13 +253,15 @@ namespace {
             core::SNodeC::init(argc - 2, argv + 2);
         }
 
+        const bool resetting = mode == "exec-reset-before" || mode == "exec-reset-running";
         int completions = 0;
         const auto status = [&](const auto&, core::socket::State state) {
             ++statuses;
             test.expectTrue(config->Remote::getExec() == expected, "effective --exec at dispatch");
             test.expectTrue(state == core::socket::State::ERROR &&
-                                state.what().find("program launch not yet implemented") != std::string::npos,
-                            "launch reports pending implementation");
+                                state.what().find(resetting ? "No program specified" : "program launch not yet implemented") !=
+                                    std::string::npos,
+                            "launch reports the establishment failure");
             if (mode == "exec-write") {
                 std::cout << utils::Config::configRoot.configToStr();
             } else if (mode == "exec-decode") {
@@ -275,11 +277,23 @@ namespace {
         const auto completed = [&](const core::socket::stream::stdio::Completion& result) {
             using core::socket::stream::stdio::NoChild;
             const auto* outcome = std::get_if<NoChild>(&result.child);
-            test.expectTrue(outcome && outcome->reason == NoChild::Reason::SetupError && result.establishmentError == ENOSYS,
+            test.expectTrue(outcome && outcome->reason == NoChild::Reason::SetupError &&
+                                result.establishmentError == (resetting ? EINVAL : ENOSYS),
                             "launch reports establishment error separately");
             ++completions;
         };
-        if (mode == "exec-runtime") {
+        const auto reset = [&] {
+            endpoint.launch({"a"}, status)->cancel();
+            config->Remote::setExec({});
+            test.expectTrue(config->Remote::getExec().empty(), "clearing argv discards the old program default");
+            endpoint.launch(status)->setOnCompleted(completed);
+        };
+        if (mode == "exec-reset-before") {
+            config->Instance::forceUnrequired();
+            reset();
+        } else if (mode == "exec-reset-running") {
+            core::EventReceiver::atNextTick(reset);
+        } else if (mode == "exec-runtime") {
             core::EventReceiver::atNextTick([&] {
                 test.expectTrue(config->Remote::getExec() == "operator", "CLI is effective before the running setter");
                 endpoint.launch({"runtime"}, status)->setOnCompleted(completed);

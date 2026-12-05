@@ -98,16 +98,6 @@ namespace net::stdio::config {
         CLI::Option* ownershipOpt;
     };
 
-    /// Raw remote-address reconstruction only; never registers a CLI section or options.
-    class ConfigAddressRemote : public net::config::ConfigAddressBase<SocketAddress> {
-    protected:
-        /// Bind to the instance lifetime without registering configuration.
-        explicit ConfigAddressRemote(net::config::ConfigInstance* instance);
-
-        /// Destroy with the owning configuration instance.
-        ~ConfigAddressRemote() override;
-    };
-
 } // namespace net::stdio::config
 
 extern template class net::config::ConfigAddressBase<net::stdio::SocketAddress>;

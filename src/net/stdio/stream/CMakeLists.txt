@@ -47,8 +47,6 @@ add_library(
     config/ConfigChildEndpoint.h
     config/ConfigParentEndpoint.cpp
     config/ConfigParentEndpoint.h
-    config/ConfigProgram.cpp
-    config/ConfigProgram.h
 )
 add_library(snodec::net-stdio-stream ALIAS net-stdio-stream)
 target_link_libraries(
@@ -76,7 +74,6 @@ install(
 )
 install(
     FILES config/ConfigChildEndpoint.h config/ConfigParentEndpoint.h
-          config/ConfigProgram.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/net/stdio/stream/config
     COMPONENT net-stdio-stream
 )

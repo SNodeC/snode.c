@@ -39,8 +39,8 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H
-#define NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H
+#ifndef NET_STDIO_CONFIG_CONFIGPROGRAM_H
+#define NET_STDIO_CONFIG_CONFIGPROGRAM_H
 
 #include "net/config/ConfigAddressBase.h"
 #include "net/config/ConfigSection.h"
@@ -59,7 +59,7 @@ namespace net::config {
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
+namespace net::stdio::config {
 
     class ConfigProgram
         : public net::config::ConfigSection
@@ -88,8 +88,8 @@ namespace net::stdio::stream::config {
         CLI::Option* killTimeoutOpt;
     };
 
-} // namespace net::stdio::stream::config
+} // namespace net::stdio::config
 
 extern template class net::config::ConfigAddressBase<net::stdio::SocketAddress>;
 
-#endif // NET_STDIO_STREAM_CONFIG_CONFIGPROGRAM_H
+#endif // NET_STDIO_CONFIG_CONFIGPROGRAM_H

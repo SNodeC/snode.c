@@ -40,6 +40,7 @@
  */
 
 #include "core/socket/stream/stdio/DescriptorOwnership.h"
+#include "net/config/ConfigAddressReverse.h"
 #include "net/config/ConfigInstance.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/stdio/config/ConfigAddress.h"
@@ -69,15 +70,15 @@ namespace {
     class Config
         : public net::config::ConfigInstance
         , public net::stdio::config::ConfigAddress
-        , public net::stdio::config::ConfigAddressRemote {
+        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress> {
     public:
         using Local = net::stdio::config::ConfigAddress;
-        using Remote = net::stdio::config::ConfigAddressRemote;
+        using Remote = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
 
         Config()
             : ConfigInstance("stdio", Role::SERVER)
             , Local(this)
-            , Remote(this) {
+            , Remote(static_cast<net::config::ConfigInstance*>(this)) {
         }
     };
 

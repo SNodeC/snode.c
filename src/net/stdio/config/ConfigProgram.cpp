@@ -39,7 +39,7 @@
  * THE SOFTWARE.
  */
 
-#include "net/stdio/stream/config/ConfigProgram.h"
+#include "net/stdio/config/ConfigProgram.h"
 
 #include "net/config/ConfigSection.hpp"
 #include "utils/Timeval.h"
@@ -51,7 +51,7 @@
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
+namespace net::stdio::config {
 
     ConfigProgram::ConfigProgram(net::config::ConfigInstance* instance)
         : ConfigSection(instance, this)
@@ -79,7 +79,7 @@ namespace net::stdio::stream::config {
 
     ConfigProgram* ConfigProgram::setExec(const std::vector<std::string>& argv) {
         if (argv.empty()) {
-            execOpt->clear();
+            execOpt->default_str("")->clear();
             required(execOpt);
         } else {
             if (argv.front().empty()) {
@@ -125,4 +125,4 @@ namespace net::stdio::stream::config {
         return killTimeoutOpt->as<double>();
     }
 
-} // namespace net::stdio::stream::config
+} // namespace net::stdio::config

@@ -37,7 +37,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-add_library(net-stdio SHARED SocketAddress.cpp config/ConfigAddress.cpp)
+add_library(
+    net-stdio SHARED SocketAddress.cpp config/ConfigAddress.cpp
+                     config/ConfigProgram.cpp
+)
 add_library(snodec::net-stdio ALIAS net-stdio)
 target_link_libraries(net-stdio PUBLIC net)
 target_include_directories(
