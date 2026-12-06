@@ -41,6 +41,7 @@
 
 #include "express/RootRoute.h"
 
+#include "Log.h"
 #include "express/Controller.h"
 #include "express/Response.h"
 #include "express/dispatcher/ApplicationDispatcher.h"
@@ -99,7 +100,10 @@ namespace express {
     }
 
     void RootRoute::dispatch(Controller& controller) {
-        if (!Route::dispatch(controller, false, true, false)) {
+        if (!controller.getResponse()->isConnected()) {
+            snode::log::framework("express", snode::log::Boundary::Application).debug()
+                << "Express: next() after disconnect - dispatch abandoned";
+        } else if (!Route::dispatch(controller, false, true, false)) {
             controller.getResponse()->sendStatus(404);
         }
     }
