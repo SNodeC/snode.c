@@ -63,9 +63,10 @@ namespace apps::mcp {
     /// Scripted application using the ordinary public client hooks.
     class Client final : public ::mcp::client::Mcp {
     public:
-        Client(bool& success, const ClientConfig& config);
+        Client(int& failure, const ClientConfig& config);
         ~Client() override;
         void onConnected() override;
+        void onDisconnected() override;
 
     private:
         enum class Outcome { Result, Error, Timeout, Cancelled };
@@ -115,7 +116,7 @@ namespace apps::mcp {
         void onTaskStatus(const ::mcp::TaskInfo&) override;
         void onTasks(const jsonrpc::messages::Id&, const std::vector<::mcp::TaskInfo>&, const std::optional<std::string>&) override;
 
-        bool& success;
+        int& failure;
         const ClientConfig& config;
         std::vector<Step> steps;
         std::size_t current = 0;
@@ -134,6 +135,7 @@ namespace apps::mcp {
         unsigned taskAcknowledgements = 0;
         std::string lastTask;
         core::timer::Timer actionTimer;
+        core::timer::Timer watchdog;
     };
 
 } // namespace apps::mcp

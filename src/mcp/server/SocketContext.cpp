@@ -39,7 +39,7 @@
  * THE SOFTWARE.
  */
 
-#include "mcp/server/stream/SocketContext.h"
+#include "mcp/server/SocketContext.h"
 
 #include "Log.h"
 #include "core/socket/stream/SocketConnection.h"
@@ -60,7 +60,7 @@
 #include <optional>
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
-namespace mcp::server::stream {
+namespace mcp::server {
 
     SocketContext::SocketContext(core::socket::stream::SocketConnection* connection, Server& server, Config& config)
         : SocketContext(connection,
@@ -98,4 +98,4 @@ namespace mcp::server::stream {
         }
     }
 
-} // namespace mcp::server::stream
+} // namespace mcp::server

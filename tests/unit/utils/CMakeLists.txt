@@ -72,6 +72,22 @@ set_tests_properties(
     SubCommandForwardingTest PROPERTIES LABELS "unit;utils;config" TIMEOUT 5
 )
 
+add_executable(ConfigVersionPolicyTest ConfigVersionPolicyTest.cpp)
+target_link_libraries(
+    ConfigVersionPolicyTest PRIVATE snodec-test-support snodec::utils
+                                    snodec::logger
+)
+foreach(version IN ITEMS true false)
+    add_test(NAME ConfigVersionPolicyTest-${version}
+             COMMAND ConfigVersionPolicyTest --version=${version} --config-file
+                     /dev/null --log-format=json
+    )
+    set_tests_properties(
+        ConfigVersionPolicyTest-${version}
+        PROPERTIES LABELS "unit;utils;config;log" TIMEOUT 5
+    )
+endforeach()
+
 if(TARGET snodec-dev-http)
     find_program(CONFIG_OUTPUT_PYTHON NAMES python3 REQUIRED)
     add_test(
@@ -79,7 +95,7 @@ if(TARGET snodec-dev-http)
         COMMAND
             ${CONFIG_OUTPUT_PYTHON} -B
             ${CMAKE_CURRENT_SOURCE_DIR}/config_output_test.py
-            $<TARGET_FILE:snodec-dev-http>
+            $<TARGET_FILE:snodec-dev-http> ${SNode.C_VERSION}
     )
     set_tests_properties(
         ConfigOutputStreamsTest PROPERTIES LABELS "utils;config;cli;component"

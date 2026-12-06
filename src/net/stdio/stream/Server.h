@@ -39,28 +39,24 @@
  * THE SOFTWARE.
  */
 
-#include "mcp/server/stream/SocketContextFactory.h"
+#ifndef NET_STDIO_STREAM_SERVER_H
+#define NET_STDIO_STREAM_SERVER_H
 
-#include "mcp/server/detail/Server.h"
-#include "mcp/server/stream/SocketContext.h"
+#include "core/socket/stream/stdio/Server.h" // IWYU pragma: export
+#include "net/stdio/phy/stream/PhysicalSocket.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace mcp::server::stream {
+namespace net::stdio::stream {
 
-    SocketContextFactory::SocketContextFactory(Server& server, Config& config)
-        : server(server)
-        , config(config) {
-    }
+    /// Establishment role: attaches to an already established connection on inherited descriptors. Exactly one connection;
+    /// no accept loop. The protocol role is independent.
+    template <typename Factory, typename... Args>
+    using Server = core::socket::stream::stdio::Server<net::stdio::phy::stream::PhysicalSocket, config::ConfigServer, Factory, Args...>;
 
-    SocketContextFactory::~SocketContextFactory() = default;
+} // namespace net::stdio::stream
 
-    core::socket::stream::SocketContext* SocketContextFactory::create(core::socket::stream::SocketConnection* connection) {
-        detail::Access::registry(server).attach();
-
-        return new SocketContext(connection, server, config);
-    }
-
-} // namespace mcp::server::stream
+#endif // NET_STDIO_STREAM_SERVER_H

@@ -122,6 +122,8 @@ else()
     add_link_options(LINKER:--as-needed LINKER:--no-undefined)
 endif()
 
+configure_file(config.h.in snodec-config.h @ONLY)
+
 add_subdirectory(log)
 add_subdirectory(utils)
 add_subdirectory(core)

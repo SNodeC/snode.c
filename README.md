@@ -321,7 +321,7 @@ The API menu opens the legacy Doxygen class index. It is a reference snapshot, n
 
 ## Platforms and packages
 
-Source builds target Linux with a C++20 toolchain (GCC 12.2+ or Clang 13+) and CMake 3.18+. Signed packages cover Debian, Ubuntu, Rocky Linux, Fedora, Raspberry Pi OS and OpenWrt; the [Packages matrix](https://github.com/SNodeC/Packages#banner) is authoritative for available releases and architectures.
+Source builds target Linux 5.3 or later (stdio program launch uses `pidfd_open`) with a C++20 toolchain (GCC 12.2+ or Clang 13+) and CMake 3.18+. Signed packages cover Debian, Ubuntu, Rocky Linux, Fedora, Raspberry Pi OS and OpenWrt; the [Packages matrix](https://github.com/SNodeC/Packages#banner) is authoritative for available releases and architectures.
 
 ### Install
 

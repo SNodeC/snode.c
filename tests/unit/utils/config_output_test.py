@@ -47,7 +47,7 @@ import tempfile
 import tty
 
 
-def run(executable):
+def run(executable, project_version):
     with tempfile.TemporaryDirectory(prefix="config-output-") as directory:
         env = dict(os.environ, LC_ALL="C", XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory, XDG_RUNTIME_DIR=directory)
         command = [executable, "--config-file", "/dev/null"]
@@ -55,13 +55,14 @@ def run(executable):
         missing_error = b"Writing config file: " + os.fsencode(os.strerror(errno.ENOENT))
         cases = [
             ("help", ["--help"], True, b"Usage:"),
-            ("version", ["--version"], True, b"."),
+            ("version", ["--version"], True, project_version.encode("ascii")),
             ("config", ["-s"], True, b"log-console"),
             ("command", ["--command-line"], True, b"command@line"),
             ("write", ["-w", directory + "/success.conf"], True, b"SUCCESS"),
             ("write-error", missing_path, False, missing_error),
             ("write-validation", ["-w", directory], False, b"Error"),
             ("invalid", ["--bogus"], False, b"bogus"),
+            ("invalid-version-off", ["--version=false", "--bogus"], False, b"bogus"),
             ("unknown", ["unknown-command"], False, b"unknown-command"),
         ]
         for name, arguments, normal, marker in cases:
@@ -71,8 +72,19 @@ def run(executable):
             selected = result.stdout if normal else result.stderr
             other = result.stderr if normal else result.stdout
             assert marker in selected and not other, (name, result)
+            if name == "version":
+                assert result.stdout == marker + b"\n\n", result
+                foreground = subprocess.run(command + ["--daemonize", "--version"], capture_output=True, env=env, timeout=5)
+                assert foreground.returncode == 2 and foreground.stdout == result.stdout and not foreground.stderr, foreground
+                assert not list(Path(directory, "snode.c").glob("*.pid")), foreground
             if not normal:
                 assert b"\x1b" not in selected, (name, result)
+        config = subprocess.run(command + ["--version=false", "--show-config", "--bogus"], capture_output=True, env=env, timeout=5)
+        assert config.returncode == 2 and b"log-console" in config.stdout and b"bogus" in config.stderr, config
+        unwritten = Path(directory, "parse-error.conf")
+        invalid = subprocess.run(command + ["--write-config", str(unwritten), "--bogus"],
+                                 capture_output=True, env=env, timeout=5)
+        assert invalid.returncode == 2 and b"bogus" in invalid.stderr and not unwritten.exists(), invalid
         stderr_path = Path(directory, "stderr.txt")
         with stderr_path.open("wb") as stderr:
             failed_write = subprocess.run(command + missing_path, stdout=subprocess.PIPE, stderr=stderr, env=env, timeout=5)
@@ -110,4 +122,4 @@ def run(executable):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1])
+    run(sys.argv[1], sys.argv[2])

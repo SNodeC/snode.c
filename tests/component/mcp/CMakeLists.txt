@@ -141,6 +141,8 @@ add_test(
         ${MCP_PYTHON} -B ${CMAKE_CURRENT_SOURCE_DIR}/bootstrap_test.py
         $<TARGET_FILE:McpStdioFixture> $<TARGET_FILE:snodec-dev-stdio>
         ${CMAKE_SOURCE_DIR}/src $<TARGET_FILE:snodec-mcp-showcase-stdio>
+        $<TARGET_FILE:snodec-dev-http> $<TARGET_FILE:snodec-mcp-showcase-http>
+        $<TARGET_FILE:snodec-mcp-client>
 )
 set_tests_properties(
     McpStdioBootstrapTest PROPERTIES LABELS "mcp;component;stdio;startup"
@@ -210,15 +212,22 @@ set_tests_properties(
 
 add_executable(McpClientFixture ClientFixture.cpp)
 target_include_directories(McpClientFixture PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(McpClientFixture PRIVATE mcp-client mcp-client-http)
+target_link_libraries(
+    McpClientFixture PRIVATE mcp-client mcp-client-http net-stdio-stream
+)
 
 snodec_add_test(McpClientProcessTest ClientProcessTest.cpp)
 target_include_directories(McpClientProcessTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(
-    McpClientProcessTest PRIVATE mcp-client snodec-test-support
+    McpClientProcessTest PRIVATE mcp-client net-stdio-stream
+                                 snodec-test-support
+)
+add_test(NAME McpClientExecOverrideTest
+         COMMAND McpClientProcessTest operator --quiet --config-file /dev/null
+                 override remote --exec "sh -c 'exit 37'"
 )
 set_tests_properties(
-    McpClientProcessTest
+    McpClientProcessTest McpClientExecOverrideTest
     PROPERTIES LABELS "component;mcp;client;stdio;lifecycle" TIMEOUT 10
 )
 

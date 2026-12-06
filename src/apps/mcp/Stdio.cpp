@@ -41,99 +41,64 @@
 
 #include "Stdio.h"
 
-#include "Log.h"
-#include "Tools.h"
-#include "core/SNodeC.h"
-#include "core/socket/State.h"
-#include "mcp/server/Config.h"
-#include "mcp/server/Server.h"
-#include "mcp/server/stream/SocketContextFactory.h"
-#include "net/config/ConfigConnection.h" // IWYU pragma: keep - directly used configuration base
-#include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "core/Descriptor.h"
+#include "core/socket/stream/stdio/DescriptorOwnership.h"
+#include "net/stdio/config/ConfigAddress.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 #include "utils/CLI11.hpp"
 #include "utils/Config.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <exception>
+#include <cerrno>
 #include <fcntl.h>
-#include <functional>
-#include <memory>
-#include <string>
 #include <sys/stat.h>
+#include <system_error>
 #include <unistd.h>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace apps::mcp {
 
-    void configureStdioConsole(int protocolFd) {
+    net::stdio::SocketAddress configureStdio(
+        const net::stdio::stream::Server<::mcp::server::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&>& server,
+        core::Descriptor& output,
+        int& failure) {
+        // The host reads protocol frames from the original stdout. Startup diagnostics go to stderr.
+        output = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
+        if (output.getFd() < 0 || ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+            throw std::system_error(errno, std::generic_category(), "preserve MCP protocol stdout");
+        }
+
+        // A shared non-terminal console would interleave log records with protocol frames.
         struct stat protocol{};
         struct stat diagnostics{};
-        if (protocolFd >= 0 && ::fstat(protocolFd, &protocol) == 0 && ::fstat(STDERR_FILENO, &diagnostics) == 0 &&
-            protocol.st_dev == diagnostics.st_dev && protocol.st_ino == diagnostics.st_ino && ::isatty(protocolFd) == 0) {
-            utils::Config::configRoot.finalCallback([] {
+        const bool sharedConsole = ::fstat(output.getFd(), &protocol) == 0 && ::fstat(STDERR_FILENO, &diagnostics) == 0 &&
+                                   protocol.st_dev == diagnostics.st_dev && protocol.st_ino == diagnostics.st_ino &&
+                                   ::isatty(output.getFd()) == 0;
+        utils::Config::configRoot.finalCallback([sharedConsole, &failure] {
+            if (sharedConsole) {
                 auto* quiet = utils::Config::configRoot.getOption("--quiet");
                 quiet->clear();
                 quiet->add_result("true");
-            });
-        }
-    }
-
-    int runStdio(int argc,
-                 char* argv[],
-                 ::mcp::server::Server& server,
-                 DevelopmentConfig& config,
-                 const std::function<void()>& registerApplication) {
-        int result = 1;
-        int protocolFd = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
-        configureStdioConsole(protocolFd);
-        if (protocolFd >= 0 && ::dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) {
-            using Endpoint = net::stdio::stream::
-                SocketEndpoint<::mcp::server::stream::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&>;
-            const Endpoint endpoint("mcp-stdio", server, config);
-            endpoint.getConfig()->Instance::forceUnrequired();
-            endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0);
-            try {
-                core::SNodeC::init(argc, argv);
-                if (!utils::Config::configRoot.getOption("--daemonize")->as<bool>()) {
-                    utils::Config::configRoot.getOption("--daemonize")->check(CLI::IsMember({"false"}));
-                    endpoint.setOnConnect([&protocolFd, &registerApplication](auto*) {
-                        protocolFd = -1;
-                        registerApplication();
-                        snode::log::application("mcp.development").info() << "SNode.C development stdio ready";
-                    });
-                    int failure = 0;
-                    endpoint.attach(net::stdio::SocketAddress(STDIN_FILENO, protocolFd), [&failure](const auto&, auto state) {
-                        if (state != core::socket::State::OK) {
-                            failure = state == core::socket::State::DISABLED ? 0 : 1;
-                            if (failure != 0) {
-                                snode::log::application("mcp.development").error() << state.what();
-                            }
-                            core::SNodeC::stop();
-                        }
-                    });
-                    const int loop = core::SNodeC::start();
-                    result = loop != 0 ? loop : failure;
-                } else {
-                    core::SNodeC::free();
-                }
-            } catch (const std::exception& error) {
-                snode::log::application("mcp.development").error() << error.what();
-                core::SNodeC::free();
-            } catch (...) {
-                snode::log::application("mcp.development").error() << "MCP stdio startup failed";
-                core::SNodeC::free();
             }
-        }
 
-        if (protocolFd >= 0) {
-            ::close(protocolFd);
-        }
+            // The host owns the pipes. Refuse daemon startup silently and reject daemonization on every subsequent parse.
+            auto* daemonize = utils::Config::configRoot.getOption("--daemonize");
+            if (daemonize->as<bool>()) {
+                failure = 1;
+            }
+            *daemonize->get_validator() = CLI::IsMember({"false"});
+        });
 
-        return result;
+        // Activation transfers TAKE descriptors. BORROW and failed activation leave the duplicate with the application.
+        server.setOnConnect([&output, config = server.getConfig()](auto*) {
+            if (config->Local::getDescriptorOwnership() == net::stdio::config::DescriptorOwnership::TAKE) {
+                output = -1;
+            }
+        });
+
+        return {STDIN_FILENO, output.getFd()};
     }
 
 } // namespace apps::mcp

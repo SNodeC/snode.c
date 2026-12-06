@@ -46,18 +46,19 @@
 #include "Log.h"
 #include "Stdio.h"
 #include "core/SNodeC.h"
+#include "core/file/File.h"
 #include "core/socket/State.h"
 #include "core/timer/Timer.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Reply.h"
 #include "mcp/server/Results.h"
 #include "mcp/server/Server.h"
-#include "mcp/server/stream/SocketContextFactory.h"
+#include "mcp/server/SocketContextFactory.h"
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigSection.h"
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/SocketEndpoint.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 #include "utils/Config.h"
 
 #include <map>
@@ -117,93 +118,82 @@ int main(int argc, char* argv[]) {
     config->addOption("--fixture-reparse-config", "Bootstrap reparse fixture", "path", std::string(""), CLI::Validator());
     mcp::server::Server server("stdio-fixture", "test-version");
     int result = 1;
-    int protocolFd = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
+    int failure = 0;
+    core::file::File output;
     const bool injectWriteWouldBlock = std::getenv("SNODEC_TEST_STDIO_WRITE_EAGAIN") != nullptr;
-    if (injectWriteWouldBlock) {
-        writeWouldBlockFd = protocolFd;
-    }
-    apps::mcp::configureStdioConsole(protocolFd);
-    if (protocolFd >= 0 && ::dup2(STDERR_FILENO, STDOUT_FILENO) >= 0) {
-        using Endpoint =
-            net::stdio::stream::SocketEndpoint<mcp::server::stream::SocketContextFactory, mcp::server::Server&, mcp::server::Config&>;
-        const Endpoint endpoint("mcp-stdio", server, *config);
-        endpoint.getConfig()->Instance::forceUnrequired();
-        endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0)->setMaximumWriteQueueBytes(1);
-        try {
-            core::SNodeC::init(argc, argv);
-            if (!utils::Config::configRoot.getOption("--daemonize")->as<bool>()) {
-                utils::Config::configRoot.getOption("--daemonize")->check(CLI::IsMember({"false"}));
-                server.tool({"echo", {}, objectSchema}, [](const auto& call, const auto& reply) {
-                    const auto& args = call.arguments;
-                    reply->result(ToolResult::text(args.dump()));
-                });
-                server.tool({"delay", {}, objectSchema}, [config](const auto&, const auto& reply) {
-                    core::timer::Timer::singleshotTimer(
-                        [reply, config] {
-                            if (config->getOption("--fixture-schema")->as<std::string>() == "stop") {
-                                core::SNodeC::stop();
-                            } else {
-                                reply->result(ToolResult::content({}));
-                            }
-                        },
-                        utils::Timeval(0.2));
-                });
-                if (config->getOption("--fixture-schema")->as<std::string>() == "invalid") {
-                    server.tool({"bad", {}, nlohmann::ordered_json::parse(R"json(
+    const net::stdio::stream::Server<::mcp::server::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&> endpoint(
+        "mcp-stdio", server, *config);
+    endpoint.getConfig()->Instance::forceUnrequired();
+    endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0)->setMaximumWriteQueueBytes(1);
+    try {
+        const auto address = apps::mcp::configureStdio(endpoint, output, failure);
+        if (injectWriteWouldBlock) {
+            writeWouldBlockFd = output.getFd();
+        }
+        core::SNodeC::init(argc, argv);
+        if (failure == 0) {
+            server.tool({"echo", {}, objectSchema}, [](const auto& call, const auto& reply) {
+                const auto& args = call.arguments;
+                reply->result(ToolResult::text(args.dump()));
+            });
+            server.tool({"delay", {}, objectSchema}, [config](const auto&, const auto& reply) {
+                core::timer::Timer::singleshotTimer(
+                    [reply, config] {
+                        if (config->getOption("--fixture-schema")->as<std::string>() == "stop") {
+                            core::SNodeC::stop();
+                        } else {
+                            reply->result(ToolResult::content({}));
+                        }
+                    },
+                    utils::Timeval(0.2));
+            });
+            if (config->getOption("--fixture-schema")->as<std::string>() == "invalid") {
+                server.tool({"bad", {}, nlohmann::ordered_json::parse(R"json(
 {
     "type": "object",
     "$ref": "unsupported"
 }
 )json")},
-                                [](const auto&, const auto&) {
-                                });
-                }
-
-                if (config->getOption("--fixture-schema")->as<std::string>() == "throw") {
-                    throw std::runtime_error("fixture ready failed");
-                }
-
-                if (config->getOption("--fixture-schema")->as<std::string>() == "throw-int") {
-                    throw 42;
-                }
-
-                tests::mcp::registerFeatures(server);
-                snode::log::application("mcp.fixture").info() << "MCP fixture ready";
-                if (!utils::Config::configRoot.getOption("--quiet")->as<bool>()) {
-                    std::cout << "fixture direct stdout diagnostic" << std::endl;
-                }
-                const auto path = config->getOption("--fixture-reparse-config")->as<std::string>();
-                if (!path.empty()) {
-                    std::ofstream changed(path);
-                    changed << "daemonize=true\n";
-                }
-
-                endpoint.setOnConnect([&protocolFd](auto*) {
-                    protocolFd = -1;
-                });
-                int failure = 0;
-                endpoint.attach(net::stdio::SocketAddress(STDIN_FILENO, protocolFd), [&failure](const auto&, auto state) {
-                    if (state != core::socket::State::OK) {
-                        failure = 1;
-                        core::SNodeC::stop();
-                    }
-                });
-                const int loop = core::SNodeC::start();
-                result = loop != 0 ? loop : failure;
-            } else {
-                core::SNodeC::free();
+                            [](const auto&, const auto&) {
+                            });
             }
-        } catch (const std::exception& error) {
-            snode::log::application("mcp.fixture").error() << error.what();
-            core::SNodeC::free();
-        } catch (...) {
-            snode::log::application("mcp.fixture").error() << "MCP fixture failed";
+
+            if (config->getOption("--fixture-schema")->as<std::string>() == "throw") {
+                throw std::runtime_error("fixture ready failed");
+            }
+
+            if (config->getOption("--fixture-schema")->as<std::string>() == "throw-int") {
+                throw 42;
+            }
+
+            tests::mcp::registerFeatures(server);
+            snode::log::application("mcp.fixture").info() << "MCP fixture ready";
+            if (!utils::Config::configRoot.getOption("--quiet")->as<bool>()) {
+                std::cout << "fixture direct stdout diagnostic" << std::endl;
+            }
+            const auto path = config->getOption("--fixture-reparse-config")->as<std::string>();
+            if (!path.empty()) {
+                std::ofstream changed(path);
+                changed << "daemonize=true\n";
+            }
+
+            endpoint.attach(address, [&failure](const auto&, auto state) {
+                if (state != core::socket::State::OK) {
+                    failure = 1;
+                    core::SNodeC::stop();
+                }
+            });
+            const int loop = core::SNodeC::start();
+            result = loop != 0 ? loop : failure;
+        } else {
             core::SNodeC::free();
         }
-    }
-
-    if (protocolFd >= 0) {
-        ::close(protocolFd);
+    } catch (const std::exception& error) {
+        snode::log::application("mcp.fixture").error() << error.what();
+        core::SNodeC::free();
+    } catch (...) {
+        snode::log::application("mcp.fixture").error() << "MCP fixture failed";
+        core::SNodeC::free();
     }
 
     if (injectWriteWouldBlock && writeWouldBlockFd.load() >= 0) {

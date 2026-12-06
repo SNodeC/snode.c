@@ -39,7 +39,28 @@
  * THE SOFTWARE.
  */
 
-#pragma once
+#include "mcp/server/SocketContextFactory.h"
 
-#define MCP_HEADER_ROOT "@CMAKE_INSTALL_FULL_INCLUDEDIR@/snode.c"
-#define SNODEC_DEV_VERSION "@SNode.C_VERSION@"
+#include "mcp/server/SocketContext.h"
+#include "mcp/server/detail/Server.h"
+
+#ifndef DOXYGEN_SHOULD_SKIP_THIS
+
+#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+
+namespace mcp::server {
+
+    SocketContextFactory::SocketContextFactory(Server& server, Config& config)
+        : server(server)
+        , config(config) {
+    }
+
+    SocketContextFactory::~SocketContextFactory() = default;
+
+    core::socket::stream::SocketContext* SocketContextFactory::create(core::socket::stream::SocketConnection* connection) {
+        detail::Access::registry(server).attach();
+
+        return new SocketContext(connection, server, config);
+    }
+
+} // namespace mcp::server

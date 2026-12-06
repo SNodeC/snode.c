@@ -16,11 +16,11 @@ cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug \
 cmake --build "$BUILD_DIR" --target snodec-dev-stdio snodec-dev-http
 ```
 
-The module follows the MQTT layout under `src/mcp/server`; the applications live in `src/apps/mcp`. The internal `mcp::server::Mcp` protocol derives from the reusable [JSON-RPC peer](../jsonrpc/README.md). JSON-RPC owns envelopes, response correlation, timers and stream framing; MCP owns eras, metadata, registry dispatch, continuation semantics and output policy. The common `mcp` component owns the task store shared by client and server roles, using core timers and JSON-RPC serialization through private dependencies; the role-specific bindings own transport and request completion. The newline binding remains part of `mcp-server`, which links `jsonrpc` and `core-socket-stream` publicly; attach its `mcp::server::stream::SocketContextFactory` to a stdio endpoint or another stream connection. Its headers are installed under `snode.c/mcp/server/stream`. Installed components and exported targets are `mcp-server` and `mcp-server-http`, with `snodec::` target names; only the web-dependent HTTP binding has a separate component. The existing package installation procedure installs these components; no additional JSON or MCP SDK dependency is introduced. Consumers can use:
+The module follows the MQTT layout under `src/mcp/server`; the applications live in `src/apps/mcp`. The internal `mcp::server::Mcp` protocol derives from the reusable [JSON-RPC peer](../jsonrpc/README.md). JSON-RPC owns envelopes, response correlation, timers and stream framing; MCP owns eras, metadata, registry dispatch, continuation semantics and output policy. The common `mcp` component owns the task store shared by client and server roles, using core timers and JSON-RPC serialization through private dependencies; the role-specific bindings own transport and request completion. The newline binding remains part of `mcp-server`, which links `jsonrpc` and `core-socket-stream` publicly; attach its `mcp::server::SocketContextFactory` to a stdio endpoint or another stream connection. Its headers are installed under `snode.c/mcp/server`. Installed components and exported targets are `mcp-server` and `mcp-server-http`, with `snodec::` target names; only the web-dependent HTTP binding has a separate component. The existing package installation procedure installs these components; no additional JSON or MCP SDK dependency is introduced. Consumers can use:
 
 ```cmake
-find_package(snodec CONFIG REQUIRED COMPONENTS mcp-server)
-target_link_libraries(my-stream-protocol PRIVATE snodec::mcp-server)
+find_package(snodec CONFIG REQUIRED COMPONENTS mcp-server net-stdio-stream)
+target_link_libraries(my-stdio-server PRIVATE snodec::mcp-server snodec::net-stdio-stream)
 ```
 
 For the HTTP binding:
@@ -39,7 +39,7 @@ snodec-dev-stdio --config-file /dev/null \
   mcp --header-root "$HEADER_ROOT"
 ```
 
-Stdio preserves the original stdout descriptor for newline-delimited JSON-RPC and redirects ordinary stdout to stderr before initialization. The executable retains stdout before `core::SNodeC::init`, refuses daemon mode, attaches a `net::stdio::stream::SocketEndpoint` and runs the ordinary event loop. Console logging defaults to stderr; `--log-console stdout` remains available. When stderr and retained protocol output share a non-terminal target, console logging is forced off through the quiet option, including on bootstrap reparse; configured file logging remains active. Shared terminals allow console logging without `--quiet`. Separate descriptors retain normal console behavior. Even CLI help/errors are separated from protocol output. `--quiet` suppresses ordinary logging; it does not change the protocol descriptor. Client stdin EOF drains accepted requests and shuts down. Signals follow the normal SNode.C shutdown path.
+Stdio preserves the original stdout descriptor for newline-delimited JSON-RPC and redirects ordinary stdout to stderr before initialization. The executable retains stdout before `core::SNodeC::init`, refuses daemon mode, attaches a `net::stdio::stream::Server` and runs the ordinary event loop. Console logging defaults to stderr; `--log-console stdout` remains available. When stderr and retained protocol output share a non-terminal target, console logging is forced off through the quiet option, including on bootstrap reparse; configured file logging remains active. Shared terminals allow console logging without `--quiet`. Separate descriptors retain normal console behavior. Even CLI help/errors are separated from protocol output. `--quiet` suppresses ordinary logging; it does not change the protocol descriptor. Client stdin EOF drains accepted requests and shuts down. Signals follow the normal SNode.C shutdown path.
 
 For HTTP, the default instance is `mcp-http`, listening on `127.0.0.1:3337`, with the router mounted at `/mcp`:
 
@@ -147,7 +147,7 @@ server.tool(definition, [](const mcp::server::ToolCall& request, const std::shar
 });
 ```
 
-The handlers receive `ToolCall`, `ResourceRead` or `PromptGet` plus the matching shared `ToolReply`, `ResourceReply` or `PromptReply`; a mismatched result kind does not compile. Use `ToolResult::text`, `ToolResult::json`, `ToolResult::toolError`, `ResourceResult` and `PromptResult` instead of constructing wire envelopes. `ToolResult::json` derives text and structured content from one value; non-object JSON is text-only in the 2025 era. Use `RequestContext::onCancel` to stop bounded asynchronous work; the module owns the deadline timer and `Reply::progress` preserves the request token's string/integer type. The complete examples are `src/apps/mcp/main.cpp` and the five class files `FindTool`, `ReadTool`, `SkeletonPreviewTool`, `HouseStyleResource` and `ReviewPrompt`; `Tools.cpp` retains shared confinement and slicing. Link the transport component, create `mcp::server::Config` before initialization, and ensure the server and config outlive the transport/router. For newline-framed MCP use `mcp::server::stream::SocketContextFactory` with the original stream transports, including `net::stdio::stream::SocketEndpoint`. The application owns initialization, protocol-stdout retention and `core::SNodeC::start`; register handlers after parsing, then queue `attach`. Set the MCP connection defaults with `setReadTimeout(0)->setWriteTimeout(0)` before parsing; typed connection options can override them. See `src/apps/mcp/main.cpp` for the foreground/daemon-reparse guards. For HTTP construct and mount `mcp::server::http::Router` before calling `listen`; its shutdown guard preserves cancellation ordering. The same router is exercised with both legacy and TLS WebApp variants in the component tests.
+The handlers receive `ToolCall`, `ResourceRead` or `PromptGet` plus the matching shared `ToolReply`, `ResourceReply` or `PromptReply`; a mismatched result kind does not compile. Use `ToolResult::text`, `ToolResult::json`, `ToolResult::toolError`, `ResourceResult` and `PromptResult` instead of constructing wire envelopes. `ToolResult::json` derives text and structured content from one value; non-object JSON is text-only in the 2025 era. Use `RequestContext::onCancel` to stop bounded asynchronous work; the module owns the deadline timer and `Reply::progress` preserves the request token's string/integer type. The complete examples are `src/apps/mcp/main.cpp` and the five class files `FindTool`, `ReadTool`, `SkeletonPreviewTool`, `HouseStyleResource` and `ReviewPrompt`; `Tools.cpp` retains shared confinement and slicing. Link the transport component, create `mcp::server::Config` before initialization, and ensure the server and config outlive the transport/router. For newline-framed MCP use `mcp::server::SocketContextFactory` with the original stream transports, including `net::stdio::stream::Server`. The application owns initialization, protocol-stdout retention and `core::SNodeC::start`; register handlers after parsing, then queue `attach`. Set the MCP connection defaults with `setReadTimeout(0)->setWriteTimeout(0)` before parsing; typed connection options can override them. See `src/apps/mcp/main.cpp` for the foreground/daemon-reparse guards. For HTTP construct and mount `mcp::server::http::Router` before calling `listen`; its shutdown guard preserves cancellation ordering. The same router is exercised with both legacy and TLS WebApp variants in the component tests.
 
 The development HTTP app binds to localhost by default. A present Origin must be well-formed and exactly allowed; invalid or unlisted Origins receive 403. An absent Origin is allowed for native clients. The default empty allowlist therefore rejects browser Origins. Supply repeatable `--allowed-origin` values only for trusted browser callers.
 
@@ -228,7 +228,7 @@ The client follows opaque `nextCursor` values, including empty strings, and aggr
 
 ### Client transports and CLI
 
-`mcp/client/Stdio.h` belongs to `snodec::mcp-client`. Construct the named `Stdio` facade before `SNodeC::init`, then call `start(argv, onExit)` and enter `SNodeC::start`. Its creator returns a connection-owned `mcp::client::Mcp` subclass. The binding uses `posix_spawnp` without a shell, CLOEXEC pipes, the existing `net::stdio` endpoint with TAKE ownership, and newline JSON-RPC framing. stderr is inherited. Child signal masks/defaults are reset before execution. On Linux, a pidfd read receiver and `waitpid` integrate exit handling without replacing application SIGCHLD handlers. `stop` closes the child stdin first, waits two seconds for clean exit, then sends SIGTERM and escalates to SIGKILL after a further two seconds; teardown reaps the child. `onExit` receives the raw wait status after the child is reaped and the old pipe connection has detached, or negative errno when spawning fails. Destroying the facade suppresses late exit callbacks and cancels queued starts. Start/stop, creators, hooks and final release belong to the event-loop thread.
+Bind `mcp::client::SocketContextFactory` to a named `net::stdio::stream::Client` and supply a creator for the connection-owned protocol. Calling `client.launch(argv, onStatus)` queues the attempt and returns its flow handle. The endpoint executes the program directly, connects its stdin and stdout to newline-framed JSON-RPC, and inherits stderr. Operators can replace the whole application default with the instance’s `remote --exec` option. Use `launch(onStatus)` to take the program entirely from configuration. The status callback reports establishment. The flow’s `setOnCompleted` callback receives the direct child’s raw wait status, an unavailable-status error, or a no-child reason, together with any establishment error. Completion follows stream teardown and reap while the event loop is running. A retained flow can stop the attempt, and releasing the facade allows queued and active attempts to finish.
 
 `mcp/client/http/Client.h` belongs to `snodec::mcp-client-http`. `http::Http` and `http::Https` are aliases of a template over the existing IPv4 HTTP/TLS clients, with explicit instantiations. Construct it before init with a newly allocated protocol; the binding owns it. `getConfig()` exposes the original transport configuration, including TLS settings. `start(SocketAddress)` begins negotiation; `Options::path` (or `setPath` before start) selects the MCP endpoint. `Options::bearerToken` supplies an access token per exchange; `Options::onError` reports transport failures. OAuth flows, consent, token storage and refresh remain application responsibilities. Credentials are not written to protocol logs.
 
@@ -250,7 +250,9 @@ For embedding, derive once and select the binding independently:
 ```cpp
 #include <core/SNodeC.h>
 #include <mcp/client/Mcp.h>
-#include <mcp/client/Stdio.h>
+#include <mcp/client/SocketContextFactory.h>
+#include <net/stdio/stream/Client.h>
+#include <iostream>
 
 class Inventory final : public mcp::client::Mcp {
     void onReady(mcp::ProtocolEra, const mcp::Json&) final {
@@ -262,21 +264,30 @@ class Inventory final : public mcp::client::Mcp {
 };
 
 int main(int argc, char* argv[]) {
-    mcp::client::Stdio server("inventory", [] { return new Inventory(); });
+    int failure = 0;
+    using Factory = mcp::client::SocketContextFactory;
+    const net::stdio::stream::Client<Factory, Factory::Creator> client("inventory", [] { return new Inventory(); });
+    client.getConfig()->Remote::setExec({"snodec-dev-stdio", "--config-file", "/dev/null"});
     core::SNodeC::init(argc, argv);
-    server.start({"snodec-dev-stdio", "--config-file", "/dev/null"});
-    return core::SNodeC::start();
+    client.launch([&failure](const auto&, const auto& status) {
+        if (status != core::socket::State::OK && status != core::socket::State::DISABLED) {
+            failure = 1;
+            std::cerr << status.what() << '\n';
+        }
+    });
+    const int loop = core::SNodeC::start();
+    return loop != 0 ? loop : failure;
 }
 ```
 
-Link `snodec::mcp-client` for this example. Applications own their UI, elicitation decisions, retry policy after transport failures and authorization flow. Sampling and roots use opt-in application handlers described in [CLIENT-INPUTS.md](CLIENT-INPUTS.md). Modern logging is request-scoped: set `_meta["io.modelcontextprotocol/logLevel"]` on the request to receive `notifications/message` on its response stream; without it the server emits no request logs. `logging/setLevel` remains legacy-only. Server/client code is experimental; the unreleased MCP SOVERSION remains 4.
+Link `snodec::mcp-client` and `snodec::net-stdio-stream` for this example. Applications own their UI, elicitation decisions, retry policy after transport failures and authorization flow. Sampling and roots use opt-in application handlers described in [CLIENT-INPUTS.md](CLIENT-INPUTS.md). Modern logging is request-scoped: set `_meta["io.modelcontextprotocol/logLevel"]` on the request to receive `notifications/message` on its response stream; without it the server emits no request logs. `logging/setLevel` remains legacy-only. Server/client code is experimental; the MCP libraries use SOVERSION 5.
 
 See the [qualification record](QUALIFICATION.md) for the SDK/Inspector/native feature matrices, supported eras and reproducible build discipline.
 
-`StdioOptions::shutdownGrace` and `terminateGrace` configure the EOF-to-SIGTERM and SIGTERM-to-SIGKILL grace periods (both default to two seconds). The stdio client keeps reading stdout until child exit; the demo reports the decoded exit code or signal description.
+A flow stop requests write shutdown and starts the remote `--term-timeout`. On expiry the transport sends SIGTERM to the direct child, followed by SIGKILL after `--kill-timeout`. Both default to two seconds. An MCP disconnect closes the connection and starts the same escalation when the stream is released. The reader delivers final output even if the child has already exited. During loop shutdown the transport sends SIGTERM immediately and forcibly reaps any remaining direct child during receiver destruction.
 
 Task admission also limits each requestor to 16 retained records by default: the legacy session or modern authenticated principal (anonymous modern callers share the anonymous allowance). Configure `Server::setTasksPerRequestor(1..128)` and `Server::setMaximumTaskTtlMs(1..86400000)` on the event loop. Retention requests above the configured maximum are clamped and the actual TTL is returned; zero/invalid parameters return -32602, and capacity rejection returns -32000.
 
-The HTTP client retains idle keep-alive connections for sequential JSON POST exchanges, within its 64-slot bound. Notification GET and active SSE exchanges occupy separate connections. Requests wait until the response completes before reusing its connection; connection-close responses and disconnected idle peers are removed from the pool.
+The HTTP client retains idle keep-alive connections for sequential JSON POST exchanges, within its 64-slot bound. Notification GET and active SSE exchanges occupy separate connections. Requests wait until the response completes before reusing its connection. Closing the session also cancels pending legacy replay timers, including streams waiting to reconnect.
 
 `onElicitation(key, input, shared_ptr<ElicitationReply>)` receives a once-only responder. Call `reply->result(InputResponse)` immediately or retain it for asynchronous UI work on the event loop. The last handle's destruction or `Options::elicitationTimeout` (default 30 seconds) declines unanswered input. Disconnect or request cancellation invalidates the corresponding outstanding handles without a late reply or continuation. Invalid form content and duplicate answers return `Completion::Inactive`; a valid answer returns `Accepted`. For MRTR and modern task input, all requested responses are collected before the continuation is sent. This replaces the earlier synchronous return-value hook.

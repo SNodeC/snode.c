@@ -748,14 +748,54 @@ foreach(mode IN ITEMS pipes duplex epipe)
     )
 endforeach()
 
+add_executable(StdioLaunchTest StdioLaunchTest.cpp)
+target_link_libraries(
+    StdioLaunchTest PRIVATE snodec-test-support snodec::net-stdio-stream
+)
+foreach(
+    mode IN
+    ITEMS final-output
+          large-output
+          descendant
+          half-close
+          reply-after-eof
+          escalation
+          activation-failure
+          observer-failure
+          unavailable
+          shutdown
+          queue-clear
+)
+    add_test(NAME StdioLaunch-${mode} COMMAND StdioLaunchTest ${mode})
+    set_tests_properties(
+        StdioLaunch-${mode} PROPERTIES TIMEOUT 15 LABELS
+                                       "component;net;stdio;launch"
+    )
+endforeach()
+
 add_executable(StdioEndpointTest StdioEndpointTest.cpp)
 target_link_libraries(
     StdioEndpointTest PRIVATE snodec-test-support snodec::net-stdio-stream
                               snodec::net-in-stream-legacy
 )
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(check IN ITEMS quoting roundtrip precedence options brackets invalid)
+    add_test(
+        NAME StdioExec-${check}
+        COMMAND
+            ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/stdio_exec_test.py
+            $<TARGET_FILE:StdioEndpointTest> ${check}
+    )
+    set_tests_properties(
+        StdioExec-${check} PROPERTIES TIMEOUT 20 LABELS "component;net;stdio"
+    )
+endforeach()
 foreach(
     mode IN
     ITEMS success
+          flow
+          flow-stop
           destroy
           stop
           disabled

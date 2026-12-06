@@ -39,39 +39,41 @@
  * THE SOFTWARE.
  */
 
-#ifndef MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
-#define MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
+#ifndef NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H
+#define NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H
 
-#include "core/socket/stream/SocketContextFactory.h"
-
-namespace mcp::server {
-    class Server;
-    class Config;
-} // namespace mcp::server
+#include "net/config/ConfigAddressReverse.h"
+#include "net/config/ConfigConnection.h"
+#include "net/config/ConfigInstance.h"
+#include "net/stdio/SocketAddress.h"
+#include "net/stdio/config/ConfigAddress.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <string>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace mcp::server::stream {
+namespace net::stdio::stream::config {
 
-    /// Original stream factory for newline MCP; independent of descriptor/network transport selection.
-    class SocketContextFactory final : public core::socket::stream::SocketContextFactory {
+    /// Compose stream and local descriptor options directly. Pipes have no physical server socket to configure.
+    class ConfigServer
+        : public net::config::ConfigInstance
+        , public net::config::ConfigConnection
+        , public net::stdio::config::ConfigAddress
+        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress> {
     public:
-        /// Borrow the registry and CLI limits until every attached connection drains; event-loop thread only.
-        SocketContextFactory(Server& server, Config& config);
+        using Connection = net::config::ConfigConnection;
+        using Local = net::stdio::config::ConfigAddress;
+        using Remote = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
 
-        /// Destroy after connections created by this factory have drained.
-        ~SocketContextFactory() override;
+        /// Register an endpoint instance before init; descriptor ownership begins only on activation.
+        explicit ConfigServer(const std::string& name);
 
-        /// Seal registration and return a connection-owned context; registration errors propagate to attachment status.
-        core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* connection) override;
-
-    private:
-        Server& server;
-        Config& config;
+        /// Destroy after all shared wrappers/connections release their configuration.
+        ~ConfigServer() override;
     };
 
-} // namespace mcp::server::stream
+} // namespace net::stdio::stream::config
 
-#endif // MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
+#endif // NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H

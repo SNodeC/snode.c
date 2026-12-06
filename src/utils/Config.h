@@ -82,6 +82,9 @@ namespace utils {
 
         ~ConfigRoot() override;
 
+        /// The current invocation displays or writes configuration instead of running the application.
+        bool isConfigOnly() const;
+
     private:
         ConfigRoot* addRootOptions(const std::string& applicationName,
                                    const std::string& userName,

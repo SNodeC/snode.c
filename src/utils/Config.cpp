@@ -49,6 +49,7 @@
 
 #include "log/Logger.h"
 #include "log/SemanticLogger.h"
+#include "snodec-config.h"
 
 #include <algorithm>
 #include <cctype>
@@ -752,9 +753,14 @@ namespace utils {
                                              CLI::TypeValidator<std::string>()),
                                    false);
 
-        versionOpt = addVersionFlag("1.0-rc1");
+        versionOpt = addVersionFlag(SNODEC_VERSION);
 
         return this;
+    }
+
+    bool ConfigRoot::isConfigOnly() const {
+        return helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
+               (versionOpt != nullptr && versionOpt->as<bool>()) || (writeConfigOpt != nullptr && writeConfigOpt->count() != 0);
     }
 
     bool ConfigRoot::parse1(int argc, char* argv[]) {
@@ -780,8 +786,7 @@ namespace utils {
 
                 proceed = false;
             } else {
-                if (helpTriggerApp == nullptr && showConfigTriggerApp == nullptr && commandlineTriggerApp == nullptr &&
-                    versionOpt->count() == 0 && writeConfigOpt->count() == 0) {
+                if (!isConfigOnly()) {
                     applySemanticLoggingPolicy();
                     logger::Logger::setVerboseLevel(verboseLevelOpt->as<int>());
                 }
@@ -834,15 +839,13 @@ namespace utils {
 
                     // Process startup belongs to this invocation, never to a retained parser callback.
                     if (phase == ParsePhase::Bootstrap) {
-                        if (helpTriggerApp == nullptr && showConfigTriggerApp == nullptr && commandlineTriggerApp == nullptr &&
-                            writeConfigOpt->count() == 0) {
+                        if (!isConfigOnly()) {
                             applySemanticLoggingPolicy();
                             logger::Logger::setVerboseLevel(verboseLevelOpt->as<int>());
                             logger::LogManager::freeze();
                         }
 
-                        if (daemonizeOpt->as<bool>() && helpTriggerApp == nullptr && showConfigTriggerApp == nullptr &&
-                            writeConfigOpt->count() == 0 && commandlineTriggerApp == nullptr) {
+                        if (daemonizeOpt->as<bool>() && !isConfigOnly()) {
                             std::cerr << "Running as daemon (double fork)" << std::endl;
                             utils::Daemon::startDaemon(pidDirectory + "/" + applicationName + ".pid",
                                                        userNameOpt->as<std::string>(),
@@ -883,21 +886,20 @@ namespace utils {
 
                     proceed = true;
                 } catch (const CLI::ParseError& e) {
-                    if (helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
-                        versionOpt->count() > 0) {
+                    const bool showVersion = versionOpt->as<bool>();
+                    // Exclude --write-config here so a parse error never writes a configuration file.
+                    if (showVersion || helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr) {
                         std::cerr << std::string{"["} << diagnosticColor(Color::Code::FG_RED) << e.get_name()
                                   << diagnosticColor(Color::Code::FG_DEFAULT) << "] " << e.what() << std::endl
                                   << std::endl;
 
-                        if (versionOpt->count() > 0) {
+                        if (showVersion) {
                             throw CLI::CallForVersion();
-                        }
-                        if (helpTriggerApp != nullptr) {
+                        } else if (helpTriggerApp != nullptr) {
                             throw CLI::CallForHelp();
-                        }
-                        if (showConfigTriggerApp != nullptr) {
+                        } else if (showConfigTriggerApp != nullptr) {
                             std::cout << getConfig(showConfigTriggerApp);
-                        } else if (commandlineTriggerApp != nullptr) {
+                        } else {
                             std::cout << getCommandLine(commandlineTriggerApp);
                         }
                     } else {

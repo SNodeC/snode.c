@@ -39,39 +39,24 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
-#define NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
+#ifndef NET_STDIO_STREAM_CLIENT_H
+#define NET_STDIO_STREAM_CLIENT_H
 
-#include "net/config/ConfigConnection.h"
-#include "net/config/ConfigInstance.h"
-#include "net/stdio/config/ConfigAddress.h"
+#include "core/socket/stream/stdio/Client.h" // IWYU pragma: export
+#include "net/stdio/phy/stream/PhysicalSocket.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <string>
-
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
+namespace net::stdio::stream {
 
-    /// Original instance/connection policy and local descriptor options; Remote is non-CLI.
-    class ConfigSocketEndpoint
-        : public net::config::ConfigInstance
-        , public net::config::ConfigConnection
-        , public net::stdio::config::ConfigAddress
-        , public net::stdio::config::ConfigAddressRemote {
-    public:
-        using Connection = net::config::ConfigConnection;
-        using Local = net::stdio::config::ConfigAddress;
-        using Remote = net::stdio::config::ConfigAddressRemote;
+    /// Establishment role: initiates the connection by launching the peer program and owns the peer's process lifecycle
+    /// (stop, escalation, reap). The protocol role is independent.
+    template <typename Factory, typename... Args>
+    using Client = core::socket::stream::stdio::Client<net::stdio::phy::stream::PhysicalSocket, config::ConfigClient, Factory, Args...>;
 
-        /// Register an endpoint instance before init; descriptor ownership begins only on activation.
-        explicit ConfigSocketEndpoint(const std::string& name);
+} // namespace net::stdio::stream
 
-        /// Destroy after all shared wrappers/connections release their configuration.
-        ~ConfigSocketEndpoint() override;
-    };
-
-} // namespace net::stdio::stream::config
-
-#endif // NET_STDIO_STREAM_CONFIG_CONFIGSOCKETENDPOINT_H
+#endif // NET_STDIO_STREAM_CLIENT_H

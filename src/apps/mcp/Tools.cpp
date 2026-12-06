@@ -51,12 +51,12 @@
 #include "StyleTemplate.h"
 #include "core/system/unistd.h"
 #include "core/timer/Timer.h"
-#include "mcp-config.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Reply.h"
 #include "mcp/server/Request.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/Types.h"
+#include "snodec-config.h"
 #include "utils/CLI11.hpp"
 
 #include <map>
@@ -403,7 +403,7 @@ namespace apps::mcp {
     DevelopmentConfig::DevelopmentConfig(utils::SubCommand* parent)
         : ::mcp::server::Config(parent) {
         headerRoot = addOption("--header-root", "Installed SNode.C header root", "directory", CLI::ExistingDirectory);
-        setDefaultValue(headerRoot, std::string(MCP_HEADER_ROOT));
+        setDefaultValue(headerRoot, std::string(SNODEC_HEADER_ROOT));
         searchFiles = addOption("--search-files", "Maximum headers per search", "count", std::size_t{4096}, CLI::Range(1, 8192));
         searchBytes = addOption("--search-bytes", "Maximum bytes read per search", "bytes", std::size_t{8388608}, CLI::Range(1, 67108864));
     }

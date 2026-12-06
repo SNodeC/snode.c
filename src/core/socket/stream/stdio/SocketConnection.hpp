@@ -57,14 +57,33 @@ namespace core::socket::stream::stdio {
     SocketConnection<PhysicalSocket, Config>::SocketConnection(PhysicalSocket&& physicalSocket,
                                                                const std::function<void(SocketConnection*)>& onDisconnect,
                                                                std::uint64_t connectionId,
-                                                               const std::shared_ptr<Config>& config)
+                                                               const std::shared_ptr<Config>& config,
+                                                               const std::shared_ptr<FlowController>& flow)
         : Super(
               std::move(physicalSocket),
               [onDisconnect, this]() {
                   onDisconnect(this);
               },
               connectionId,
-              config) {
+              config)
+        , flow(flow) {
+        if (flow) {
+            flow->awaitingConnectionRelease = true;
+            flow->shutdownWrite = [this] {
+                if (stdio::SocketWriter::isEnabled()) {
+                    this->shutdownWrite();
+                }
+            };
+        }
+    }
+
+    template <typename PhysicalSocket, typename Config>
+    void SocketConnection<PhysicalSocket, Config>::destruct() {
+        const auto attempt = std::move(flow);
+        delete this;
+        if (attempt) {
+            attempt->connectionReleased();
+        }
     }
 
 } // namespace core::socket::stream::stdio

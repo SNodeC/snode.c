@@ -37,14 +37,13 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-add_library(mcp-client SHARED Mcp.cpp Mcp.h Stdio.cpp Stdio.h)
+add_library(
+    mcp-client SHARED Mcp.cpp Mcp.h SocketContextFactory.cpp
+                      SocketContextFactory.h
+)
 add_library(snodec::mcp-client ALIAS mcp-client)
 target_compile_features(mcp-client PUBLIC cxx_std_20)
-target_link_libraries(
-    mcp-client
-    PUBLIC mcp jsonrpc
-    PRIVATE net-stdio-stream
-)
+target_link_libraries(mcp-client PUBLIC mcp jsonrpc core-socket-stream)
 set_target_properties(
     mcp-client
     PROPERTIES VERSION ${SNode.C_VERSION}
@@ -59,7 +58,7 @@ install(
             COMPONENT mcp-client
 )
 install(
-    FILES Mcp.h Stdio.h
+    FILES Mcp.h SocketContextFactory.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/mcp/client
     COMPONENT mcp-client
 )

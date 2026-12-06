@@ -41,21 +41,22 @@
 
 #pragma once
 
-#ifndef DOXYGEN_SHOULD_SKIP_THIS
-
-#include <functional>
-
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+#include "mcp/server/SocketContextFactory.h" // IWYU pragma: keep - constrained stdio server needs a complete factory
+#include "net/stdio/SocketAddress.h"
+#include "net/stdio/stream/Server.h"
 
 namespace mcp::server {
+    class Config;
     class Server;
 } // namespace mcp::server
 
+namespace core {
+    class Descriptor;
+}
+
 namespace apps::mcp {
-    class DevelopmentConfig;
-
-    void configureStdioConsole(int protocolFd);
-
-    int runStdio(
-        int argc, char* argv[], ::mcp::server::Server& server, DevelopmentConfig& config, const std::function<void()>& registerApplication);
+    net::stdio::SocketAddress configureStdio(
+        const net::stdio::stream::Server<::mcp::server::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&>& server,
+        core::Descriptor& output,
+        int& failure);
 } // namespace apps::mcp

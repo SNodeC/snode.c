@@ -39,25 +39,37 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_SOCKETENDPOINT_H
-#define NET_STDIO_STREAM_SOCKETENDPOINT_H
+#include "mcp/client/SocketContextFactory.h"
 
-#include "core/socket/stream/stdio/SocketEndpoint.h"
-#include "core/socket/stream/stdio/SocketEndpoint.hpp" // IWYU pragma: export
-#include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/config/ConfigSocketEndpoint.h"
+#include "jsonrpc/SocketContext.h"
+#include "mcp/client/Mcp.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
+#include <utility>
+#endif
 
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+namespace mcp::client {
 
-namespace net::stdio::stream {
+    namespace {
+        class SocketContext final : public jsonrpc::SocketContext {
+        public:
+            using jsonrpc::SocketContext::SocketContext;
 
-    /// Stdio binding of the original stream factory; no protocol-specific endpoint interface.
-    template <typename Factory, typename... Args>
-    using SocketEndpoint = core::socket::stream::stdio::
-        SocketEndpoint<net::stdio::phy::stream::PhysicalSocket, config::ConfigSocketEndpoint, Factory, Args...>;
+        private:
+            void end() final;
+        };
 
-} // namespace net::stdio::stream
+        void SocketContext::end() {
+            close();
+        }
+    } // namespace
 
-#endif // NET_STDIO_STREAM_SOCKETENDPOINT_H
+    SocketContextFactory::SocketContextFactory(Creator creator)
+        : creator(std::move(creator)) {
+    }
+
+    core::socket::stream::SocketContext* SocketContextFactory::create(core::socket::stream::SocketConnection* connection) {
+        return new SocketContext(connection, creator());
+    }
+
+} // namespace mcp::client

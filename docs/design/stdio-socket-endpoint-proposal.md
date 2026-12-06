@@ -1,8 +1,10 @@
-# Stdio SocketEndpoint architecture and implementation proposal
+# Stdio stream endpoints
 
 **Status: design record for the implemented stdio endpoint, locally merged at `fa8ef9600`; the subsequent MQTT-aligned MCP component decision is recorded in section 20.**
 
 This proposal records the owner's accepted direction and incorporates review findings F1–F11, follow-up findings N1–N7 and decisions R1–R6. D1–D4 are decided below. All baseline source citations refer to read-only inspection at `e81147c4c`; that revision identifies the evidence, not a revision to pin future builds to. Source references below are relative to this checkout. The existing editor change in `src/mcp/server/Config.cpp` remains outside this work. The baseline sections retain their original design expectations and **UNVERIFIED** planning labels; sections 18–20 record the later owner-authorized implementation, executed checks, component layout and remaining qualifications. Source correctness, slimness and established SNode.C structure govern this series; release-time SOVERSION decisions belong to the owner.
+
+Sections 1–21 preserve the historical design and its implementation evidence, including the former `SocketEndpoint` API. See [Stdio client and server](#22-stdio-client-and-server) for the current API.
 
 ## 1. Accepted direction and architectural invariant
 
@@ -717,3 +719,46 @@ The installed consumer requests and links `snodec::mcp-server`, rejects an obsol
 
 
 The layout refactor is commit `9617538f1`, merged locally with normal merge commit `78223adb2`. Full GCC and strict Clang+ASan CTest each passed 342/342; the post-merge master GCC rerun also passed 342/342, with zero failures or skips and sequential suites using `TMPDIR=/tmp/snc`. The installed consumer passed in each full suite, and a component-only install verified that the protocol component owns both stream headers and its single export. Formatting and diff checks passed. Repository IWYU checking was enabled: no diagnostics were reported for the task files, while the unchanged `src/net/stdio/SocketAddress.h:27` still requests a direct `net/SocketAddress.hpp` include. That existing advisory is recorded rather than folded into an unrelated component refactor. No push, tag or public action accompanied this design record.
+
+## 21. Historical stage 2 attachment configuration
+
+This section records commit `472e43ae3`. Section 22 describes the current establishment roles.
+
+A named endpoint accepts one shell command string in its `local` section. For an instance named `peer`, the CLI spelling is `peer local --exec 'worker-bin --verbose "x y"'`. The same value can be supplied in the configuration file.
+
+```ini
+[peer.local]
+exec='worker-bin --verbose "x y"'
+```
+
+`attach(argv, onStatus)` sets the application default by shell-quoting each literal argument. An empty vector clears that default. At startup, an explicit CLI value replaces the file value, and either replaces the application default. While the loop is running, the setter takes effect immediately. Each queued attachment reads the effective value when it executes.
+
+A nonempty effective `--exec` selects the program. An empty value selects the configured input and output descriptors (defaults 0 and 1). Explicit `--exec` conflicts with explicit `--input-fd` or `--output-fd`, including when the options come from different sources or the explicit command is empty. Application defaults do not count toward this exclusion. With an application-default program, explicit descriptor options alone leave the program selected. Use `--exec ''` alone to select the application’s descriptor defaults. The address and two-fd overloads of `attach` always use the supplied descriptors.
+
+CLI11 interprets bracketed option values using its scalar list syntax. For example, `--exec '[[aa]]'` yields `[a]`. A leading space inside the quoted value preserves the spelling, as in `--exec ' [[aa]]'`. For a shell condition, use `--exec ' [ -n "$HOME" ]'` or `--exec 'test -n "$HOME"'`.
+
+The shell invocation specified for program launch is `/bin/sh -c` with the effective string as its command argument. At this stage, selecting a program reports `ERROR` with `ENOSYS` and completes with `NoChild{SetupError}`. Descriptor attachment is available.
+
+
+## 22. Stdio client and server
+
+The stdio client initiates a connection by launching the peer and owns that process’s lifecycle. The stdio server attaches once to the inherited descriptors. The protocol context chooses which side speaks first.
+
+IP transports have separate `net/<t>/stream/{legacy,tls}/` variant directories. Stdio has a single variant, `core/socket/stream/stdio`, alongside legacy and TLS, so its public facades live directly under `net/stdio/stream/`. A second variant such as TLS over stdio would introduce the variant directory level.
+
+For newline-framed MCP the application binds the role factory to the plain transport. An MCP server started by a host uses `net::stdio::stream::Server<Factory>` and can speak as soon as its context connects.
+
+`Server::attach(onStatus)` reads the instance’s local input fd, output fd and ownership policy. The defaults are 0, 1 and TAKE. The address and two-fd overloads attach the exact pair supplied by the caller, read fd first. One fd can serve both directions.
+
+`net::stdio::stream::Client<Factory>::launch(onStatus)` resolves the remote program when the queued attempt executes. The remote section requires `--exec` unless the application supplies a default with `launch(argv, onStatus)` or `Remote::setExec(argv)`. An empty vector clears the default and restores the requirement. At startup the CLI value takes precedence over the config file, then the application default. During normal dispatch a new application default takes effect immediately. Repeating `--exec` on the CLI is an error.
+
+```ini
+[peer.remote]
+exec='worker --verbose "x y"'
+term-timeout=2
+kill-timeout=2
+```
+
+The program receives literal arguments decoded with CLI11. To use shell syntax, supply a shell as the executable, for example `peer remote --exec 'sh -c "a | b"'`. CLI11 interprets a scalar enclosed in brackets before argument splitting. Prefix the scalar with a space to preserve its bracket spelling, or use the `test` command for a shell condition. The term timeout starts at the stop request. The kill timeout starts when SIGTERM is sent.
+
+Both operations return a flow handle. Establishment status and final completion are separate. The parent establishes a connection through a per-attempt pidfd reader. Child exit settles the wait status independently of stdout EOF. A flow stop half-closes the writer and starts escalation, and final stream release starts escalation if the direct child is still live. The flow delivers completion after the connection is destroyed and the child has been reaped. Typed completions are suppressed from the start of framework shutdown. At shutdown the launcher requests write shutdown and sends SIGTERM. Forced receiver teardown sends SIGKILL and waits for the direct child. Failure to acquire or register its pidfd after spawn uses the same kill-and-wait path and reports the setup errno separately from the child’s wait status.

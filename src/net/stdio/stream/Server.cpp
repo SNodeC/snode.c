@@ -39,44 +39,17 @@
  * THE SOFTWARE.
  */
 
-#ifndef MCP_SERVER_STREAM_SOCKETCONTEXT_H
-#define MCP_SERVER_STREAM_SOCKETCONTEXT_H
+// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
+#include "net/stdio/stream/Server.h"
 
-#include "jsonrpc/SocketContext.h"
-
-namespace mcp::server {
-    class Server;
-    class Config;
-    class Mcp;
-} // namespace mcp::server
-
-namespace core::socket::stream {
-    class SocketConnection;
-}
+#include "core/socket/Socket.h"                        // IWYU pragma: keep
+#include "core/socket/stream/SocketConnection.h"       // IWYU pragma: keep
+#include "core/socket/stream/stdio/SocketConnection.h" // IWYU pragma: keep
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-#include <string>
-#endif // DOXYGEN_SHOULD_SKIP_THIS
 
-namespace mcp::server::stream {
+#endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-    /// MCP output policy on the reusable newline adapter; server/config outlive the connection.
-    class SocketContext final : public jsonrpc::SocketContext {
-    private:
-        using Super = jsonrpc::SocketContext;
-
-    public:
-        SocketContext(core::socket::stream::SocketConnection* connection, Server& server, Config& config);
-        ~SocketContext() final;
-
-    private:
-        SocketContext(core::socket::stream::SocketConnection* connection, Config& config, Mcp* protocol);
-        void sendMessage(const std::string& message) final;
-
-        Config& config;
-        Mcp* protocol;
-        bool failed = false;
-    };
-
-} // namespace mcp::server::stream
-#endif // MCP_SERVER_STREAM_SOCKETCONTEXT_H
+template class core::socket::Socket<net::stdio::stream::config::ConfigServer>;
+template class core::socket::stream::stdio::SocketConnection<net::stdio::phy::stream::PhysicalSocket,
+                                                             net::stdio::stream::config::ConfigServer>;

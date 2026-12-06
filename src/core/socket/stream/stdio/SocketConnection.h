@@ -43,6 +43,7 @@
 #define CORE_SOCKET_STREAM_STDIO_SOCKETCONNECTION_H
 
 #include "core/socket/stream/SocketConnection.h" // IWYU pragma: export
+#include "core/socket/stream/stdio/FlowController.h"
 #include "core/socket/stream/stdio/SocketReader.h"
 #include "core/socket/stream/stdio/SocketWriter.h"
 
@@ -67,7 +68,8 @@ namespace core::socket::stream::stdio {
         SocketConnection(PhysicalSocket&& physicalSocket,
                          const std::function<void(SocketConnection*)>& onDisconnect,
                          std::uint64_t connectionId,
-                         const std::shared_ptr<Config>& config);
+                         const std::shared_ptr<Config>& config,
+                         const std::shared_ptr<FlowController>& flow = nullptr);
         /// Attach the original factory/context after successful activation; original connection owns the result.
         using Super::setSocketContext;
 
@@ -75,6 +77,11 @@ namespace core::socket::stream::stdio {
         bool isActive() const {
             return stdio::SocketReader::isEnabled() && stdio::SocketWriter::isEnabled();
         }
+
+    private:
+        void destruct() final;
+
+        std::shared_ptr<FlowController> flow;
     };
 
 } // namespace core::socket::stream::stdio
