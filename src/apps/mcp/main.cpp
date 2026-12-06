@@ -41,7 +41,9 @@
 
 #include "Log.h"
 #include "Tools.h"
+#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
+#include "core/State.h"
 #include "mcp/server/Server.h"
 #include "snodec-config.h"
 #include "utils/Config.h"
@@ -100,12 +102,6 @@ int main(int argc, char* argv[]) {
 #endif
         core::SNodeC::init(argc, argv);
         if (failure == 0) {
-            if (!utils::Config::configRoot.isConfigOnly() && !server.getConfig()->Instance::getDisabled()) {
-                apps::mcp::registerDevelopment(registry, *config);
-#ifndef MCP_STDIO
-                server.use("/mcp", mcp::server::http::Router(registry, *config));
-#endif
-            }
             const auto onStatus = [&failure](std::string_view transport) {
                 return [&failure, transport](const auto& address, const auto& state) {
                     if (state == core::socket::State::OK) {
@@ -118,11 +114,28 @@ int main(int argc, char* argv[]) {
                     }
                 };
             };
-#ifdef MCP_STDIO
-            server.attach(address, onStatus("stdio"));
-#else
-            server.listen(onStatus("HTTP"));
+            // Only a running loop acquires service resources. Cleanup after a rejected bootstrap also ticks.
+            core::EventReceiver::atNextTick([&] {
+                if (core::SNodeC::state() == core::State::RUNNING) {
+                    try {
+                        if (!server.getConfig()->Instance::getDisabled()) {
+                            apps::mcp::registerDevelopment(registry, *config);
+#ifndef MCP_STDIO
+                            server.use("/mcp", mcp::server::http::Router(registry, *config));
 #endif
+                        }
+#ifdef MCP_STDIO
+                        server.attach(address, onStatus("stdio"));
+#else
+                        server.listen(onStatus("HTTP"));
+#endif
+                    } catch (const std::exception& error) {
+                        failure = 1;
+                        snode::log::application("mcp.development").error() << error.what();
+                        core::SNodeC::stop();
+                    }
+                }
+            });
             const int loop = core::SNodeC::start();
             result = loop != 0 ? loop : failure;
         } else {

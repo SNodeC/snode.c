@@ -43,7 +43,9 @@
 #include "HttpConfig.h"
 #include "Log.h"
 #include "Tools.h"
+#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
+#include "core/State.h"
 #include "mcp/server/Server.h"
 #include "snodec-config.h"
 #include "utils/Config.h"
@@ -126,59 +128,48 @@ int main(int argc, char* argv[]) {
         }
 #endif
         if (failure == 0) {
-            if (!utils::Config::configRoot.isConfigOnly()) {
-                const auto registerApplication = []([[maybe_unused]] const auto& app, mcp::server::Server& registry, auto& config) {
-                    apps::mcp::registerDevelopment(registry, config);
-                    registry.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
-                    apps::mcp::features::registerContent(registry);
-                    apps::mcp::features::registerInteractions(registry, config.getInputTimeout());
-                    apps::mcp::features::registerResources(registry);
+            const auto registerApplication = []([[maybe_unused]] const auto& app, mcp::server::Server& registry, auto& config) {
+                apps::mcp::registerDevelopment(registry, config);
+                registry.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
+                apps::mcp::features::registerContent(registry);
+                apps::mcp::features::registerInteractions(registry, config.getInputTimeout());
+                apps::mcp::features::registerResources(registry);
 #ifndef MCP_STDIO
-                    using namespace mcp::server::http;
-                    const std::string token = config.getDemoToken();
-                    const std::string issuer = config.getAuthorizationServer();
-                    RouterOptions options;
-                    options.replay.maximumEvents = config.getReplayEvents();
-                    if (!issuer.empty()) {
-                        options.protectedResource =
-                            ProtectedResource{config.getResourceUri(), {issuer}, {"showcase:read", "showcase:write"}, "MCP showcase"};
-                    }
-                    const Router router(
-                        registry,
-                        config,
-                        [token](const std::shared_ptr<express::Request>& request) -> Authorization {
-                            Authorization result = Unauthorized{"Bearer realm=\"showcase\"", "showcase:read"};
-                            const std::string credential = request->get("Authorization");
-                            if (token.empty()) {
-                                result = Authorized{};
-                            } else if (credential == "Bearer " + token) {
-                                result = Authorized{mcp::Principal{"showcase-user", {{"scope", "showcase:read showcase:write"}}}};
-                            } else if (credential == "Bearer " + token + ":read") {
-                                result = InsufficientScope{"showcase:write"};
-                            } else if (credential == "Bearer " + token + ":forbidden") {
-                                result = Forbidden{};
-                            }
-                            return result;
-                        },
-                        options);
-                    router.mountMetadata(app);
-                    app.use("/mcp", router);
-                    app.get("/showcase/approve",
-                            [](const std::shared_ptr<express::Request>&, const std::shared_ptr<express::Response>& response) {
-                                response->send("Demonstration only. No identity, credentials or authorization state are changed.");
-                            });
-#endif
-                };
-                if (!server.getConfig()->Instance::getDisabled()) {
-                    registerApplication(server, registry, *config);
+                using namespace mcp::server::http;
+                const std::string token = config.getDemoToken();
+                const std::string issuer = config.getAuthorizationServer();
+                RouterOptions options;
+                options.replay.maximumEvents = config.getReplayEvents();
+                if (!issuer.empty()) {
+                    options.protectedResource =
+                        ProtectedResource{config.getResourceUri(), {issuer}, {"showcase:read", "showcase:write"}, "MCP showcase"};
                 }
-#ifndef MCP_STDIO
-                // Each listener advertises its own authorization, limits and registry.
-                if (certificates && !tls.getConfig()->Instance::getDisabled()) {
-                    registerApplication(tls, tlsRegistry, *tlsConfig);
-                }
+                const Router router(
+                    registry,
+                    config,
+                    [token](const std::shared_ptr<express::Request>& request) -> Authorization {
+                        Authorization result = Unauthorized{"Bearer realm=\"showcase\"", "showcase:read"};
+                        const std::string credential = request->get("Authorization");
+                        if (token.empty()) {
+                            result = Authorized{};
+                        } else if (credential == "Bearer " + token) {
+                            result = Authorized{mcp::Principal{"showcase-user", {{"scope", "showcase:read showcase:write"}}}};
+                        } else if (credential == "Bearer " + token + ":read") {
+                            result = InsufficientScope{"showcase:write"};
+                        } else if (credential == "Bearer " + token + ":forbidden") {
+                            result = Forbidden{};
+                        }
+                        return result;
+                    },
+                    options);
+                router.mountMetadata(app);
+                app.use("/mcp", router);
+                app.get("/showcase/approve",
+                        [](const std::shared_ptr<express::Request>&, const std::shared_ptr<express::Response>& response) {
+                            response->send("Demonstration only. No identity, credentials or authorization state are changed.");
+                        });
 #endif
-            }
+            };
             const auto onStatus = [&failure](std::string_view transport) {
                 return [&failure, transport](const auto& address, const auto& state) {
                     if (state == core::socket::State::OK) {
@@ -191,14 +182,32 @@ int main(int argc, char* argv[]) {
                     }
                 };
             };
+            // Only a running loop acquires service resources. Cleanup after a rejected bootstrap also ticks.
+            core::EventReceiver::atNextTick([&] {
+                if (core::SNodeC::state() == core::State::RUNNING) {
+                    try {
+                        if (!server.getConfig()->Instance::getDisabled()) {
+                            registerApplication(server, registry, *config);
+                        }
 #ifdef MCP_STDIO
-            server.attach(address, onStatus("stdio"));
+                        server.attach(address, onStatus("stdio"));
 #else
-            server.listen(onStatus("HTTP"));
-            if (certificates) {
-                tls.listen(onStatus("HTTPS"));
-            }
+                        // Each listener advertises its own authorization, limits and registry.
+                        if (certificates && !tls.getConfig()->Instance::getDisabled()) {
+                            registerApplication(tls, tlsRegistry, *tlsConfig);
+                        }
+                        server.listen(onStatus("HTTP"));
+                        if (certificates) {
+                            tls.listen(onStatus("HTTPS"));
+                        }
 #endif
+                    } catch (const std::exception& error) {
+                        failure = 1;
+                        snode::log::application("mcp.showcase").error() << error.what();
+                        core::SNodeC::stop();
+                    }
+                }
+            });
             const int loop = core::SNodeC::start();
             result = loop != 0 ? loop : failure;
         } else {

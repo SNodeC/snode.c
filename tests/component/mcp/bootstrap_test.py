@@ -100,17 +100,20 @@ def run(fixture, demo, headers, showcase, dev_http, showcase_http, client):
                 result = subprocess.run(command + [option], input=b"", capture_output=True, env=env, timeout=5)
                 assert result.returncode == 2 and not result.stdout and marker in result.stderr, (option, result)
                 assert b"stdio ready" not in result.stderr, (option, result)
-        # Configuration-only and disabled invocations never open application resources.
+        # Rejected, configuration-only and disabled invocations never open application resources.
         linked_headers = Path(directory) / "linked-headers"
         linked_headers.symlink_to(headers, target_is_directory=True)
         for executable, instance in [(demo, "mcp-stdio"), (showcase, "mcp-stdio"),
                                      (dev_http, "mcp-http"), (showcase_http, "mcp-http")]:
             command = [executable, "--config-file", "/dev/null", "--quiet"]
             registration = ["mcp", "--header-root", str(linked_headers)]
-            for flags, expected in [(["--show-config"], 2), (["--disabled=true"], 0), ([], 1)]:
+            written = Path(directory) / (Path(executable).name + ".conf")
+            for flags, expected in [(["--bogus"], 2), (["--show-config"], 2),
+                                    (["--write-config", str(written)], 2), (["--disabled=true"], 0), ([], 1)]:
                 args = [instance] + flags + registration if instance == "mcp-http" else registration + [instance] + flags
                 result = subprocess.run(command + args, input=b"", capture_output=True, env=env, timeout=5)
                 assert result.returncode == expected, (executable, flags, result)
+            assert written.is_file(), (executable, written)
 
         # Certificate options enable the TLS default, but an explicitly disabled listener opens no registry.
         disabled_tls = [showcase_http, "--config-file", "/dev/null", "mcp-http", "--disabled=true",
