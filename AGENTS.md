@@ -15,11 +15,11 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 
 Starting with `v4.0.0`, use `vA.B.C` according to the action required of existing consumers to remain compatible:
 
-- **C:** Nothing required: no recompilation and no relinking.
-- **B:** Relinking required, without recompilation; existing compiled object files can be reused.
-- **A:** Rebuild required: recompile and link the consumer.
+- **Major (A)** — Existing consumers must change their source code to work with the new version.
+- **Minor (B)** — Existing consumers must recompile or relink. Their source code stays valid.
+- **Patch (C)** — Existing consumers can run their existing binaries as they are.
 
-The highest required action wins: **A > B > C**. Incrementing A resets B and C to zero; incrementing B resets C to zero. Compatible API additions belong to C when existing consumers require neither recompilation nor relinking. Optional rebuilding to use a new API or obtain header/template optimizations does not itself require an A increment. Do not equate every API change with A or every ABI change with B; establish the actual consumer action from the affected headers, layout, symbols, and contracts.
+The highest required action wins (**A > B > C**). Incrementing A resets B and C to zero. Incrementing B resets C to zero. A compatible API addition belongs to C when existing consumers can continue using their binaries unchanged.
 
 Library VERSION follows the complete release version. The current framework SOVERSION scheme follows A; MCP libraries retain their independent SOVERSION. Version numbering alone does not prove compatibility.
 
