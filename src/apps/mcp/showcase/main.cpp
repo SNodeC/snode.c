@@ -106,8 +106,8 @@ int main(int argc, char* argv[]) {
             if (secure) {
                 server.getConfig()->Instance::setDisabled();
             }
-            auto* config = server.getConfig()->Instance::template newSubCommand<apps::mcp::HttpConfig>(secure);
-            auto* http = server.getConfig()->Instance::template getSubCommand<web::http::server::ConfigHttpServer>();
+            auto* config = server.getConfig()->net::config::ConfigInstance::template newSubCommand<apps::mcp::HttpConfig>(secure);
+            auto* http = server.getConfig()->net::config::ConfigInstance::template getSubCommand<web::http::server::ConfigHttpServer>();
             http->setAllowPipelining(false)->setMaximumPendingRequests(1);
             http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
             server.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
