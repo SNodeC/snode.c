@@ -39,39 +39,44 @@
  * THE SOFTWARE.
  */
 
-#ifndef MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
-#define MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
+#ifndef MCP_SERVER_SOCKETCONTEXT_H
+#define MCP_SERVER_SOCKETCONTEXT_H
 
-#include "core/socket/stream/SocketContextFactory.h"
+#include "jsonrpc/SocketContext.h"
 
 namespace mcp::server {
     class Server;
     class Config;
+    class Mcp;
 } // namespace mcp::server
 
+namespace core::socket::stream {
+    class SocketConnection;
+}
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
+#include <string>
+#endif // DOXYGEN_SHOULD_SKIP_THIS
 
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+namespace mcp::server {
 
-namespace mcp::server::stream {
+    /// MCP output policy on the reusable newline adapter; server/config outlive the connection.
+    class SocketContext final : public jsonrpc::SocketContext {
+    private:
+        using Super = jsonrpc::SocketContext;
 
-    /// Original stream factory for newline MCP; independent of descriptor/network transport selection.
-    class SocketContextFactory final : public core::socket::stream::SocketContextFactory {
     public:
-        /// Borrow the registry and CLI limits until every attached connection drains; event-loop thread only.
-        SocketContextFactory(Server& server, Config& config);
-
-        /// Destroy after connections created by this factory have drained.
-        ~SocketContextFactory() override;
-
-        /// Seal registration and return a connection-owned context; registration errors propagate to attachment status.
-        core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* connection) override;
+        SocketContext(core::socket::stream::SocketConnection* connection, Server& server, Config& config);
+        ~SocketContext() final;
 
     private:
-        Server& server;
+        SocketContext(core::socket::stream::SocketConnection* connection, Config& config, Mcp* protocol);
+        void sendMessage(const std::string& message) final;
+
         Config& config;
+        Mcp* protocol;
+        bool failed = false;
     };
 
-} // namespace mcp::server::stream
-
-#endif // MCP_SERVER_STREAM_SOCKETCONTEXTFACTORY_H
+} // namespace mcp::server
+#endif // MCP_SERVER_SOCKETCONTEXT_H

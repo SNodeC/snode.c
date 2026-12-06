@@ -39,22 +39,39 @@
  * THE SOFTWARE.
  */
 
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#ifndef MCP_SERVER_SOCKETCONTEXTFACTORY_H
+#define MCP_SERVER_SOCKETCONTEXTFACTORY_H
+
+#include "core/socket/stream/SocketContextFactory.h"
+
+namespace mcp::server {
+    class Server;
+    class Config;
+} // namespace mcp::server
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
+namespace mcp::server {
 
-    ConfigParentEndpoint::ConfigParentEndpoint(const std::string& name)
-        : ConfigInstance(name, Role::ENDPOINT)
-        , ConfigConnection(this)
-        , Local(static_cast<net::config::ConfigInstance*>(this))
-        , Remote(this) {
-    }
+    /// Original stream factory for newline MCP; independent of descriptor/network transport selection.
+    class SocketContextFactory final : public core::socket::stream::SocketContextFactory {
+    public:
+        /// Borrow the registry and CLI limits until every attached connection drains; event-loop thread only.
+        SocketContextFactory(Server& server, Config& config);
 
-    ConfigParentEndpoint::~ConfigParentEndpoint() {
-    }
+        /// Destroy after connections created by this factory have drained.
+        ~SocketContextFactory() override;
 
-} // namespace net::stdio::stream::config
+        /// Seal registration and return a connection-owned context; registration errors propagate to attachment status.
+        core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* connection) override;
+
+    private:
+        Server& server;
+        Config& config;
+    };
+
+} // namespace mcp::server
+
+#endif // MCP_SERVER_SOCKETCONTEXTFACTORY_H

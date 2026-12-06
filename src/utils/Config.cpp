@@ -757,6 +757,11 @@ namespace utils {
         return this;
     }
 
+    bool ConfigRoot::isConfigOnly() const {
+        return helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
+               (versionOpt != nullptr && versionOpt->count() != 0) || (writeConfigOpt != nullptr && writeConfigOpt->count() != 0);
+    }
+
     bool ConfigRoot::parse1(int argc, char* argv[]) {
         allowExtras(true);
 
@@ -780,8 +785,7 @@ namespace utils {
 
                 proceed = false;
             } else {
-                if (helpTriggerApp == nullptr && showConfigTriggerApp == nullptr && commandlineTriggerApp == nullptr &&
-                    versionOpt->count() == 0 && writeConfigOpt->count() == 0) {
+                if (!isConfigOnly()) {
                     applySemanticLoggingPolicy();
                     logger::Logger::setVerboseLevel(verboseLevelOpt->as<int>());
                 }

@@ -39,17 +39,24 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
-#include "net/stdio/stream/ParentEndpoint.h"
+#ifndef NET_STDIO_STREAM_SERVER_H
+#define NET_STDIO_STREAM_SERVER_H
 
-#include "core/socket/Socket.h"                        // IWYU pragma: keep
-#include "core/socket/stream/SocketConnection.h"       // IWYU pragma: keep
-#include "core/socket/stream/stdio/SocketConnection.h" // IWYU pragma: keep
+#include "core/socket/stream/stdio/Server.h" // IWYU pragma: export
+#include "net/stdio/phy/stream/PhysicalSocket.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-template class core::socket::Socket<net::stdio::stream::config::ConfigParentEndpoint>;
-template class core::socket::stream::stdio::SocketConnection<net::stdio::phy::stream::PhysicalSocket,
-                                                             net::stdio::stream::config::ConfigParentEndpoint>;
+namespace net::stdio::stream {
+
+    /// Establishment role: attaches to an already established connection on inherited descriptors. Exactly one connection;
+    /// no accept loop. The protocol role is independent.
+    template <typename Factory, typename... Args>
+    using Server = core::socket::stream::stdio::Server<net::stdio::phy::stream::PhysicalSocket, config::ConfigServer, Factory, Args...>;
+
+} // namespace net::stdio::stream
+
+#endif // NET_STDIO_STREAM_SERVER_H

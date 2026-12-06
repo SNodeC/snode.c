@@ -84,8 +84,8 @@ namespace apps::mcp {
 
     } // namespace
 
-    Client::Client(bool& success, const ClientConfig& config)
-        : success(success)
+    Client::Client(int& failure, const ClientConfig& config)
+        : failure(failure)
         , config(config) {
     }
 
@@ -94,6 +94,13 @@ namespace apps::mcp {
                        : config.getCommand() == "tour" ? ::mcp::client::Negotiation::Modern
                                                        : ::mcp::client::Negotiation::Auto);
         if (config.getCommand() == "tour") {
+            watchdog = core::timer::Timer::singleshotTimer(
+                [this] {
+                    failure = 1;
+                    std::cerr << "MCP client deadline expired" << std::endl;
+                    core::SNodeC::stop();
+                },
+                utils::Timeval(60));
             setSamplingHandler(
                 [](const std::string&, const ::mcp::SamplingRequest& request, const std::shared_ptr<::mcp::client::ClientReply>& reply) {
                     reply->progress({1, 1, "deterministic client sampling"});
@@ -140,6 +147,11 @@ namespace apps::mcp {
                 true);
         }
         Mcp::onConnected();
+    }
+
+    void Client::onDisconnected() {
+        watchdog.cancel();
+        Mcp::onDisconnected();
     }
 
     bool Client::legacy() const {
@@ -854,32 +866,24 @@ namespace apps::mcp {
             });
     }
 
-    void Client::endSession() {
-        disconnect();
-        // Stdio stops the application when its flow has also collected the child's exit status.
-        if (config.getServer().empty()) {
-            core::SNodeC::stop();
-        }
-    }
-
     void Client::execute() {
         if (current < steps.size()) {
             pending = true;
             std::cout << Json{{"feature", steps[current].feature}, {"request", steps[current].request}}.dump() << std::endl;
             steps[current].run();
         } else {
-            success = true;
+            failure = 0;
             std::cout << Json{{"tour", "PASS"}, {"steps", steps.size()}}.dump() << std::endl;
-            endSession();
+            disconnect();
         }
     }
 
     void Client::finish(Json result, Outcome outcome) {
         if (config.getCommand() != "tour") {
             std::cout << result.dump() << std::endl;
-            success = outcome == Outcome::Result;
-            if (!config.getWatch() || !success) {
-                endSession();
+            failure = outcome == Outcome::Result ? 0 : 1;
+            if (!config.getWatch() || failure != 0) {
+                disconnect();
             }
         } else if (pending && current < steps.size()) {
             const auto& step = steps[current];
@@ -897,7 +901,7 @@ namespace apps::mcp {
                     execute();
                 });
             } else {
-                endSession();
+                disconnect();
             }
         }
     }

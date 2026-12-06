@@ -39,24 +39,22 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_CHILDENDPOINT_H
-#define NET_STDIO_STREAM_CHILDENDPOINT_H
-
-#include "core/socket/stream/stdio/ChildEndpoint.h" // IWYU pragma: export
-#include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/config/ConfigChildEndpoint.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream {
+namespace net::stdio::stream::config {
 
-    /// Stdio binding of the original stream factory; no protocol-specific endpoint interface.
-    template <typename Factory, typename... Args>
-    using ChildEndpoint =
-        core::socket::stream::stdio::ChildEndpoint<net::stdio::phy::stream::PhysicalSocket, config::ConfigChildEndpoint, Factory, Args...>;
+    ConfigClient::ConfigClient(const std::string& name)
+        : ConfigInstance(name, Role::CLIENT)
+        , ConfigConnection(this)
+        , Local(static_cast<net::config::ConfigInstance*>(this))
+        , Remote(this) {
+    }
 
-} // namespace net::stdio::stream
+    ConfigClient::~ConfigClient() {
+    }
 
-#endif // NET_STDIO_STREAM_CHILDENDPOINT_H
+} // namespace net::stdio::stream::config

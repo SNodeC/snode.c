@@ -43,11 +43,11 @@
 
 #include "ClientConfig.h"
 #include "core/SNodeC.h"
-#include "core/timer/Timer.h"
+#include "mcp/client/SocketContextFactory.h"
 #include "mcp/client/http/Client.h"
-#include "mcp/client/stdio/Client.h"
 #include "net/in/stream/legacy/config/ConfigSocketClient.h"
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#include "net/stdio/stream/Client.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 #include "utils/Config.h"
 #include "web/http/tls/in/Client.h"
 
@@ -64,38 +64,49 @@
 
 int main(int argc, char* argv[]) {
     int result = 1;
-    bool success = false;
+    int failure = 1;
     const auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::ClientConfig>();
-    mcp::client::stdio::Client stdio("mcp-client-stdio", [&success, config] {
-        return new apps::mcp::Client(success, *config);
-    });
-    stdio.getConfig()->Instance::forceUnrequired();
+    const auto createProtocol = [&failure, config] {
+        return new apps::mcp::Client(failure, *config);
+    };
+    const auto onError = [&failure](const std::string& message) {
+        failure = 1;
+        std::cerr << message << std::endl;
+    };
+
+    using Factory = mcp::client::SocketContextFactory;
+    const net::stdio::stream::Client<Factory, Factory::Creator> client("mcp-client-stdio", createProtocol);
+    // HTTP sessions own their protocol across requests. Stdio creates one protocol per launch.
     mcp::client::http::Options options;
     options.bearerToken = [config] {
         return config->getBearerToken();
     };
-    options.onError = [](const std::string& error) {
-        std::cerr << error << std::endl;
+    options.onError = [&](const std::string& message) {
+        onError(message);
         core::SNodeC::stop();
     };
-    mcp::client::http::Http http("mcp-client-http", new apps::mcp::Client(success, *config), options);
-    mcp::client::http::Https https("mcp-client-https", new apps::mcp::Client(success, *config), options);
-    http.getConfig()->Remote::setHost("127.0.0.1")->setPort(8080);
-    https.getConfig()->Remote::setHost("127.0.0.1")->setPort(8080);
+    mcp::client::http::Http http("mcp-client-http", createProtocol(), options);
+    mcp::client::http::Https https("mcp-client-https", createProtocol(), options);
     try {
+        client.getConfig()->Instance::forceUnrequired();
+        http.getConfig()->Remote::setHost("127.0.0.1")->setPort(8080);
+        https.getConfig()->Remote::setHost("127.0.0.1")->setPort(8080);
         core::SNodeC::init(argc, argv);
         const std::string executable = config->getServer();
         if (!executable.empty()) {
             std::vector<std::string> arguments{executable};
             const auto extra = config->getServerArguments();
             arguments.insert(arguments.end(), extra.begin(), extra.end());
-            const auto flow = stdio.launch(arguments, [](const auto&, auto status) {
-                if (status != core::socket::State::OK) {
-                    std::cerr << status.what() << std::endl;
+            const auto onStatus = [&](const auto&, const auto& status) {
+                if (status == core::socket::State::DISABLED) {
+                    failure = 0;
+                } else if (status != core::socket::State::OK) {
+                    onError(status.what());
                 }
-            });
-            flow->setOnCompleted([](const auto& result) {
-                if (const auto* child = std::get_if<core::socket::stream::stdio::Exited>(&result.child)) {
+            };
+            // Stdio completes after stream release and reap. HTTP session disconnect closes its remaining exchanges.
+            const auto onCompleted = [](const auto& completion) {
+                if (const auto* child = std::get_if<core::socket::stream::stdio::Exited>(&completion.child)) {
                     const int status = child->rawWaitStatus;
                     if (WIFEXITED(status)) {
                         std::cerr << "Child exit code: " << WEXITSTATUS(status) << std::endl;
@@ -104,27 +115,31 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 core::SNodeC::stop();
-            });
-        } else if (config->getTransport() == "https") {
-            https.setPath(config->getPath());
-            https.start(https.getConfig()->Remote::getSocketAddress());
+            };
+            client.launch(arguments, onStatus)->setOnCompleted(onCompleted);
         } else {
-            http.setPath(config->getPath());
-            http.start(http.getConfig()->Remote::getSocketAddress());
-        }
-        core::timer::Timer watchdog;
-        if (config->getCommand() == "tour") {
-            watchdog = core::timer::Timer::singleshotTimer(
-                [] {
-                    std::cerr << "MCP client deadline expired" << std::endl;
-                    core::SNodeC::stop();
-                },
-                utils::Timeval(60));
+            const auto startSession = [&](auto& client) {
+                // A disabled HTTP session has no connection to start or protocol result to await.
+                if (client.getConfig()->Instance::getDisabled()) {
+                    failure = 0;
+                } else {
+                    client.setPath(config->getPath());
+                    client.start(client.getConfig()->Remote::getSocketAddress());
+                }
+            };
+            if (config->getTransport() == "https") {
+                startSession(https);
+            } else {
+                startSession(http);
+            }
         }
         const int loop = core::SNodeC::start();
-        result = success && loop == 0 ? 0 : 1;
+        result = loop != 0 ? loop : failure;
     } catch (const std::exception& error) {
         std::cerr << error.what() << std::endl;
+        core::SNodeC::free();
+    } catch (...) {
+        std::cerr << "MCP startup failed" << std::endl;
         core::SNodeC::free();
     }
     return result;

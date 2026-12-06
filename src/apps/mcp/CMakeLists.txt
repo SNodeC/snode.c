@@ -103,7 +103,9 @@ add_executable(
     snodec-mcp-client client.cpp Client.cpp Client.h ClientConfig.cpp
                       ClientConfig.h
 )
-target_link_libraries(snodec-mcp-client PRIVATE mcp-client mcp-client-http)
+target_link_libraries(
+    snodec-mcp-client PRIVATE mcp-client mcp-client-http net-stdio-stream
+)
 set_target_properties(
     snodec-mcp-client
     PROPERTIES

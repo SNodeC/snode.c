@@ -48,7 +48,7 @@
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContext.h"
 #include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/ParentEndpoint.h"
+#include "net/stdio/stream/Client.h"
 #include "support/TestResult.h"
 #include "utils/Timeval.h"
 
@@ -326,9 +326,9 @@ int main(int argc, char* argv[]) {
         result = child();
     } else if (argc == 2) {
         mode = argv[1];
-        using Endpoint = net::stdio::stream::ParentEndpoint<Factory>;
+        using Endpoint = net::stdio::stream::Client<Factory>;
         if (mode == "activation-failure") {
-            run<core::socket::stream::stdio::ParentEndpoint<FailedWriter, Endpoint::Config, Factory>>(argv[0]);
+            run<core::socket::stream::stdio::Client<FailedWriter, Endpoint::Config, Factory>>(argv[0]);
         } else {
             run<Endpoint>(argv[0]);
         }

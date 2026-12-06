@@ -39,41 +39,17 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_CONFIG_CONFIGPARENTENDPOINT_H
-#define NET_STDIO_STREAM_CONFIG_CONFIGPARENTENDPOINT_H
+// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
+#include "net/stdio/stream/Client.h"
 
-#include "net/config/ConfigAddressReverse.h"
-#include "net/config/ConfigConnection.h"
-#include "net/config/ConfigInstance.h"
-#include "net/stdio/SocketAddress.h"
-#include "net/stdio/config/ConfigProgram.h"
+#include "core/socket/Socket.h"                        // IWYU pragma: keep
+#include "core/socket/stream/SocketConnection.h"       // IWYU pragma: keep
+#include "core/socket/stream/stdio/SocketConnection.h" // IWYU pragma: keep
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <string>
-
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream::config {
-
-    /// Compose stream and remote program options directly. Pipes have no physical client socket to configure.
-    class ConfigParentEndpoint
-        : public net::config::ConfigInstance
-        , public net::config::ConfigConnection
-        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress>
-        , public net::stdio::config::ConfigProgram {
-    public:
-        using Connection = net::config::ConfigConnection;
-        using Local = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
-        using Remote = net::stdio::config::ConfigProgram;
-
-        /// Register the parent instance and its remote program options before init.
-        explicit ConfigParentEndpoint(const std::string& name);
-
-        /// Destroy after all shared wrappers/connections release their configuration.
-        ~ConfigParentEndpoint() override;
-    };
-
-} // namespace net::stdio::stream::config
-
-#endif // NET_STDIO_STREAM_CONFIG_CONFIGPARENTENDPOINT_H
+template class core::socket::Socket<net::stdio::stream::config::ConfigClient>;
+template class core::socket::stream::stdio::SocketConnection<net::stdio::phy::stream::PhysicalSocket,
+                                                             net::stdio::stream::config::ConfigClient>;

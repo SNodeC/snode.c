@@ -47,9 +47,10 @@
 #include "jsonrpc/messages/Id.h"
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
+#include "mcp/client/SocketContextFactory.h"
 #include "mcp/client/http/Client.h"
-#include "mcp/client/stdio/Client.h"
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#include "net/stdio/stream/Client.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 #include "utils/Config.h"
 #include "web/http/legacy/in/Client.h"
 
@@ -228,9 +229,10 @@ int main(int argc, char* argv[]) {
     config.addOption("--legacy", "Legacy era", "bool", false, CLI::Validator{});
     config.addOption("--server", "Stdio server executable", "path", std::string{}, CLI::Validator{});
     config.addOption("--port", "HTTP port", "port", unsigned{8080}, CLI::Range(1, 65535));
-    mcp::client::stdio::Client stdio("client-stdio", [&state]() {
-        return new Protocol(state);
-    });
+    net::stdio::stream::Client<mcp::client::SocketContextFactory, mcp::client::SocketContextFactory::Creator> stdio(
+        "client-stdio", [&state]() {
+            return new Protocol(state);
+        });
     stdio.getConfig()->Instance::forceUnrequired();
     auto* protocol = new Protocol(state);
     mcp::client::http::Options options;

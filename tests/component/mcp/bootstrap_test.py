@@ -89,7 +89,7 @@ def check_pty_response(command, env, wire, ready):
             child.wait()
 
 
-def run(fixture, demo, headers, showcase):
+def run(fixture, demo, headers, showcase, dev_http, showcase_http, client):
     with tempfile.TemporaryDirectory(prefix="mcp-bootstrap-") as directory:
         env = dict(os.environ, XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory)
         wire = json.dumps(request("server/discover", 1)).encode() + b"\n"
@@ -100,6 +100,31 @@ def run(fixture, demo, headers, showcase):
                 result = subprocess.run(command + [option], input=b"", capture_output=True, env=env, timeout=5)
                 assert result.returncode == 2 and not result.stdout and marker in result.stderr, (option, result)
                 assert b"stdio ready" not in result.stderr, (option, result)
+        # Configuration-only and disabled invocations never open application resources.
+        linked_headers = Path(directory) / "linked-headers"
+        linked_headers.symlink_to(headers, target_is_directory=True)
+        for executable, instance in [(demo, "mcp-stdio"), (showcase, "mcp-stdio"),
+                                     (dev_http, "mcp-http"), (showcase_http, "mcp-http")]:
+            command = [executable, "--config-file", "/dev/null", "--quiet"]
+            registration = ["mcp", "--header-root", str(linked_headers)]
+            for flags, expected in [(["--show-config"], 2), (["--disabled=true"], 0), ([], 1)]:
+                args = [instance] + flags + registration if instance == "mcp-http" else registration + [instance] + flags
+                result = subprocess.run(command + args, input=b"", capture_output=True, env=env, timeout=5)
+                assert result.returncode == expected, (executable, flags, result)
+
+        # Certificate options enable the TLS default, but an explicitly disabled listener opens no registry.
+        disabled_tls = [showcase_http, "--config-file", "/dev/null", "mcp-http", "--disabled=true",
+                        "mcp-https", "--disabled=true", "tls", "--cert", __file__, "--cert-key", __file__,
+                        "mcp", "--header-root", str(linked_headers)]
+        result = subprocess.run(disabled_tls, input=b"", capture_output=True, env=env, timeout=5)
+        assert result.returncode == 0, result
+
+        for transport, selection in [("stdio", ["--server", "/missing"]), ("http", ["--transport", "http"]),
+                                     ("https", ["--transport", "https"])]:
+            command = [client, "--config-file", "/dev/null", "client"] + selection + ["mcp-client-" + transport]
+            for flags, expected in [(["--show-config"], 2), (["--disabled=true"], 0)]:
+                result = subprocess.run(command + flags, capture_output=True, env=env, timeout=5)
+                assert result.returncode == expected, (transport, flags, result)
         for executable, args in [(fixture, []), (demo, demo_args), (showcase, demo_args)]:
             command = [executable, "--config-file", "/dev/null"]
             refused = subprocess.run(command + ["--daemonize=true"] + args, input=wire, capture_output=True, env=env, timeout=5)

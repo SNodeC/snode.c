@@ -42,9 +42,10 @@
 #include "core/SNodeC.h"
 #include "core/timer/Timer.h"
 #include "mcp/client/Mcp.h"
-#include "mcp/client/stdio/Client.h"
+#include "mcp/client/SocketContextFactory.h"
 #include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#include "net/stdio/stream/Client.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 #include "tests/support/TestResult.h"
 
 #include <nlohmann/json.hpp>
@@ -100,9 +101,10 @@ static int processLifecycle(int argc, char* argv[]) {
     }
     unsigned exits = 0;
     bool shutdown = false;
-    mcp::client::stdio::Client child("child-lifecycle", [&shutdown]() {
-        return new Protocol(shutdown);
-    });
+    net::stdio::stream::Client<mcp::client::SocketContextFactory, mcp::client::SocketContextFactory::Creator> child(
+        "child-lifecycle", [&shutdown]() {
+            return new Protocol(shutdown);
+        });
     using namespace core::socket::stream::stdio;
     child.getConfig()->Remote::setTermTimeout(.1);
     const auto onStatus = [&](const auto&, auto state) {
@@ -146,9 +148,10 @@ static int processLifecycle(int argc, char* argv[]) {
         }
     };
     {
-        const mcp::client::stdio::Client transient("pending-child", [] {
-            return new mcp::client::Mcp();
-        });
+        const net::stdio::stream::Client<mcp::client::SocketContextFactory, mcp::client::SocketContextFactory::Creator> transient(
+            "pending-child", [] {
+                return new mcp::client::Mcp();
+            });
         auto pending = transient.launch({"/bin/sleep", "30"}, [&](const auto&, auto) {
             test.expectTrue(false, "cancel prevents spawn");
         });
@@ -172,9 +175,10 @@ int main(int argc, char* argv[]) {
     int result = 0;
     if (argc > 1 && std::string_view(argv[1]) == "operator") {
         tests::support::TestResult test;
-        const mcp::client::stdio::Client client("override", [] {
-            return new mcp::client::Mcp();
-        });
+        const net::stdio::stream::Client<mcp::client::SocketContextFactory, mcp::client::SocketContextFactory::Creator> client(
+            "override", [] {
+                return new mcp::client::Mcp();
+            });
         int establishments = 0;
         int completions = 0;
         client

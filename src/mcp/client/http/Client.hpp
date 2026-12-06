@@ -114,11 +114,6 @@ namespace mcp::client::http {
 
             unsigned retries = 0;
             Request* active = nullptr;
-            core::timer::Timer retry;
-
-            ~Exchange() {
-                retry.cancel();
-            }
         };
 
         State(Mcp* protocol, Options options)
@@ -434,10 +429,10 @@ namespace mcp::client::http {
                     !exchange->events.lastEventId().empty() && exchange->retries < 8) {
                     exchange->get = true;
                     ++exchange->retries;
-                    exchange->retry = core::timer::Timer::singleshotTimer(
+                    replayTimers[exchange.get()] = core::timer::Timer::singleshotTimer(
                         [weak = this->weak_from_this(), exchange]() {
-                            auto timer = std::move(exchange->retry);
                             if (const auto self = weak.lock()) {
+                                self->replayTimers.erase(exchange.get());
                                 self->enqueue(exchange);
                             }
                         },
@@ -471,12 +466,12 @@ namespace mcp::client::http {
         void stop() {
             if (!stopped) {
                 stopped = true;
-                for (auto& [request, exchange] : active) {
-                    exchange->retry.cancel();
-                    request->getSocketContext()->close();
+                for (auto& retry : replayTimers) {
+                    retry.second.cancel();
                 }
-                for (const auto& exchange : queue) {
-                    exchange->retry.cancel();
+                replayTimers.clear();
+                for (auto& [request, exchange] : active) {
+                    request->getSocketContext()->close();
                 }
                 queue.clear();
                 for (const auto& request : idle) {
@@ -509,6 +504,8 @@ namespace mcp::client::http {
         SocketAddress address;
         std::deque<std::shared_ptr<Exchange>> queue;
         std::map<Request*, std::shared_ptr<Exchange>> active;
+        // A replay waiting on its timer has already left the active connection and has yet to rejoin the queue.
+        std::map<const Exchange*, core::timer::Timer> replayTimers;
         std::deque<std::shared_ptr<Request>> idle;
         std::size_t connecting = 0;
         std::string session;

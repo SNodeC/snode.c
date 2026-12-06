@@ -39,77 +39,65 @@
  * THE SOFTWARE.
  */
 
-#ifndef CORE_SOCKET_STREAM_STDIO_PARENTENDPOINT_H
-#define CORE_SOCKET_STREAM_STDIO_PARENTENDPOINT_H
+#ifndef CORE_SOCKET_STREAM_STDIO_SERVER_H
+#define CORE_SOCKET_STREAM_STDIO_SERVER_H
 
-#include "core/file/File.h"
 #include "core/socket/stream/stdio/Endpoint.hpp" // IWYU pragma: export
-#include "core/socket/stream/stdio/Launcher.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <cerrno>
+#include <optional>
 #include <utility>
-#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core::socket::stream::stdio {
 
-    /// Parent and child describe the process relationship. The protocol role is independent.
-    /// Launch a program and connect its stdin/stdout to the stream.
+    /// Establishment role: attaches to an already established connection on inherited descriptors. Exactly one connection;
+    /// no accept loop. The protocol role is independent.
     template <typename PhysicalSocket, typename ConfigT, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
-    class ParentEndpoint
-        : public Endpoint<ParentEndpoint<PhysicalSocket, ConfigT, Factory, Args...>, PhysicalSocket, ConfigT, Factory, Args...> {
-        using Super = Endpoint<ParentEndpoint<PhysicalSocket, ConfigT, Factory, Args...>, PhysicalSocket, ConfigT, Factory, Args...>;
+    class Server : public Endpoint<Server<PhysicalSocket, ConfigT, Factory, Args...>, PhysicalSocket, ConfigT, Factory, Args...> {
+        using Super = Endpoint<Server<PhysicalSocket, ConfigT, Factory, Args...>, PhysicalSocket, ConfigT, Factory, Args...>;
 
     public:
         using typename Super::FlowHandle;
         using typename Super::SocketAddress;
         using typename Super::StatusCallback;
 
-        explicit ParentEndpoint(const std::string& name, Args&&... args)
+        explicit Server(const std::string& name, Args&&... args)
             : Super(name, std::forward<Args>(args)...) {
         }
 
-        FlowHandle launch(const StatusCallback& onStatus) const {
-            return this->queue(
-                {},
-                onStatus,
-                [](const ParentEndpoint& endpoint, const FlowHandle& flow, SocketAddress& binding, const StatusCallback& status) {
-                    const std::string command = endpoint.config->Remote::getExec();
-                    if (command.empty()) {
-                        Super::reportError(flow, binding, status, EINVAL, "No program specified");
-                    } else {
-                        core::file::File input;
-                        core::file::File output;
-                        const int error = Launcher::launch(command,
-                                                           flow,
-                                                           endpoint.config->Remote::getTermTimeout(),
-                                                           endpoint.config->Remote::getKillTimeout(),
-                                                           input,
-                                                           output);
-                        if (error != 0) {
-                            Super::reportError(flow, binding, status, error, "Program launch");
-                        } else {
-                            PhysicalSocket socket(input, output);
-                            binding = socket.getBindAddress();
-                            endpoint.establish(flow, binding, std::move(socket), status);
-                        }
-                    }
-                });
+        FlowHandle attach(const StatusCallback& onStatus) const {
+            return queueAttachment(std::nullopt, onStatus);
         }
 
-        /// Set the program default. Startup parsing restores operator values. While running, the new default
-        /// takes effect immediately. Each queued launch resolves the effective command at dispatch.
-        FlowHandle launch(const std::vector<std::string>& argv, const StatusCallback& onStatus) const {
-            this->config->Remote::setExec(argv);
+        FlowHandle attach(const SocketAddress& address, const StatusCallback& onStatus) const {
+            return queueAttachment(address, onStatus);
+        }
 
-            return launch(onStatus);
+        FlowHandle attach(int inputFd, int outputFd, const StatusCallback& onStatus) const {
+            return attach(SocketAddress(inputFd, outputFd), onStatus);
+        }
+
+    private:
+        FlowHandle queueAttachment(const std::optional<SocketAddress>& address, const StatusCallback& onStatus) const {
+            return this->queue(
+                address.value_or(SocketAddress{}),
+                onStatus,
+                [configured =
+                     !address](const Server& endpoint, const FlowHandle& flow, SocketAddress& binding, const StatusCallback& status) {
+                    if (configured) {
+                        binding = endpoint.config->Local::getSocketAddress();
+                    }
+                    binding.init();
+
+                    endpoint.establish(flow, binding, PhysicalSocket(binding, endpoint.config->Local::getDescriptorOwnership()), status);
+                });
         }
     };
 
 } // namespace core::socket::stream::stdio
 
-#endif // CORE_SOCKET_STREAM_STDIO_PARENTENDPOINT_H
+#endif // CORE_SOCKET_STREAM_STDIO_SERVER_H

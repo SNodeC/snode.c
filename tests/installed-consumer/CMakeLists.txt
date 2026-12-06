@@ -64,4 +64,6 @@ add_executable(
     ${mcp_app_sources}/client.cpp ${mcp_app_sources}/Client.cpp
     ${mcp_app_sources}/ClientConfig.cpp
 )
-target_link_libraries(mcp-tour-consumer PRIVATE snodec::mcp-client-http)
+target_link_libraries(
+    mcp-tour-consumer PRIVATE snodec::mcp-client-http snodec::net-stdio-stream
+)

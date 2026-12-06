@@ -39,21 +39,24 @@
  * THE SOFTWARE.
  */
 
-#ifndef MCP_CLIENT_CLIENT_H
-#define MCP_CLIENT_CLIENT_H
+#ifndef NET_STDIO_STREAM_CLIENT_H
+#define NET_STDIO_STREAM_CLIENT_H
 
-#include "mcp/client/SocketContextFactory.h"
+#include "core/socket/stream/stdio/Client.h" // IWYU pragma: export
+#include "net/stdio/phy/stream/PhysicalSocket.h"
+#include "net/stdio/stream/config/ConfigClient.h"
 
-namespace mcp::client {
+#ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-    template <template <typename Factory, typename... Args> typename ParentEndpoint>
-    class Client : public ParentEndpoint<SocketContextFactory, SocketContextFactory::Creator> {
-        using Super = ParentEndpoint<SocketContextFactory, SocketContextFactory::Creator>;
+#endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-    public:
-        using Super::Super;
-    };
+namespace net::stdio::stream {
 
-} // namespace mcp::client
+    /// Establishment role: initiates the connection by launching the peer program and owns the peer's process lifecycle
+    /// (stop, escalation, reap). The protocol role is independent.
+    template <typename Factory, typename... Args>
+    using Client = core::socket::stream::stdio::Client<net::stdio::phy::stream::PhysicalSocket, config::ConfigClient, Factory, Args...>;
 
-#endif // MCP_CLIENT_CLIENT_H
+} // namespace net::stdio::stream
+
+#endif // NET_STDIO_STREAM_CLIENT_H

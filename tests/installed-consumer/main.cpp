@@ -54,19 +54,20 @@
 #include <mcp/Results.h>
 #include <mcp/Schema.h>
 #include <mcp/client/Mcp.h>
+#include <mcp/client/SocketContextFactory.h>
 #include <mcp/client/http/Client.h>
-#include <mcp/client/stdio/Client.h>
 #include <mcp/server/Config.h>
 #include <mcp/server/Request.h>
 #include <mcp/server/ResourceTemplate.h>
 #include <mcp/server/Server.h>
+#include <mcp/server/SocketContext.h>
+#include <mcp/server/SocketContextFactory.h>
 #include <mcp/server/Tool.h>
 #include <mcp/server/http/Router.h>
-#include <mcp/server/stream/SocketContext.h>
-#include <mcp/server/stream/SocketContextFactory.h>
 #include <net/in/stream/legacy/SocketClient.h>
 #include <net/in/stream/legacy/SocketServer.h>
-#include <net/stdio/stream/ChildEndpoint.h>
+#include <net/stdio/stream/Client.h>
+#include <net/stdio/stream/Server.h>
 #include <net/un/stream/legacy/SocketClient.h>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -187,9 +188,10 @@ static_assert(std::is_base_of_v<web::websocket::server::SubProtocol, jsonrpc::se
 static_assert(std::is_base_of_v<web::websocket::client::SubProtocol, jsonrpc::client::SubProtocol>);
 
 int main([[maybe_unused]] int argc, char* argv[]) {
-    mcp::client::stdio::Client child("installed-child", []() {
-        return new mcp::client::Mcp();
-    });
+    net::stdio::stream::Client<mcp::client::SocketContextFactory, mcp::client::SocketContextFactory::Creator> child(
+        "installed-child", []() {
+            return new mcp::client::Mcp();
+        });
     child.getConfig()->Instance::forceUnrequired();
     mcp::client::http::Http http("installed-http-client", new mcp::client::Mcp());
     mcp::client::Mcp client;
@@ -203,18 +205,18 @@ int main([[maybe_unused]] int argc, char* argv[]) {
     rpc.onDisconnected();
     int result = 1;
     int pair[2]{};
-    static_assert(std::is_base_of_v<core::socket::stream::SocketContextFactory, mcp::server::stream::SocketContextFactory>);
-    static_assert(std::is_same_v<decltype(std::declval<mcp::server::stream::SocketContext&>().getSocketConnection()),
+    static_assert(std::is_base_of_v<core::socket::stream::SocketContextFactory, mcp::server::SocketContextFactory>);
+    static_assert(std::is_same_v<decltype(std::declval<mcp::server::SocketContext&>().getSocketConnection()),
                                  core::socket::stream::SocketConnection*>);
-    static_assert(std::is_same_v<decltype(std::declval<mcp::server::stream::SocketContext&>().close()), void>);
+    static_assert(std::is_same_v<decltype(std::declval<mcp::server::SocketContext&>().close()), void>);
     static_assert(sizeof(mcp::server::http::Router) >= sizeof(express::Router));
     mcp::server::Server server("installed-consumer", "test-version");
     server.tool(std::make_shared<InstalledTool>());
     server.resourceTemplate(std::make_shared<InstalledTemplate>());
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();
-    const mcp::server::stream::SocketContextFactory protocolFactory(server, *config);
+    const mcp::server::SocketContextFactory protocolFactory(server, *config);
     if (::socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0) {
-        const net::stdio::stream::ChildEndpoint<InstalledFactory> endpoint("installed-endpoint");
+        const net::stdio::stream::Server<InstalledFactory> endpoint("installed-endpoint");
         endpoint.getConfig()->Instance::forceUnrequired();
         char file[] = "--config-file=/dev/null";
         char quiet[] = "--quiet";

@@ -47,10 +47,10 @@ add_library(
     detail/UriTemplate.cpp
     Config.cpp
     Config.h
-    stream/SocketContext.cpp
-    stream/SocketContext.h
-    stream/SocketContextFactory.cpp
-    stream/SocketContextFactory.h
+    SocketContext.cpp
+    SocketContext.h
+    SocketContextFactory.cpp
+    SocketContextFactory.h
 )
 add_library(snodec::mcp-server ALIAS mcp-server)
 target_compile_features(mcp-server PUBLIC cxx_std_20)
@@ -84,12 +84,9 @@ install(
           Resource.h
           ResourceTemplate.h
           Prompt.h
+          SocketContext.h
+          SocketContextFactory.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/mcp/server
-    COMPONENT mcp-server
-)
-install(
-    FILES stream/SocketContext.h stream/SocketContextFactory.h
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/snode.c/mcp/server/stream
     COMPONENT mcp-server
 )
 install(

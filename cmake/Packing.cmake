@@ -200,7 +200,7 @@ cpack_add_component(jsonrpc-client-websocket DEPENDS jsonrpc websocket-client)
 cpack_add_component(mcp DEPENDS utils)
 cpack_add_component(mcp-server DEPENDS mcp jsonrpc core-socket-stream)
 cpack_add_component(mcp-server-http DEPENDS mcp-server http-server-express)
-cpack_add_component(mcp-client DEPENDS mcp jsonrpc net-stdio-stream)
+cpack_add_component(mcp-client DEPENDS mcp jsonrpc core-socket-stream)
 cpack_add_component(
     mcp-client-http DEPENDS mcp-client http-client net-in-stream-legacy
                             net-in-stream-tls

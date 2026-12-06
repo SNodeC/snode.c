@@ -1,6 +1,6 @@
 # MCP application API proposal
 
-Status: approved for implementation with amendments A1–A8 below. Baseline: local `master` at `337065989`. No core change, implementation, branch, fetch, build, installation, or public action is proposed in this document-writing step. The following declaration blocks and examples now record the implemented branch API; review findings retain their baseline file/line evidence.
+Status: approved for implementation with amendments A1–A8 below. Baseline: local `master` at `337065989`. No core change, implementation, branch, fetch, build, installation, or public action is proposed in this document-writing step. The original declarations and review findings below describe that baseline. For the shipped transport bindings see the application entry points and the implementation addendum below.
 
 
 ## Approved amendments and execution contract
@@ -603,89 +603,11 @@ namespace apps::mcp {
 
 Authorize returns exactly Authorized(optional principal), Unauthorized(challenge), or Forbidden. These map to admitted request, HTTP 401 plus caller-supplied WWW-Authenticate, and HTTP 403. Validate nonempty challenge/header safety before writing headers. Exceptions log an internal diagnostic and produce 500, not anonymous access. Preserve Origin validation as an independent prior rejection. Authenticate before schema/handler dispatch, never derive principal from the request body, and do not log bearer credentials. The callback remains synchronous and bounded, like an express middleware callback; remote token introspection is not part of this proposal. It may consult identity supplied by earlier express middleware.
 
-Stdio run is the only public attachment entry. Options and Server may be constructed before it; the Ready callback registers handlers after parsing and before transport acceptance. Inside run: verify LOADED; retain/redirect stdout; force foreground arguments using the existing root-option mechanism; init; call Ready; attach its opaque State; start and drain; close owned descriptors on each non-exit path. Do not leave a public retainProtocol/raw-fd constructor pair. This structurally orders operations inside the entry; C++ cannot prevent a caller separately invoking global SNodeC::init, so such a call is rejected by the LOADED check rather than claimed to be a compile-time impossibility.
+## Application entry points
 
-Do not add a core foreground flag API just for MCP. The existing private argv normalization can remain inside the stdio adapter until the framework has a separately approved general API. stdout-to-stderr redirection already isolates help, parse diagnostics and logging; root --log-console default manipulation can be removed from the demo. Explicit daemonize=true must not fork a protocol client: preserve the adapter's foreground-only contract and test it. Quiet/logging behavior and stdin-EOF draining remain unchanged. Config/argv storage must live through start/free because `src/utils/Config.cpp:952` retains argv. This entry is deliberately process-owning; embedded applications wanting to run unrelated initialized services must use HTTP or request a separately designed descriptor-based stdio embedding API.
+The application constructs the server and its configuration, initializes SNode.C, registers the development tools, and queues the transport. A stdio server binds `mcp::server::SocketContextFactory` to `net::stdio::stream::Server` and calls `server.attach(address, onStatus)`. HTTP mounts the MCP router on a WebApp and calls `server.listen(onStatus)`. Both return the loop status when nonzero, otherwise the application failure status. Disabled instances skip registration. [Development server](../../src/apps/mcp/main.cpp)
 
-## Proposed snodec-dev main.cpp in full
-
-`DevelopmentConfig`, `registerTools` and `instructions` below are application-local declarations in Tools.h, not new framework APIs. DevelopmentConfig derives Config, retains the three existing CLI option handles, and provides getHeaderRoot/getSearchFiles/getSearchBytes. `SNODEC_DEV_VERSION` is a generated substitution in the existing generated `mcp-config.h` (`src/apps/mcp/CMakeLists.txt:2`, `src/apps/mcp/config.h.in:3`), sourced from SNode.C_VERSION. No independent hand-maintained demo version constant is added.
-
-```cpp
-// SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
-#include "Log.h"
-#include "Tools.h"
-#include "mcp-config.h"
-#include "mcp/server/Server.h"
-#ifdef MCP_STDIO
-#include "mcp/server/stdio/Transport.h"
-#include "utils/Config.h"
-#include <string>
-
-#else
-#include "core/SNodeC.h"
-#include <exception>
-#include "express/legacy/in/WebApp.h"
-#include "mcp/server/http/Router.h"
-#include "web/http/ConfigHttpParser.h"
-#include "web/http/server/ConfigHttpServer.h"
-#endif
-
-
-int main(int argc, char* argv[]) {
-    int result = 1;
-    mcp::server::Server server("snodec-dev", SNODEC_DEV_VERSION, apps::mcp::instructions());
-#ifdef MCP_STDIO
-    auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::DevelopmentConfig>();
-    result = mcp::server::stdio::Transport::run(argc, argv, server, *config, [&] {
-        apps::mcp::registerTools(server, *config);
-        snode::log::application("mcp.development").info() << "SNode.C development stdio ready";
-    });
-#else
-    using WebApp = express::legacy::in::WebApp;
-    const WebApp app("mcp-http");
-    auto* config = app.getConfig()->Instance::newSubCommand<apps::mcp::DevelopmentConfig>();
-    auto* http = app.getConfig()->Instance::getSubCommand<web::http::server::ConfigHttpServer>();
-    http->setAllowPipelining(false)->setMaximumPendingRequests(1);
-    http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
-    app.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
-    app.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
-    int listenFailure = 0;
-    try {
-        WebApp::init(argc, argv);
-        if (app.getConfig()->Instance::getDisabled()) {
-            core::SNodeC::free();
-            result = 0;
-        } else {
-            apps::mcp::registerTools(server, *config);
-            app.use("/mcp", mcp::server::http::Router(server, *config));
-            app.listen([&listenFailure](const auto& address, const auto& state) {
-                if (state == core::socket::State::OK) {
-                    snode::log::application("mcp.development").info() << "SNode.C development HTTP listening on " << address.toString();
-                } else {
-                    listenFailure = state == core::socket::State::DISABLED ? 0 : 1;
-                    snode::log::application("mcp.development").error() << "HTTP listener unavailable: " << state.what();
-                    core::SNodeC::stop();
-                }
-            });
-            if (core::SNodeC::state() == core::State::STOPPING) {
-                core::SNodeC::free();
-                result = listenFailure;
-            } else {
-                const int loopResult = WebApp::start();
-                result = listenFailure != 0 ? listenFailure : loopResult;
-            }
-        }
-    } catch (const std::exception& error) {
-        snode::log::application("mcp.development").error() << error.what();
-        core::SNodeC::free();
-    }
-#endif
-    return result;
-}
-```
-
-Server, HTTP app and listener-status storage are alive when cleanup runs, including the exception path. The stdio entry catches registration/attachment/runtime exceptions, logs them, drains what is safe, and returns failure; it does not throw after it has freed the loop. Construction failures before entry have not initialized the core. A disabled HTTP instance is intentionally successful without opening the header root. The explicit STOPPING/free branch and asynchronous listenFailed result remain necessary: start invoked outside INITIALIZED sets a failure status (`src/core/EventLoop.cpp:347`), and start itself otherwise owns free (`:356`). In particular, a synchronously disabled listener must still exit successfully. Keeping this small app-specific branch is preferable to adding an MCP HTTP application runner merely to hide it.
+The stdio application retains the host’s protocol stdout, redirects diagnostics to stderr and runs in the foreground. The showcase registers the same catalogues for each enabled transport. A stdio client supplies its MCP factory to `net::stdio::stream::Client` and observes the launch flow. An HTTP client owns a session across requests. [Showcase](../../src/apps/mcp/showcase/main.cpp) · [Client demo](../../src/apps/mcp/client.cpp)
 
 ## Proposed tool/resource/prompt registrations
 
@@ -984,7 +906,7 @@ This addendum describes the implemented API, superseding earlier sealed-registry
 | Client replies | Typed `onTools/onResources/onResourceTemplates/onPrompts/onToolResult/onResourceResult/onPromptResult/onCompletion`, plus `onOtherResult` for extension calls; request ids correlate to the original logical operation across pages, MRTR and tasks |
 | Client events | `onReady`, `onToolsListChanged/onResourcesListChanged/onPromptsListChanged`, `onResourceUpdated`, `onSubscriptionAcknowledged`, `onLogMessage`, `onTaskCreated/onTaskStatus/onTasks`, `onProgress`, `onCancelled`, `onRemoteError`, `onTimeout`; `onElicitation(key, input, responder)` declines by default; retain the shared `ElicitationReply` to answer asynchronously |
 | Client continuation choice | MQTT-style send methods and virtual hooks; no per-call continuation overloads and no duplicate timeout/correlation ledger alongside JsonRpc |
-| Stdio client | `mcp::client::stdio::Client(name, Creator)` inherits `ParentEndpoint::launch`. The transport owns pipes, supervises the direct child and reports its wait status through the flow. The protocol uses the newline JSON-RPC adapter. |
+| Stdio client | The application binds `mcp::client::SocketContextFactory` to `net::stdio::stream::Client` and calls `client.launch()`. The transport owns pipes, supervises the direct child and reports its wait status through the flow. The protocol uses the newline JSON-RPC adapter. |
 | HTTP client | `snodec::mcp-client-http`: `http::Client<Transport>` with explicit Http/Https aliases, `Options`, `getConfig`, `setPath`, `start`, `stop`; private protocol context drives exchanges rather than adding an HTTP JsonRpc context adapter |
 
 ### Normative decisions by revision

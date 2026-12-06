@@ -43,11 +43,11 @@
 #include "core/socket/State.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Server.h"
-#include "mcp/server/stream/SocketContextFactory.h"
+#include "mcp/server/SocketContextFactory.h"
 #include "net/config/ConfigConnection.h"
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/ChildEndpoint.h"
-#include "net/stdio/stream/config/ConfigChildEndpoint.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 #include "tests/support/TestResult.h"
 #include "utils/Config.h"
 
@@ -72,8 +72,7 @@ int main(int argc, char* argv[]) {
     tests::support::TestResult test;
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();
     mcp::server::Server server("entry", "test-version");
-    using Endpoint =
-        net::stdio::stream::ChildEndpoint<mcp::server::stream::SocketContextFactory, mcp::server::Server&, mcp::server::Config&>;
+    using Endpoint = net::stdio::stream::Server<mcp::server::SocketContextFactory, mcp::server::Server&, mcp::server::Config&>;
     const Endpoint endpoint("entry", server, *config);
     endpoint.getConfig()->Instance::forceUnrequired();
     endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0);

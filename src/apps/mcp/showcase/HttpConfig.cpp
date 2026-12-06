@@ -52,6 +52,7 @@ namespace apps::mcp {
         : DevelopmentConfig(parent)
         , inputTimeout(addOption(
               "--input-timeout-ms", "Minimum wait budget for a legacy input round", "milliseconds", 120000, CLI::Range(1, 86400000))) {
+        setPageSize(3);
     }
 
     std::chrono::milliseconds ShowcaseConfig::getInputTimeout() const {
@@ -60,7 +61,6 @@ namespace apps::mcp {
 
     HttpConfig::HttpConfig(utils::SubCommand* parent, bool tls)
         : ShowcaseConfig(parent) {
-        setPageSize(3);
         token = addOption("--demo-token", "Optional demo bearer token; empty disables auth", "token", std::string{}, CLI::Validator{});
         issuer =
             addOption("--authorization-server", "Optional HTTPS authorization server metadata URL", "url", std::string{}, CLI::Validator{});

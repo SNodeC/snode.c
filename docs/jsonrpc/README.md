@@ -34,7 +34,7 @@ Protocols with additional response constraints can override `validateResult` bef
 
 ## Bind transports
 
-A `core::socket::stream::SocketContextFactory` returns `new jsonrpc::SocketContext(connection, new Calculator)`. The context owns the calculator. Use that same factory with `net::in`, `net::in6`, `net::un`, Bluetooth stream transports, TLS variants, or `net::stdio::stream::ChildEndpoint`. No transport-specific protocol implementation is needed.
+A `core::socket::stream::SocketContextFactory` returns `new jsonrpc::SocketContext(connection, new Calculator)`. The context owns the calculator. Use that same factory with `net::in`, `net::in6`, `net::un`, Bluetooth stream transports, TLS variants, or `net::stdio::stream::Server`. No transport-specific protocol implementation is needed.
 
 The default `SocketContext::Framing::Newline` terminates each compact JSON message with a newline, rejects raw embedded newlines on output, and bounds incomplete input by the engine message limit. `Framing::ContentLength` uses `Content-Length: <byte count>\r\n\r\n` headers, with an 8192-byte default header bound; duplicate, missing, malformed and oversized lengths close the connection. Both handle fragmented and coalesced input. Truncated input at EOF receives a parse error before write shutdown. EOF and shutdown are forwarded as `onSignal(0)` before draining output.
 

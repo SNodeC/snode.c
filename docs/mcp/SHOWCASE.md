@@ -18,7 +18,7 @@ cmake --build "$BUILD_DIR"
 
 The C++ and raw-wire qualification needs no SDK dependency. Optional SDK test setup is described in the [component test guide](../../tests/component/mcp/README.md); only its two stdio showcase cases are disabled by owner decision.
 
-Run the client tour over stdio. The demonstration deadline is shortened to two seconds so that deadline enforcement is observable without a long wait. The application defaults to page size three so all four catalogues span several pages; `mcp --page-size` overrides it. The library default remains 128. The client launches the showcase executable directly. The showcase server attaches its inherited descriptors through `net::stdio::stream::ChildEndpoint`.
+Run the client tour over stdio. The demonstration deadline is shortened to two seconds so that deadline enforcement is observable without a long wait. The application defaults to page size three so all four catalogues span several pages; `mcp --page-size` overrides it. The library default remains 128. The client binds `mcp::client::SocketContextFactory` to `net::stdio::stream::Client` and launches the showcase executable. The server binds `mcp::server::SocketContextFactory` to `net::stdio::stream::Server` and attaches its inherited descriptors. Across stdio, HTTP and HTTPS the application registers the same features after initialization, then queues attachment or listening.
 
 ```sh
 snodec-mcp-client --config-file /dev/null --quiet client --command tour \

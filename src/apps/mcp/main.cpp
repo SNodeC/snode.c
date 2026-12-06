@@ -39,82 +39,101 @@
  * THE SOFTWARE.
  */
 
+#include "Log.h"
 #include "Tools.h"
+#include "core/SNodeC.h"
 #include "mcp-config.h"
 #include "mcp/server/Server.h"
+#include "utils/Config.h"
 
 #ifdef MCP_STDIO
 #include "Stdio.h"
-#include "utils/Config.h"
+#include "core/file/File.h"
+#include "mcp/server/SocketContextFactory.h"
+#include "net/config/ConfigConnection.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 
-#ifndef DOXYGEN_SHOULD_SKIP_THIS
-
-#include <functional>
-#include <string>
-
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
-
+namespace mcp::server {
+    class Config;
+}
 #else
-#include "Log.h"
-#include "core/EventReceiver.h"
-#include "core/SNodeC.h"
 #include "express/legacy/in/WebApp.h"
 #include "mcp/server/http/Router.h"
 #include "web/http/ConfigHttpParser.h"
 #include "web/http/server/ConfigHttpServer.h"
+#endif
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <exception>
+#include <string_view>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-#endif
-
 int main(int argc, char* argv[]) {
     int result = 1;
-    mcp::server::Server server("snodec-dev", SNODEC_DEV_VERSION, apps::mcp::instructions());
+    int failure = 0;
+    mcp::server::Server registry("snodec-dev", SNODEC_DEV_VERSION, apps::mcp::instructions());
 #ifdef MCP_STDIO
+    core::file::File output;
     auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::DevelopmentConfig>();
-    result = apps::mcp::runStdio(argc, argv, server, *config, [&server, config] {
-        apps::mcp::registerDevelopment(server, *config);
-    });
-
+    const net::stdio::stream::Server<mcp::server::SocketContextFactory, mcp::server::Server&, mcp::server::Config&> server(
+        "mcp-stdio", registry, *config);
 #else
-    using WebApp = express::legacy::in::WebApp;
-    const WebApp app("mcp-http");
-    auto* config = app.getConfig()->Instance::newSubCommand<apps::mcp::DevelopmentConfig>();
-    auto* http = app.getConfig()->Instance::getSubCommand<web::http::server::ConfigHttpServer>();
-    http->setAllowPipelining(false)->setMaximumPendingRequests(1);
-    http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
-    app.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
-    app.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
-    int listenFailure = 0;
-    WebApp::init(argc, argv);
-    core::EventReceiver::atNextTick([&] {
-        if (core::SNodeC::state() == core::State::RUNNING && !app.getConfig()->Instance::getDisabled()) {
-            try {
-                apps::mcp::registerDevelopment(server, *config);
-                app.use("/mcp", mcp::server::http::Router(server, *config));
-                app.listen([&listenFailure](const auto& address, const auto& state) {
-                    if (state == core::socket::State::OK) {
-                        snode::log::application("mcp.development").info() << "SNode.C development HTTP listening on " << address.toString();
-                    } else {
-                        listenFailure = state == core::socket::State::DISABLED ? 0 : 1;
-                        snode::log::application("mcp.development").error() << "HTTP listener unavailable: " << state.what();
-                        core::SNodeC::stop();
-                    }
-                });
-            } catch (const std::exception& error) {
-                listenFailure = 1;
-                snode::log::application("mcp.development").error() << error.what();
-                core::SNodeC::stop();
-            }
-        }
-    });
-    const int loopResult = WebApp::start();
-    result = listenFailure != 0 ? listenFailure : loopResult;
+    const express::legacy::in::WebApp server("mcp-http");
 #endif
 
+    try {
+#ifdef MCP_STDIO
+        const auto address = apps::mcp::configureStdio(server, output, failure);
+        // The MCP host owns the stream and may leave it idle between requests.
+        server.getConfig()->Instance::forceUnrequired();
+        server.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0);
+#else
+        server.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
+        auto* config = server.getConfig()->Instance::newSubCommand<apps::mcp::DevelopmentConfig>();
+        auto* http = server.getConfig()->Instance::getSubCommand<web::http::server::ConfigHttpServer>();
+        http->setAllowPipelining(false)->setMaximumPendingRequests(1);
+        http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
+        server.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
+#endif
+        core::SNodeC::init(argc, argv);
+        if (failure == 0) {
+            if (!utils::Config::configRoot.isConfigOnly() && !server.getConfig()->Instance::getDisabled()) {
+                apps::mcp::registerDevelopment(registry, *config);
+#ifndef MCP_STDIO
+                server.use("/mcp", mcp::server::http::Router(registry, *config));
+#endif
+            }
+            const auto onStatus = [&failure](std::string_view transport) {
+                return [&failure, transport](const auto& address, const auto& state) {
+                    if (state == core::socket::State::OK) {
+                        snode::log::application("mcp.development").info()
+                            << "SNode.C development " << transport << " ready on " << address.toString();
+                    } else if (state != core::socket::State::DISABLED) {
+                        failure = 1;
+                        snode::log::application("mcp.development").error() << transport << " unavailable: " << state.what();
+                        core::SNodeC::stop();
+                    }
+                };
+            };
+#ifdef MCP_STDIO
+            server.attach(address, onStatus("stdio"));
+#else
+            server.listen(onStatus("HTTP"));
+#endif
+            const int loop = core::SNodeC::start();
+            result = loop != 0 ? loop : failure;
+        } else {
+            core::SNodeC::free();
+        }
+    } catch (const std::exception& error) {
+        snode::log::application("mcp.development").error() << error.what();
+        core::SNodeC::free();
+    } catch (...) {
+        snode::log::application("mcp.development").error() << "MCP startup failed";
+        core::SNodeC::free();
+    }
     return result;
 }

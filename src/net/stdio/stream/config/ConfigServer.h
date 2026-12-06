@@ -39,24 +39,41 @@
  * THE SOFTWARE.
  */
 
-#ifndef NET_STDIO_STREAM_PARENTENDPOINT_H
-#define NET_STDIO_STREAM_PARENTENDPOINT_H
+#ifndef NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H
+#define NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H
 
-#include "core/socket/stream/stdio/ParentEndpoint.h" // IWYU pragma: export
-#include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#include "net/config/ConfigAddressReverse.h"
+#include "net/config/ConfigConnection.h"
+#include "net/config/ConfigInstance.h"
+#include "net/stdio/SocketAddress.h"
+#include "net/stdio/config/ConfigAddress.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <string>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace net::stdio::stream {
+namespace net::stdio::stream::config {
 
-    /// Stdio binding of the original stream factory; no protocol-specific endpoint interface.
-    template <typename Factory, typename... Args>
-    using ParentEndpoint = core::socket::stream::stdio::
-        ParentEndpoint<net::stdio::phy::stream::PhysicalSocket, config::ConfigParentEndpoint, Factory, Args...>;
+    /// Compose stream and local descriptor options directly. Pipes have no physical server socket to configure.
+    class ConfigServer
+        : public net::config::ConfigInstance
+        , public net::config::ConfigConnection
+        , public net::stdio::config::ConfigAddress
+        , public net::config::ConfigAddressReverse<net::stdio::SocketAddress> {
+    public:
+        using Connection = net::config::ConfigConnection;
+        using Local = net::stdio::config::ConfigAddress;
+        using Remote = net::config::ConfigAddressReverse<net::stdio::SocketAddress>;
 
-} // namespace net::stdio::stream
+        /// Register an endpoint instance before init; descriptor ownership begins only on activation.
+        explicit ConfigServer(const std::string& name);
 
-#endif // NET_STDIO_STREAM_PARENTENDPOINT_H
+        /// Destroy after all shared wrappers/connections release their configuration.
+        ~ConfigServer() override;
+    };
+
+} // namespace net::stdio::stream::config
+
+#endif // NET_STDIO_STREAM_CONFIG_CONFIGSERVER_H

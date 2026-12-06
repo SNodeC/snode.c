@@ -39,16 +39,22 @@
  * THE SOFTWARE.
  */
 
-#ifndef MCP_CLIENT_STDIO_CLIENT_H
-#define MCP_CLIENT_STDIO_CLIENT_H
+#include "net/stdio/stream/config/ConfigServer.h"
 
-#include "mcp/client/Client.h"               // IWYU pragma: export
-#include "net/stdio/stream/ParentEndpoint.h" // IWYU pragma: export
+#ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-namespace mcp::client::stdio {
+#endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-    using Client = mcp::client::Client<net::stdio::stream::ParentEndpoint>;
+namespace net::stdio::stream::config {
 
-} // namespace mcp::client::stdio
+    ConfigServer::ConfigServer(const std::string& name)
+        : ConfigInstance(name, Role::SERVER)
+        , ConfigConnection(this)
+        , Local(this)
+        , Remote(static_cast<net::config::ConfigInstance*>(this)) {
+    }
 
-#endif // MCP_CLIENT_STDIO_CLIENT_H
+    ConfigServer::~ConfigServer() {
+    }
+
+} // namespace net::stdio::stream::config

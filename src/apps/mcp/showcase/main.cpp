@@ -39,180 +39,177 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 #include "Features.h"
 #include "HttpConfig.h"
+#include "Log.h"
 #include "Tools.h"
+#include "core/SNodeC.h"
 #include "mcp-config.h"
 #include "mcp/server/Server.h"
+#include "utils/Config.h"
 
 #ifdef MCP_STDIO
 #include "Stdio.h"
-#include "utils/Config.h"
+#include "core/file/File.h"
+#include "mcp/server/SocketContextFactory.h"
+#include "net/config/ConfigConnection.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 
-#ifndef DOXYGEN_SHOULD_SKIP_THIS
-
-#include <functional>
-#include <string>
-
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
-
+namespace mcp::server {
+    class Config;
+}
 #else
-#include "Log.h"
-#include "core/SNodeC.h"
 #include "express/legacy/in/WebApp.h"
 #include "express/tls/in/WebApp.h"
 #include "mcp/Types.h"
 #include "mcp/server/http/Router.h"
-#include "net/config/ConfigConnection.h" // IWYU pragma: keep - directly used configuration base
-#include "net/config/ConfigInstance.h"
-#include "web/http/ConfigHttpParser.h"
-#include "web/http/server/ConfigHttpServer.h"
+#include "utils/CLI11.hpp"                    // IWYU pragma: keep - reads the explicit TLS disable option
+#include "web/http/ConfigHttpParser.h"        // IWYU pragma: keep - configures both HTTP parsers
+#include "web/http/server/ConfigHttpServer.h" // IWYU pragma: keep - used by both WebApp variants
+
+#include <nlohmann/json.hpp>
+// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
+#include <optional>
+#endif
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <exception>
-#include <nlohmann/json.hpp>
-#include <optional>
+#include <string_view>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-#endif
-
-namespace {
-
-    void registrations(mcp::server::Server& server, const apps::mcp::ShowcaseConfig& config) {
-        apps::mcp::registerDevelopment(server, config);
-        server.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
-        apps::mcp::features::registerContent(server);
-        apps::mcp::features::registerInteractions(server, config.getInputTimeout());
-        apps::mcp::features::registerResources(server);
-    }
-
-#ifndef MCP_STDIO
-    apps::mcp::HttpConfig* configureHttp(net::config::ConfigInstance* instance, net::config::ConfigConnection* connection, bool secure) {
-        if (secure) {
-            instance->setDisabled();
-        }
-        auto* config = instance->newSubCommand<apps::mcp::HttpConfig>(secure);
-        auto* http = instance->getSubCommand<web::http::server::ConfigHttpServer>();
-        http->setAllowPipelining(false)->setMaximumPendingRequests(1);
-        http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
-        connection->setMaximumWriteQueueBytes(1048576);
-        return config;
-    }
-
-    template <typename App>
-    void mount(const App& app, mcp::server::Server& server, apps::mcp::HttpConfig& config) {
-        using namespace mcp::server::http;
-        const std::string token = config.getDemoToken();
-        const std::string issuer = config.getAuthorizationServer();
-        RouterOptions options;
-        options.replay.maximumEvents = config.getReplayEvents();
-        if (!issuer.empty()) {
-            options.protectedResource =
-                ProtectedResource{config.getResourceUri(), {issuer}, {"showcase:read", "showcase:write"}, "MCP showcase"};
-        }
-        const Router router(
-            server,
-            config,
-            [token](const std::shared_ptr<express::Request>& request) -> Authorization {
-                Authorization result = Unauthorized{"Bearer realm=\"showcase\"", "showcase:read"};
-                const std::string credential = request->get("Authorization");
-                if (token.empty()) {
-                    result = Authorized{};
-                } else if (credential == "Bearer " + token) {
-                    result = Authorized{mcp::Principal{"showcase-user", {{"scope", "showcase:read showcase:write"}}}};
-                } else if (credential == "Bearer " + token + ":read") {
-                    result = InsufficientScope{"showcase:write"};
-                } else if (credential == "Bearer " + token + ":forbidden") {
-                    result = Forbidden{};
-                }
-                return result;
-            },
-            options);
-        router.mountMetadata(app);
-        app.use("/mcp", router);
-        app.get("/showcase/approve", [](const std::shared_ptr<express::Request>&, const std::shared_ptr<express::Response>& response) {
-            response->send("Demonstration only. No identity, credentials or authorization state are changed.");
-        });
-    }
-#endif
-
-} // namespace
-
 int main(int argc, char* argv[]) {
     int result = 1;
+    int failure = 0;
+    mcp::server::Server registry(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
 #ifdef MCP_STDIO
-    mcp::server::Server server(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
+    core::file::File output;
     auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::ShowcaseConfig>();
-    config->setPageSize(3);
-    result = apps::mcp::runStdio(argc, argv, server, *config, [&server, config] {
-        registrations(server, *config);
-    });
-
+    const net::stdio::stream::Server<mcp::server::SocketContextFactory, mcp::server::Server&, mcp::server::Config&> server(
+        "mcp-stdio", registry, *config);
 #else
-    using WebApp = express::legacy::in::WebApp;
-    mcp::server::Server server(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
-    mcp::server::Server tlsServer(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
-    const WebApp app("mcp-http");
+    const express::legacy::in::WebApp server("mcp-http");
+    mcp::server::Server tlsRegistry(apps::mcp::features::implementation(SNODEC_DEV_VERSION), apps::mcp::instructions());
     const express::tls::in::WebApp tls("mcp-https");
-    app.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
-    tls.getConfig()->Local::setHost("127.0.0.1")->setPort(3338);
-    auto* config = configureHttp(app.getConfig(), app.getConfig(), false);
-    auto* tlsConfig = configureHttp(tls.getConfig(), tls.getConfig(), true);
-    int listenFailure = 0;
+#endif
+
     try {
-        WebApp::init(argc, argv);
+#ifdef MCP_STDIO
+        const auto address = apps::mcp::configureStdio(server, output, failure);
+        // The MCP host owns the stream and may leave it idle between requests.
+        server.getConfig()->Instance::forceUnrequired();
+        server.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0);
+#else
+        const auto configureHttp = [](const auto& server, bool secure) {
+            if (secure) {
+                server.getConfig()->Instance::setDisabled();
+            }
+            auto* config = server.getConfig()->Instance::template newSubCommand<apps::mcp::HttpConfig>(secure);
+            auto* http = server.getConfig()->Instance::template getSubCommand<web::http::server::ConfigHttpServer>();
+            http->setAllowPipelining(false)->setMaximumPendingRequests(1);
+            http->getParserConfig()->setMaximumBodyBytes(1048576)->setMaximumHeaderBytes(65536)->setMaximumHeaderFields(100);
+            server.getConfig()->Connection::setMaximumWriteQueueBytes(1048576);
+            return config;
+        };
+        server.getConfig()->Local::setHost("127.0.0.1")->setPort(3337);
+        tls.getConfig()->Local::setHost("127.0.0.1")->setPort(3338);
+        auto* config = configureHttp(server, false);
+        auto* tlsConfig = configureHttp(tls, true);
+#endif
+        core::SNodeC::init(argc, argv);
+#ifndef MCP_STDIO
         const bool certificates = !tls.getConfig()->getCert().empty() && !tls.getConfig()->getCertKey().empty();
-        if (certificates) {
+        if (certificates && tls.getConfig()->Instance::getOption("--disabled")->empty()) {
             tls.getConfig()->Instance::setDisabled(false);
         }
-        if (app.getConfig()->Instance::getDisabled() && (tls.getConfig()->Instance::getDisabled() || !certificates)) {
-            core::SNodeC::free();
-            result = 0;
-        } else {
-            if (!app.getConfig()->Instance::getDisabled()) {
-                registrations(server, *config);
+#endif
+        if (failure == 0) {
+            if (!utils::Config::configRoot.isConfigOnly()) {
+                const auto registerApplication = []([[maybe_unused]] const auto& app, mcp::server::Server& registry, auto& config) {
+                    apps::mcp::registerDevelopment(registry, config);
+                    registry.setTasksPerRequestor(16)->setMaximumTaskTtlMs(60000);
+                    apps::mcp::features::registerContent(registry);
+                    apps::mcp::features::registerInteractions(registry, config.getInputTimeout());
+                    apps::mcp::features::registerResources(registry);
+#ifndef MCP_STDIO
+                    using namespace mcp::server::http;
+                    const std::string token = config.getDemoToken();
+                    const std::string issuer = config.getAuthorizationServer();
+                    RouterOptions options;
+                    options.replay.maximumEvents = config.getReplayEvents();
+                    if (!issuer.empty()) {
+                        options.protectedResource =
+                            ProtectedResource{config.getResourceUri(), {issuer}, {"showcase:read", "showcase:write"}, "MCP showcase"};
+                    }
+                    const Router router(
+                        registry,
+                        config,
+                        [token](const std::shared_ptr<express::Request>& request) -> Authorization {
+                            Authorization result = Unauthorized{"Bearer realm=\"showcase\"", "showcase:read"};
+                            const std::string credential = request->get("Authorization");
+                            if (token.empty()) {
+                                result = Authorized{};
+                            } else if (credential == "Bearer " + token) {
+                                result = Authorized{mcp::Principal{"showcase-user", {{"scope", "showcase:read showcase:write"}}}};
+                            } else if (credential == "Bearer " + token + ":read") {
+                                result = InsufficientScope{"showcase:write"};
+                            } else if (credential == "Bearer " + token + ":forbidden") {
+                                result = Forbidden{};
+                            }
+                            return result;
+                        },
+                        options);
+                    router.mountMetadata(app);
+                    app.use("/mcp", router);
+                    app.get("/showcase/approve",
+                            [](const std::shared_ptr<express::Request>&, const std::shared_ptr<express::Response>& response) {
+                                response->send("Demonstration only. No identity, credentials or authorization state are changed.");
+                            });
+#endif
+                };
+                if (!server.getConfig()->Instance::getDisabled()) {
+                    registerApplication(server, registry, *config);
+                }
+#ifndef MCP_STDIO
+                // Each listener advertises its own authorization, limits and registry.
+                if (certificates && !tls.getConfig()->Instance::getDisabled()) {
+                    registerApplication(tls, tlsRegistry, *tlsConfig);
+                }
+#endif
             }
-            if (certificates && !tls.getConfig()->Instance::getDisabled()) {
-                registrations(tlsServer, *tlsConfig);
-            }
-            mount(app, server, *config);
-            mount(tls, tlsServer, *tlsConfig);
-            if (certificates) {
-                tls.listen([&listenFailure](const auto& address, const auto& state) {
+            const auto onStatus = [&failure](std::string_view transport) {
+                return [&failure, transport](const auto& address, const auto& state) {
                     if (state == core::socket::State::OK) {
-                        snode::log::application("mcp.showcase").info() << "SNode.C showcase HTTPS listening on " << address.toString();
+                        snode::log::application("mcp.showcase").info()
+                            << "SNode.C showcase " << transport << " ready on " << address.toString();
                     } else if (state != core::socket::State::DISABLED) {
-                        listenFailure = 1;
+                        failure = 1;
+                        snode::log::application("mcp.showcase").error() << transport << " unavailable: " << state.what();
                         core::SNodeC::stop();
                     }
-                });
+                };
+            };
+#ifdef MCP_STDIO
+            server.attach(address, onStatus("stdio"));
+#else
+            server.listen(onStatus("HTTP"));
+            if (certificates) {
+                tls.listen(onStatus("HTTPS"));
             }
-            app.listen([&listenFailure](const auto& address, const auto& state) {
-                if (state == core::socket::State::OK) {
-                    snode::log::application("mcp.showcase").info() << "SNode.C showcase HTTP listening on " << address.toString();
-                } else if (state != core::socket::State::DISABLED) {
-                    listenFailure = 1;
-                    snode::log::application("mcp.showcase").error() << "HTTP listener unavailable: " << state.what();
-                    core::SNodeC::stop();
-                }
-            });
-            if (core::SNodeC::state() == core::State::STOPPING) {
-                core::SNodeC::free();
-                result = listenFailure;
-            } else {
-                const int loopResult = WebApp::start();
-                result = listenFailure != 0 ? listenFailure : loopResult;
-            }
+#endif
+            const int loop = core::SNodeC::start();
+            result = loop != 0 ? loop : failure;
+        } else {
+            core::SNodeC::free();
         }
     } catch (const std::exception& error) {
         snode::log::application("mcp.showcase").error() << error.what();
         core::SNodeC::free();
+    } catch (...) {
+        snode::log::application("mcp.showcase").error() << "MCP startup failed";
+        core::SNodeC::free();
     }
-#endif
-
     return result;
 }

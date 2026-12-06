@@ -400,5 +400,5 @@ $(eval $(call BuildSNodeCModule,jsonrpc-client-websocket,+snodec-jsonrpc +snodec
 $(eval $(call BuildSNodeCModule,mcp,+snodec-utils +snodec-core +snodec-jsonrpc +libpcre2,/usr/lib/snode.c/mcp))
 $(eval $(call BuildSNodeCModule,mcp-server,+snodec-mcp +snodec-jsonrpc +snodec-core-socket-stream,/usr/lib/snode.c/mcp))
 $(eval $(call BuildSNodeCModule,mcp-server-http,+snodec-mcp-server +snodec-http-server-express,/usr/lib/snode.c/mcp))
-$(eval $(call BuildSNodeCModule,mcp-client,+snodec-mcp +snodec-jsonrpc +snodec-net-stdio-stream,/usr/lib/snode.c/mcp))
+$(eval $(call BuildSNodeCModule,mcp-client,+snodec-mcp +snodec-jsonrpc +snodec-core-socket-stream,/usr/lib/snode.c/mcp))
 $(eval $(call BuildSNodeCModule,mcp-client-http,+snodec-mcp-client +snodec-http-client +snodec-net-in-stream-legacy +snodec-net-in-stream-tls,/usr/lib/snode.c/mcp))

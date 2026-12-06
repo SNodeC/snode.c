@@ -42,15 +42,16 @@
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/stdio/DescriptorOwnership.h"
+#include "log/SemanticLogger.h"
 #include "net/in/stream/legacy/SocketClient.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/stdio/config/ConfigAddress.h"
 #include "net/stdio/phy/stream/PhysicalSocket.h"
-#include "net/stdio/stream/ChildEndpoint.h"
-#include "net/stdio/stream/ParentEndpoint.h"
-#include "net/stdio/stream/config/ConfigChildEndpoint.h"
-#include "net/stdio/stream/config/ConfigParentEndpoint.h"
+#include "net/stdio/stream/Client.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigClient.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 #include "support/TestResult.h"
 #include "utils/Config.h"
 
@@ -150,7 +151,7 @@ namespace {
         }
     };
 
-    using Endpoint = net::stdio::stream::ChildEndpoint<Factory>;
+    using Endpoint = net::stdio::stream::Server<Factory>;
 
     void descriptorFlow(char* arguments[]) {
         using core::socket::stream::stdio::Completion;
@@ -246,8 +247,9 @@ namespace {
     }
 
     void launchProgram(int argc, char* argv[]) {
-        const net::stdio::stream::ParentEndpoint<Factory> endpoint("peer");
+        const net::stdio::stream::Client<Factory> endpoint("peer");
         const auto config = endpoint.getConfig();
+        test.expectTrue(config->getLogRole() == logger::LogRole::Client, "program launch has the client establishment role");
         const std::string expected = argv[2];
         const int expectedExit = std::stoi(argv[3]);
         argv[3] = argv[0];
@@ -337,7 +339,7 @@ int main(int argc, char* argv[]) {
     char quiet[] = "--quiet";
     char* arguments[] = {argv[0], file, quiet};
     if (mode == "exec-quote") {
-        const net::stdio::stream::ParentEndpoint<Factory> endpoint("peer");
+        const net::stdio::stream::Client<Factory> endpoint("peer");
         const auto config = endpoint.getConfig();
         config->Remote::setExec(std::vector<std::string>(argv + 2, argv + argc));
         const auto exec = config->Remote::getExec();
@@ -433,7 +435,8 @@ int main(int argc, char* argv[]) {
         {
             const Endpoint endpoint("endpoint");
             endpoint.getConfig()->Instance::forceUnrequired();
-            test.expectTrue(!endpoint.getConfig()->getLogRole(), "endpoint has no logging role");
+            test.expectTrue(endpoint.getConfig()->getLogRole() == logger::LogRole::Server,
+                            "descriptor attachment has the server establishment role");
             endpoint.getConfig()->Local::setSocketAddress(net::stdio::SocketAddress(handles[0], handles[0]));
             endpoint.getConfig()->Instance::setDisabled(mode == "disabled");
             endpoint.setOnConnect([](auto* connection) {
@@ -478,7 +481,7 @@ int main(int argc, char* argv[]) {
             }
 
             if (mode == "retry" || mode == "first") {
-                using FailingEndpoint = core::socket::stream::stdio::ChildEndpoint<FailingPhysical, Endpoint::Config, Factory>;
+                using FailingEndpoint = core::socket::stream::stdio::Server<FailingPhysical, Endpoint::Config, Factory>;
                 const FailingEndpoint failure("failure");
                 failure.getConfig()->Instance::forceUnrequired();
                 const auto failed = failure.attach(net::stdio::SocketAddress(handles[0], handles[0]), [&](const auto&, auto state) {

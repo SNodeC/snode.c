@@ -50,8 +50,8 @@
 #include "net/in/stream/legacy/SocketClient.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "net/stdio/SocketAddress.h"
-#include "net/stdio/stream/ChildEndpoint.h"
-#include "net/stdio/stream/config/ConfigChildEndpoint.h"
+#include "net/stdio/stream/Server.h"
+#include "net/stdio/stream/config/ConfigServer.h"
 #include "net/un/stream/legacy/SocketServer.h"
 #include "utils/Config.h"
 #include "web/http/legacy/in/Client.h"
@@ -155,7 +155,7 @@ int main(int argc, char* argv[]) {
         utils::Config::configRoot.addOption("--path", "Unix socket path", "path", std::string("calculator.sock"), CLI::Validator());
         const net::in::stream::legacy::SocketServer<Factory> tcp("calculator-tcp");
         const net::un::stream::legacy::SocketServer<Factory> local("calculator-unix");
-        const net::stdio::stream::ChildEndpoint<Factory> stdio("calculator-stdio");
+        const net::stdio::stream::Server<Factory> stdio("calculator-stdio");
         const net::in::stream::legacy::SocketClient<Factory, bool> client("calculator-client", true);
         const express::legacy::in::WebApp app("calculator-websocket");
         const web::http::legacy::in::Client wsClient(

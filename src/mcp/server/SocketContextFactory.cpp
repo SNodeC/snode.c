@@ -39,16 +39,16 @@
  * THE SOFTWARE.
  */
 
-#include "mcp/server/stream/SocketContextFactory.h"
+#include "mcp/server/SocketContextFactory.h"
 
+#include "mcp/server/SocketContext.h"
 #include "mcp/server/detail/Server.h"
-#include "mcp/server/stream/SocketContext.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace mcp::server::stream {
+namespace mcp::server {
 
     SocketContextFactory::SocketContextFactory(Server& server, Config& config)
         : server(server)
@@ -63,4 +63,4 @@ namespace mcp::server::stream {
         return new SocketContext(connection, server, config);
     }
 
-} // namespace mcp::server::stream
+} // namespace mcp::server
