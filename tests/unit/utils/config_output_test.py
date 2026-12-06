@@ -71,8 +71,16 @@ def run(executable):
             selected = result.stdout if normal else result.stderr
             other = result.stderr if normal else result.stdout
             assert marker in selected and not other, (name, result)
+            if name == "version":
+                foreground = subprocess.run(command + ["--daemonize", "--version"], capture_output=True, env=env, timeout=5)
+                assert foreground.returncode == 2 and foreground.stdout == result.stdout and not foreground.stderr, foreground
+                assert not list(Path(directory, "snode.c").glob("*.pid")), foreground
             if not normal:
                 assert b"\x1b" not in selected, (name, result)
+        unwritten = Path(directory, "parse-error.conf")
+        invalid = subprocess.run(command + ["--write-config", str(unwritten), "--bogus"],
+                                 capture_output=True, env=env, timeout=5)
+        assert invalid.returncode == 2 and b"bogus" in invalid.stderr and not unwritten.exists(), invalid
         stderr_path = Path(directory, "stderr.txt")
         with stderr_path.open("wb") as stderr:
             failed_write = subprocess.run(command + missing_path, stdout=subprocess.PIPE, stderr=stderr, env=env, timeout=5)

@@ -759,7 +759,7 @@ namespace utils {
 
     bool ConfigRoot::isConfigOnly() const {
         return helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
-               (versionOpt != nullptr && versionOpt->count() != 0) || (writeConfigOpt != nullptr && writeConfigOpt->count() != 0);
+               (versionOpt != nullptr && versionOpt->as<bool>()) || (writeConfigOpt != nullptr && writeConfigOpt->count() != 0);
     }
 
     bool ConfigRoot::parse1(int argc, char* argv[]) {
@@ -838,15 +838,13 @@ namespace utils {
 
                     // Process startup belongs to this invocation, never to a retained parser callback.
                     if (phase == ParsePhase::Bootstrap) {
-                        if (helpTriggerApp == nullptr && showConfigTriggerApp == nullptr && commandlineTriggerApp == nullptr &&
-                            writeConfigOpt->count() == 0) {
+                        if (!isConfigOnly()) {
                             applySemanticLoggingPolicy();
                             logger::Logger::setVerboseLevel(verboseLevelOpt->as<int>());
                             logger::LogManager::freeze();
                         }
 
-                        if (daemonizeOpt->as<bool>() && helpTriggerApp == nullptr && showConfigTriggerApp == nullptr &&
-                            writeConfigOpt->count() == 0 && commandlineTriggerApp == nullptr) {
+                        if (daemonizeOpt->as<bool>() && !isConfigOnly()) {
                             std::cerr << "Running as daemon (double fork)" << std::endl;
                             utils::Daemon::startDaemon(pidDirectory + "/" + applicationName + ".pid",
                                                        userNameOpt->as<std::string>(),
@@ -887,6 +885,7 @@ namespace utils {
 
                     proceed = true;
                 } catch (const CLI::ParseError& e) {
+                    // Exclude --write-config here so a parse error never writes a configuration file.
                     if (helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
                         versionOpt->count() > 0) {
                         std::cerr << std::string{"["} << diagnosticColor(Color::Code::FG_RED) << e.get_name()
