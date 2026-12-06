@@ -200,7 +200,7 @@ define Package/snodec-common/install
 	$(INSTALL_DIR) $(1)/etc/snode.c
 endef
 
-SO_VERSION=$(shell echo $(PKG_VERSION) | cut -d'.' -f1)
+SO_VERSION=$(shell echo $(PKG_VERSION) | cut -d'.' -f1,2)
 
 define BuildSNodeCModule
   define Package/snodec-$(1)
