@@ -75,11 +75,11 @@ namespace net::in::config {
     public:
         SocketAddress getSocketAddress(const SocketAddress::SockAddr& sockAddr, SocketAddress::SockLen sockAddrLen);
 
-        ConfigAddressReverse* setNumericReverse(bool numeric = true);
-        bool getNumericReverse() const;
+        ConfigAddressReverse* setReverseLookup(bool reverseLookup = true);
+        bool getReverseLookup() const;
 
     private:
-        CLI::Option* numericReverseOpt = nullptr;
+        CLI::Option* reverseLookupOpt = nullptr;
     };
 
     template <template <typename SocketAddressT> typename ConfigAddressTypeT>
@@ -112,8 +112,8 @@ namespace net::in::config {
         ConfigAddress* setNumeric(bool numeric = true);
         bool getNumeric() const;
 
-        ConfigAddress* setNumericReverse(bool numeric = true);
-        bool getNumericReverse() const;
+        ConfigAddress* setReverseLookup(bool reverseLookup = true);
+        bool getReverseLookup() const;
 
         void configurable(bool configurable = true) final;
 
@@ -134,7 +134,7 @@ namespace net::in::config {
         CLI::Option* hostOpt = nullptr;
         CLI::Option* portOpt = nullptr;
         CLI::Option* numericOpt = nullptr;
-        CLI::Option* numericReverseOpt = nullptr;
+        CLI::Option* reverseLookupOpt = nullptr;
 
         int aiFlags = 0;
         int aiSockType = 0;

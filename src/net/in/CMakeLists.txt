@@ -48,8 +48,7 @@ append_source_file_config(
 )
 
 append_source_file_config(
-    config/ConfigAddress.cpp IN_NUMERIC_REVERSE
-    "Suppress reverse host name lookup" false
+    config/ConfigAddress.cpp IN_REVERSE_LOOKUP "Reverse host name lookup" false
 )
 
 add_library(net-in SHARED ${NET-IN_CPP} ${NET-IN_H})

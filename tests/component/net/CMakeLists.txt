@@ -817,3 +817,48 @@ foreach(
                                          "component;net;stdio;endpoint"
     )
 endforeach()
+
+add_executable(
+    AcceptedAddressReverseLookupTest AcceptedAddressReverseLookupTest.cpp
+)
+target_include_directories(
+    AcceptedAddressReverseLookupTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    AcceptedAddressReverseLookupTest
+    PRIVATE snodec-test-support snodec::net-in-stream-legacy
+            snodec::net-in6-stream-legacy
+)
+foreach(family IN ITEMS ipv4 ipv6)
+    if((family STREQUAL "ipv4" AND IN_REVERSE_LOOKUP)
+       OR (family STREQUAL "ipv6" AND IN6_REVERSE_LOOKUP)
+    )
+        set(lookup_default true)
+    else()
+        set(lookup_default false)
+    endif()
+    add_test(
+        NAME AcceptedAddress-${family}-default
+        COMMAND AcceptedAddressReverseLookupTest ${family} ${lookup_default}
+                ${lookup_default} --config-file=/dev/null
+    )
+    add_test(
+        NAME AcceptedAddress-${family}-lookup
+        COMMAND
+            AcceptedAddressReverseLookupTest ${family} true true
+            --config-file=/dev/null listener local --reverse-lookup remote
+            --reverse-lookup true
+    )
+    add_test(
+        NAME AcceptedAddress-${family}-remote-only
+        COMMAND
+            AcceptedAddressReverseLookupTest ${family} false true
+            --config-file=/dev/null listener local --reverse-lookup=false
+            remote --reverse-lookup
+    )
+    set_tests_properties(
+        AcceptedAddress-${family}-default AcceptedAddress-${family}-lookup
+        AcceptedAddress-${family}-remote-only
+        PROPERTIES TIMEOUT 5 LABELS "component;net;${family};resolution"
+    )
+endforeach()

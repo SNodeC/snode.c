@@ -217,7 +217,7 @@ Every symbol below has the `CONFIG_` prefix in `.config`. Defaults shown are men
 | `SNODEC_INV4_DISABLE_NAGLE_ALGORITHM_FALSE` | false | `not selected` |
 | `SNODEC_INV4_DISABLE_NAGLE_ALGORITHM_DEFAULT` | default | `selected` |
 | `SNODEC_IPV4_NUMERIC` | Accept numeric IPv4 hostnames only | `n` |
-| `SNODEC_IPV4_NUMERIC_REVERSE` | Numeric IPv4 reverse lookup | `n` |
+| `SNODEC_IPV4_REVERSE_LOOKUP` | Reverse host name lookup | `n` |
 | `SNODEC_IN6_REUSE_ADDRESS` | Reuse address | `n` |
 | `SNODEC_IN6_REUSE_PORT` | Reuse port | `n` |
 | `SNODEC_INV6_DISABLE_NAGLE_ALGORITHM_TRUE` | true | `not selected` |
@@ -226,10 +226,12 @@ Every symbol below has the `CONFIG_` prefix in `.config`. Defaults shown are men
 | `SNODEC_IPV6_ONLY` | IPv6 only | `n` |
 | `SNODEC_IPV4_MAPPED` | IPv4-mapped IPv6 addresses | `n` |
 | `SNODEC_IPV6_NUMERIC` | Accept numeric IPv6 hostnames only | `n` |
-| `SNODEC_IPV6_NUMERIC_REVERSE` | Numeric IPv6 reverse lookup | `n` |
+| `SNODEC_IPV6_REVERSE_LOOKUP` | Reverse host name lookup | `n` |
 | `SNODEC_TLS_INIT_TIMEOUT` | SSL/TLS initial handshake timeout in seconds | `10` |
 | `SNODEC_TLS_SHUTDOWN_TIMEOUT` | SSL/TLS teardown timeout in seconds | `2` |
 | `SNODEC_HTTP_REQUEST_PIPELINED` | Pipelined requests | `y` |
+
+The CMake defaults `IN_REVERSE_LOOKUP` and `IN6_REVERSE_LOOKUP` are both `false`. Set either to `true` to enable synchronous reverse host name lookup by default for that address family.
 
 Read/write sizes, timeouts, retry/reconnect settings and write-queue limits configure `snodec-net`. IPv4/IPv6 stream flags configure their stream layers; name-resolution flags configure their address layers. TLS defaults are shared by TLS endpoints. HTTP pipelining configures the HTTP client. The I/O choice controls the core's linked default multiplexer and its package dependency; selecting extra multiplexer packages does not change that default.
 
