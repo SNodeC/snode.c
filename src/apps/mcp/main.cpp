@@ -42,8 +42,8 @@
 #include "Log.h"
 #include "Tools.h"
 #include "core/SNodeC.h"
-#include "mcp-config.h"
 #include "mcp/server/Server.h"
+#include "snodec-config.h"
 #include "utils/Config.h"
 
 #ifdef MCP_STDIO
@@ -74,7 +74,7 @@ namespace mcp::server {
 int main(int argc, char* argv[]) {
     int result = 1;
     int failure = 0;
-    mcp::server::Server registry("snodec-dev", SNODEC_DEV_VERSION, apps::mcp::instructions());
+    mcp::server::Server registry("snodec-dev", SNODEC_VERSION, apps::mcp::instructions());
 #ifdef MCP_STDIO
     core::file::File output;
     auto* config = utils::Config::configRoot.newSubCommand<apps::mcp::DevelopmentConfig>();

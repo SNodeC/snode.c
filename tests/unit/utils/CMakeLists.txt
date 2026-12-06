@@ -95,7 +95,7 @@ if(TARGET snodec-dev-http)
         COMMAND
             ${CONFIG_OUTPUT_PYTHON} -B
             ${CMAKE_CURRENT_SOURCE_DIR}/config_output_test.py
-            $<TARGET_FILE:snodec-dev-http>
+            $<TARGET_FILE:snodec-dev-http> ${SNode.C_VERSION}
     )
     set_tests_properties(
         ConfigOutputStreamsTest PROPERTIES LABELS "utils;config;cli;component"

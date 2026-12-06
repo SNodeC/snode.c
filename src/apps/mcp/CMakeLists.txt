@@ -37,7 +37,6 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-configure_file(config.h.in mcp-config.h @ONLY)
 add_library(
     snodec-dev-tools STATIC
     Tools.cpp
@@ -60,8 +59,7 @@ add_library(
     ReviewLabelTool.h
 )
 target_include_directories(
-    snodec-dev-tools PUBLIC ${CMAKE_CURRENT_BINARY_DIR}
-                            ${CMAKE_CURRENT_SOURCE_DIR}
+    snodec-dev-tools PUBLIC ${PROJECT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
 )
 add_library(mcp-app-stdio STATIC Stdio.cpp Stdio.h)
 target_link_libraries(

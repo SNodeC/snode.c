@@ -49,6 +49,7 @@
 
 #include "log/Logger.h"
 #include "log/SemanticLogger.h"
+#include "snodec-config.h"
 
 #include <algorithm>
 #include <cctype>
@@ -752,7 +753,7 @@ namespace utils {
                                              CLI::TypeValidator<std::string>()),
                                    false);
 
-        versionOpt = addVersionFlag("1.0-rc1");
+        versionOpt = addVersionFlag(SNODEC_VERSION);
 
         return this;
     }
@@ -885,22 +886,20 @@ namespace utils {
 
                     proceed = true;
                 } catch (const CLI::ParseError& e) {
+                    const bool showVersion = versionOpt->as<bool>();
                     // Exclude --write-config here so a parse error never writes a configuration file.
-                    if (helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr ||
-                        versionOpt->count() > 0) {
+                    if (showVersion || helpTriggerApp != nullptr || showConfigTriggerApp != nullptr || commandlineTriggerApp != nullptr) {
                         std::cerr << std::string{"["} << diagnosticColor(Color::Code::FG_RED) << e.get_name()
                                   << diagnosticColor(Color::Code::FG_DEFAULT) << "] " << e.what() << std::endl
                                   << std::endl;
 
-                        if (versionOpt->count() > 0) {
+                        if (showVersion) {
                             throw CLI::CallForVersion();
-                        }
-                        if (helpTriggerApp != nullptr) {
+                        } else if (helpTriggerApp != nullptr) {
                             throw CLI::CallForHelp();
-                        }
-                        if (showConfigTriggerApp != nullptr) {
+                        } else if (showConfigTriggerApp != nullptr) {
                             std::cout << getConfig(showConfigTriggerApp);
-                        } else if (commandlineTriggerApp != nullptr) {
+                        } else {
                             std::cout << getCommandLine(commandlineTriggerApp);
                         }
                     } else {

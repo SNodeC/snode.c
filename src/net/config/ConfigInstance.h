@@ -111,7 +111,6 @@ namespace net::config {
 
         static CLI::App* getHelpTriggerApp();
         static CLI::App* getShowConfigTriggerApp();
-        static CLI::App* extracted();
         static CLI::App* getCommandlineTriggerApp();
 
     private:
