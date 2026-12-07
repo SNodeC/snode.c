@@ -118,7 +118,7 @@ namespace core::socket::stream {
 
                 span();
             } else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-                if (isSuspended()) {
+                if (isEnabled() && isSuspended()) {
                     resume();
                 }
             } else {

@@ -399,7 +399,9 @@ namespace core::socket::stream::tls {
             }
             releaseSSLNow();
             transitionTo(TlsTransportState::Plaintext);
-            SocketReader::resume();
+            if (SocketReader::isSuspended()) {
+                SocketReader::resume();
+            }
             drainTlsShutdownCallbacks();
             return;
         }

@@ -127,7 +127,9 @@ namespace core::socket::stream {
                       }
                   }
 
-                  SocketReader::disable();
+                  if (SocketReader::isEnabled()) {
+                      SocketReader::disable();
+                  }
 
                   onReadError(errnum);
               },
@@ -143,7 +145,9 @@ namespace core::socket::stream {
                       this->log().sysError(logger::LogLevel::Trace, errnum, "OnWriteError");
                   }
 
-                  SocketWriter::disable();
+                  if (SocketWriter::isEnabled()) {
+                      SocketWriter::disable();
+                  }
 
                   onWriteError(errnum);
               },

@@ -209,3 +209,27 @@ set_tests_properties(
     PROPERTIES LABELS "component;express;middleware;json;legacy;ipv4" TIMEOUT
                20
 )
+
+add_executable(
+    InetExpressAsyncNextAfterDisconnectTest
+    InetExpressAsyncNextAfterDisconnectTest.cpp
+)
+target_include_directories(
+    InetExpressAsyncNextAfterDisconnectTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    InetExpressAsyncNextAfterDisconnectTest
+    PRIVATE OpenSSL::SSL snodec-test-support snodec::http-server-express
+            snodec::net-in-stream-legacy
+)
+foreach(scenario IN ITEMS timer-disconnected timer-connected peer-closes
+                          handler-closes
+)
+    add_test(NAME InetExpressAsyncNextAfterDisconnect-${scenario}
+             COMMAND InetExpressAsyncNextAfterDisconnectTest ${scenario}
+    )
+    set_tests_properties(
+        InetExpressAsyncNextAfterDisconnect-${scenario}
+        PROPERTIES LABELS "component;express;routing;http;ipv4" TIMEOUT 15
+    )
+endforeach()

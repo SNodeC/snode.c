@@ -117,11 +117,24 @@ namespace core {
     }
 
     void DescriptorEventPublisher::suspend(DescriptorEventReceiver* descriptorEventReceiver) {
-        muxOff(descriptorEventReceiver);
+        if (isActive(descriptorEventReceiver)) {
+            muxOff(descriptorEventReceiver);
+        }
     }
 
     void DescriptorEventPublisher::resume(DescriptorEventReceiver* descriptorEventReceiver) {
-        muxOn(descriptorEventReceiver);
+        if (isActive(descriptorEventReceiver)) {
+            muxOn(descriptorEventReceiver);
+        }
+    }
+
+    bool DescriptorEventPublisher::isActive(const DescriptorEventReceiver* descriptorEventReceiver) const {
+        // Only the front receiver of a descriptor owns its multiplexer entry. A shadowed receiver
+        // only records its suspended state; releaseDisabledEvents() applies it when the receiver
+        // becomes the front again.
+        const auto eventReceivers = observedEventReceiverLists.find(descriptorEventReceiver->getRegisteredFd());
+
+        return eventReceivers != observedEventReceiverLists.end() && eventReceivers->second.front() == descriptorEventReceiver;
     }
 
     void DescriptorEventPublisher::checkTimedOutEvents(const utils::Timeval& currentTime) {

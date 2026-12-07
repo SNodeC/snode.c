@@ -224,6 +224,51 @@ set_tests_properties(
                                              "SNODEC_CLOSE_SECOND_FIRST=1"
 )
 
+foreach(backend IN ITEMS epoll poll select)
+    if(TARGET core-mux-${backend})
+        add_executable(
+            SharedDescriptorReadiness-${backend}
+            SharedDescriptorReadinessTest.cpp
+        )
+        target_compile_definitions(
+            SharedDescriptorReadiness-${backend}
+            PRIVATE
+                EXPECTED_MUX_HEADER="core/multiplexer/${backend}/EventMultiplexer.h"
+                EXPECTED_MUX_TYPE=core::multiplexer::${backend}::EventMultiplexer
+        )
+        target_link_libraries(
+            SharedDescriptorReadiness-${backend}
+            PRIVATE core-mux-${backend} snodec-test-support snodec::core
+        )
+        target_link_options(
+            SharedDescriptorReadiness-${backend} PRIVATE -Wl,--export-dynamic
+        )
+        add_test(NAME SharedDescriptorReadiness-${backend}
+                 COMMAND SharedDescriptorReadiness-${backend}
+        )
+        set_tests_properties(
+            SharedDescriptorReadiness-${backend}
+            PROPERTIES TIMEOUT 5 LABELS "component;core;descriptor"
+        )
+    endif()
+endforeach()
+
+add_executable(TlsReaderLifecycleTest TlsReaderLifecycleTest.cpp)
+target_include_directories(TlsReaderLifecycleTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    TlsReaderLifecycleTest PRIVATE snodec-test-support
+                                   snodec::net-in-stream-tls ${CMAKE_DL_LIBS}
+)
+foreach(scenario IN ITEMS fatal-read peer-close-notify shutdown-during-read)
+    add_test(NAME TlsReaderLifecycle-${scenario} COMMAND TlsReaderLifecycleTest
+                                                         ${scenario}
+    )
+    set_tests_properties(
+        TlsReaderLifecycle-${scenario} PROPERTIES TIMEOUT 15 LABELS
+                                                  "component;core;stream;tls"
+    )
+endforeach()
+
 add_executable(EventLoopStallWarningTest EventLoopStallWarningTest.cpp)
 target_link_libraries(
     EventLoopStallWarningTest PRIVATE snodec-test-support snodec::core
