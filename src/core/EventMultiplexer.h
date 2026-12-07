@@ -78,6 +78,8 @@ namespace core {
         EventMultiplexer& operator=(const EventMultiplexer&) = delete;
 
     private:
+        struct SlowestEvent;
+
         class EventQueue {
         public:
             EventQueue();
@@ -91,7 +93,7 @@ namespace core {
 
             void insert(Event* event);
             void remove(Event* event);
-            void execute(const utils::Timeval& currentTime);
+            SlowestEvent execute(const utils::Timeval& currentTime);
             bool empty() const;
             void clear();
 
@@ -125,7 +127,7 @@ namespace core {
                                  int& activeDescriptorCount);
 
         void spanActiveEvents(const utils::Timeval& currentTime, int activeDescriptorCount);
-        void executeEventQueue(const utils::Timeval& currentTime);
+        SlowestEvent executeEventQueue(const utils::Timeval& currentTime);
         void checkTimedOutEvents(const utils::Timeval& currentTime);
         void releaseExpiredResources(const utils::Timeval& currentTime);
 

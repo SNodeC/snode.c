@@ -44,6 +44,7 @@
 #include "core/DescriptorEventPublisher.h"
 #include "core/DescriptorEventReceiver.h"
 #include "core/DynamicLoader.h"
+#include "core/EventLoop.h"
 #include "core/TimerEventPublisher.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -52,12 +53,19 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <numeric>
+#include <string>
 #include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core {
+
+    struct EventMultiplexer::SlowestEvent {
+        std::string name{"<none>"};
+        std::chrono::steady_clock::duration duration{};
+    };
 
     core::EventMultiplexer::EventMultiplexer(DescriptorEventPublisher* readDescriptorEventPublisher,
                                              DescriptorEventPublisher* writeDescriptorEventPublisher,
@@ -97,10 +105,19 @@ namespace core {
         const TickStatus tickStatus = waitForEvents(tickTimeOut, currentTime, sigMask, activeDescriptorCount);
 
         if (tickStatus == TickStatus::SUCCESS) {
+            const auto workStarted = std::chrono::steady_clock::now();
             spanActiveEvents(currentTime, activeDescriptorCount);
-            executeEventQueue(currentTime);
+            const SlowestEvent slowest = executeEventQueue(currentTime);
             checkTimedOutEvents(currentTime);
             releaseExpiredResources(currentTime);
+            const auto workTime = std::chrono::steady_clock::now() - workStarted;
+            if (workTime > std::chrono::seconds{1}) {
+                using std::chrono::milliseconds;
+                EventLoop::instance().log().warn("Event loop blocked for {} ms; slowest event \"{}\" took {} ms",
+                                                 std::chrono::duration_cast<milliseconds>(workTime).count(),
+                                                 slowest.name,
+                                                 std::chrono::duration_cast<milliseconds>(slowest.duration).count());
+            }
         }
 
         return tickStatus;
@@ -162,8 +179,8 @@ namespace core {
         spanActiveEvents(activeDescriptorCount);
     }
 
-    void EventMultiplexer::executeEventQueue(const utils::Timeval& currentTime) {
-        eventQueue.execute(currentTime);
+    EventMultiplexer::SlowestEvent EventMultiplexer::executeEventQueue(const utils::Timeval& currentTime) {
+        return eventQueue.execute(currentTime);
     }
 
     void EventMultiplexer::checkTimedOutEvents(const utils::Timeval& currentTime) {
@@ -232,14 +249,27 @@ namespace core {
         publishQueue->remove(event); // in case of erase remove the event from the published queue
     }
 
-    void EventMultiplexer::EventQueue::execute(const utils::Timeval& currentTime) {
+    EventMultiplexer::SlowestEvent EventMultiplexer::EventQueue::execute(const utils::Timeval& currentTime) {
         std::swap(executeQueue, publishQueue);
 
+        SlowestEvent slowest;
+        std::string name;
+        auto previous = std::chrono::steady_clock::now();
         for (Event* event : *executeQueue) {
+            // Dispatch can destroy the event together with its receiver.
+            name = event->getName();
             event->dispatch(currentTime);
+            const auto dispatched = std::chrono::steady_clock::now();
+            const auto duration = dispatched - previous;
+            previous = dispatched;
+            if (duration >= slowest.duration) {
+                slowest.name.swap(name);
+                slowest.duration = duration;
+            }
         }
 
         executeQueue->clear();
+        return slowest;
     }
 
     bool EventMultiplexer::EventQueue::empty() const {
