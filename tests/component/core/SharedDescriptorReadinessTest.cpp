@@ -7,6 +7,8 @@
 #include "core/pipe/Pipe.h"
 #include "support/TestResult.h"
 
+#include EXPECTED_MUX_HEADER
+
 #include <csignal>
 #include <string>
 #include <typeinfo>
@@ -101,7 +103,8 @@ int main(int, char** argv) {
     core::SNodeC::init(1, argv);
     tests::support::TestResult result;
     auto& mux = core::EventLoop::instance().getEventMultiplexer();
-    result.expectTrue(std::string(typeid(mux).name()).find(argv[1]) != std::string::npos, "running the requested backend");
+    result.expectTrue(&mux == &::EventMultiplexer(), "loop uses the linked multiplexer factory");
+    result.expectTrue(typeid(mux) == typeid(EXPECTED_MUX_TYPE), "running the requested backend");
     for (bool suspended : {false, true}) {
         for (const auto order : {Removal::FrontOnly, Removal::FrontThenMiddle, Removal::MiddleThenFront}) {
             checkHandover(mux, result, suspended, order);

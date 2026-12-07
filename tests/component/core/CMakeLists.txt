@@ -230,12 +230,21 @@ foreach(backend IN ITEMS epoll poll select)
             SharedDescriptorReadiness-${backend}
             SharedDescriptorReadinessTest.cpp
         )
+        target_compile_definitions(
+            SharedDescriptorReadiness-${backend}
+            PRIVATE
+                EXPECTED_MUX_HEADER="core/multiplexer/${backend}/EventMultiplexer.h"
+                EXPECTED_MUX_TYPE=core::multiplexer::${backend}::EventMultiplexer
+        )
         target_link_libraries(
             SharedDescriptorReadiness-${backend}
             PRIVATE core-mux-${backend} snodec-test-support snodec::core
         )
+        target_link_options(
+            SharedDescriptorReadiness-${backend} PRIVATE -Wl,--export-dynamic
+        )
         add_test(NAME SharedDescriptorReadiness-${backend}
-                 COMMAND SharedDescriptorReadiness-${backend} ${backend}
+                 COMMAND SharedDescriptorReadiness-${backend}
         )
         set_tests_properties(
             SharedDescriptorReadiness-${backend}
