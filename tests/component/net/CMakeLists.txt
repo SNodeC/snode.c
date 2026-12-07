@@ -819,13 +819,13 @@ foreach(
 endforeach()
 
 add_executable(
-    AcceptedAddressReverseLookupTest AcceptedAddressReverseLookupTest.cpp
+    ConnectionAddressReverseLookupTest ConnectionAddressReverseLookupTest.cpp
 )
 target_include_directories(
-    AcceptedAddressReverseLookupTest PRIVATE ${PROJECT_SOURCE_DIR}
+    ConnectionAddressReverseLookupTest PRIVATE ${PROJECT_SOURCE_DIR}
 )
 target_link_libraries(
-    AcceptedAddressReverseLookupTest
+    ConnectionAddressReverseLookupTest
     PRIVATE snodec-test-support snodec::net-in-stream-legacy
             snodec::net-in6-stream-legacy
 )
@@ -839,26 +839,33 @@ foreach(family IN ITEMS ipv4 ipv6)
     endif()
     add_test(
         NAME AcceptedAddress-${family}-default
-        COMMAND AcceptedAddressReverseLookupTest ${family} ${lookup_default}
-                ${lookup_default} --config-file=/dev/null
+        COMMAND ConnectionAddressReverseLookupTest ${family} ${lookup_default}
+                ${lookup_default} ${lookup_default} --config-file=/dev/null
     )
     add_test(
         NAME AcceptedAddress-${family}-lookup
         COMMAND
-            AcceptedAddressReverseLookupTest ${family} true true
-            --config-file=/dev/null listener local --reverse-lookup remote
-            --reverse-lookup true
+            ConnectionAddressReverseLookupTest ${family} true true
+            ${lookup_default} --config-file=/dev/null listener local
+            --reverse-lookup remote --reverse-lookup=true
     )
     add_test(
         NAME AcceptedAddress-${family}-remote-only
         COMMAND
-            AcceptedAddressReverseLookupTest ${family} false true
-            --config-file=/dev/null listener local --reverse-lookup=false
-            remote --reverse-lookup
+            ConnectionAddressReverseLookupTest ${family} false true
+            ${lookup_default} --config-file=/dev/null listener local
+            --reverse-lookup=false remote --reverse-lookup
+    )
+    add_test(
+        NAME OutgoingAddress-${family}-lookup
+        COMMAND
+            ConnectionAddressReverseLookupTest ${family} ${lookup_default}
+            ${lookup_default} true --config-file=/dev/null client local
+            --reverse-lookup=true remote --reverse-lookup
     )
     set_tests_properties(
         AcceptedAddress-${family}-default AcceptedAddress-${family}-lookup
-        AcceptedAddress-${family}-remote-only
+        AcceptedAddress-${family}-remote-only OutgoingAddress-${family}-lookup
         PROPERTIES TIMEOUT 5 LABELS "component;net;${family};resolution"
     )
 endforeach()

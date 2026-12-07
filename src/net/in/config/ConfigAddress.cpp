@@ -69,11 +69,10 @@ namespace net::in::config {
         , ConfigAddressType<net::in::SocketAddress>(this) {
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve the peer's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
             "BOOL",
             XSTR(IN_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
-        reverseLookupOpt->expected(0, 1);
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
@@ -130,11 +129,10 @@ namespace net::in::config {
 
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve the peer's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
             "BOOL",
             XSTR(IN_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
-        reverseLookupOpt->expected(0, 1);
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
