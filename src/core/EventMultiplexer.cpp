@@ -44,6 +44,7 @@
 #include "core/DescriptorEventPublisher.h"
 #include "core/DescriptorEventReceiver.h"
 #include "core/DynamicLoader.h"
+#include "core/EventLoop.h"
 #include "core/TimerEventPublisher.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -52,12 +53,28 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <ctime>
 #include <numeric>
+#include <string>
 #include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core {
+
+    struct EventMultiplexer::TimedEvent {
+        std::string name{"<none>"};
+        std::chrono::nanoseconds duration{};
+    };
+
+    namespace {
+        std::chrono::nanoseconds monotonicTime() {
+            timespec now{};
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            return std::chrono::seconds(now.tv_sec) + std::chrono::nanoseconds(now.tv_nsec);
+        }
+    } // namespace
 
     core::EventMultiplexer::EventMultiplexer(DescriptorEventPublisher* readDescriptorEventPublisher,
                                              DescriptorEventPublisher* writeDescriptorEventPublisher,
@@ -92,15 +109,44 @@ namespace core {
     TickStatus EventMultiplexer::tick(const utils::Timeval& tickTimeOut, const sigset_t& sigMask) {
         const utils::Timeval currentTime = utils::Timeval::currentTime();
 
-        int activeDescriptorCount = 0;
+        TickStatus tickStatus = TickStatus::NOOBSERVER;
+        if (hasPendingResources()) {
+            utils::Timeval nextTimeout = std::min(getNextTimeout(currentTime), tickTimeOut);
+            const int activeDescriptorCount = monitorDescriptors(nextTimeout, sigMask);
+            if (activeDescriptorCount < 0) {
+                tickStatus = errno == EINTR ? TickStatus::INTERRUPTED : TickStatus::TRACE;
+            } else {
+                const auto start = monotonicTime();
+                spanActiveEvents(currentTime, activeDescriptorCount);
+                const auto spanned = monotonicTime();
+                const TimedEvent slowest = eventQueue.execute(currentTime);
+                const auto executed = monotonicTime();
+                checkTimedOutEvents(currentTime);
+                const auto timeoutsChecked = monotonicTime();
+                releaseExpiredResources(currentTime);
+                const auto released = monotonicTime();
 
-        const TickStatus tickStatus = waitForEvents(tickTimeOut, currentTime, sigMask, activeDescriptorCount);
-
-        if (tickStatus == TickStatus::SUCCESS) {
-            spanActiveEvents(currentTime, activeDescriptorCount);
-            executeEventQueue(currentTime);
-            checkTimedOutEvents(currentTime);
-            releaseExpiredResources(currentTime);
+                if (released - start > std::chrono::seconds(1)) {
+                    constexpr std::array phases{"span", "execute", "timeouts", "release"};
+                    const std::array durations{spanned - start, executed - spanned, timeoutsChecked - executed, released - timeoutsChecked};
+                    const auto longest = static_cast<std::size_t>(std::max_element(durations.begin(), durations.end()) - durations.begin());
+                    const auto us = [](std::chrono::nanoseconds duration) {
+                        return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
+                    };
+                    EventLoop::instance().log().warn("Event loop stall tick={} phase={} total_us={} span_us={} execute_us={} "
+                                                     "timeouts_us={} release_us={} slowest_event=\"{}\" event_us={}",
+                                                     EventLoop::getTickCounter(),
+                                                     phases[longest],
+                                                     us(released - start),
+                                                     us(durations[0]),
+                                                     us(durations[1]),
+                                                     us(durations[2]),
+                                                     us(durations[3]),
+                                                     slowest.name,
+                                                     us(slowest.duration));
+                }
+                tickStatus = TickStatus::SUCCESS;
+            }
         }
 
         return tickStatus;
@@ -132,38 +178,9 @@ namespace core {
         return observedEventReceiverCount() > 0 || !timerEventPublisher->empty() || !eventQueue.empty();
     }
 
-    TickStatus EventMultiplexer::waitForEvents(const utils::Timeval& tickTimeOut,
-                                               const utils::Timeval& currentTime,
-                                               const sigset_t& sigMask,
-                                               int& activeDescriptorCount) {
-        TickStatus tickStatus = TickStatus::SUCCESS;
-
-        if (hasPendingResources()) {
-            utils::Timeval nextTimeout = std::min(getNextTimeout(currentTime), tickTimeOut);
-
-            activeDescriptorCount = monitorDescriptors(nextTimeout, sigMask);
-
-            if (activeDescriptorCount < 0) {
-                if (errno == EINTR) {
-                    tickStatus = TickStatus::INTERRUPTED;
-                } else {
-                    tickStatus = TickStatus::TRACE;
-                }
-            }
-        } else {
-            tickStatus = TickStatus::NOOBSERVER;
-        }
-
-        return tickStatus;
-    }
-
     void EventMultiplexer::spanActiveEvents(const utils::Timeval& currentTime, int activeDescriptorCount) {
         timerEventPublisher->spanActiveEvents(currentTime);
         spanActiveEvents(activeDescriptorCount);
-    }
-
-    void EventMultiplexer::executeEventQueue(const utils::Timeval& currentTime) {
-        eventQueue.execute(currentTime);
     }
 
     void EventMultiplexer::checkTimedOutEvents(const utils::Timeval& currentTime) {
@@ -232,14 +249,25 @@ namespace core {
         publishQueue->remove(event); // in case of erase remove the event from the published queue
     }
 
-    void EventMultiplexer::EventQueue::execute(const utils::Timeval& currentTime) {
+    EventMultiplexer::TimedEvent EventMultiplexer::EventQueue::execute(const utils::Timeval& currentTime) {
         std::swap(executeQueue, publishQueue);
 
+        TimedEvent slowest;
+        std::string name;
         for (Event* event : *executeQueue) {
+            // Dispatch can destroy the event together with its receiver.
+            name = event->getName();
+            const auto start = monotonicTime();
             event->dispatch(currentTime);
+            const auto duration = monotonicTime() - start;
+            if (duration >= slowest.duration) {
+                slowest.name.swap(name);
+                slowest.duration = duration;
+            }
         }
 
         executeQueue->clear();
+        return slowest;
     }
 
     bool EventMultiplexer::EventQueue::empty() const {

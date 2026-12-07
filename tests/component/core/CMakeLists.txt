@@ -223,3 +223,17 @@ set_tests_properties(
     PipeCascadingCloseReverseTest PROPERTIES ENVIRONMENT
                                              "SNODEC_CLOSE_SECOND_FIRST=1"
 )
+
+add_executable(EventLoopStallWarningTest EventLoopStallWarningTest.cpp)
+target_link_libraries(
+    EventLoopStallWarningTest PRIVATE snodec-test-support snodec::core
+)
+foreach(scenario IN ITEMS execute timeouts release idle)
+    add_test(NAME EventLoopStallWarning-${scenario}
+             COMMAND EventLoopStallWarningTest ${scenario}
+    )
+    set_tests_properties(
+        EventLoopStallWarning-${scenario}
+        PROPERTIES LABELS "component;core;event-loop" TIMEOUT 10
+    )
+endforeach()
