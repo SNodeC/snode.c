@@ -121,7 +121,13 @@ namespace core {
         TickStatus tick(const utils::Timeval& tickTimeOut, const sigset_t& sigMask);
 
     private:
+        TickStatus waitForEvents(const utils::Timeval& tickTimeOut,
+                                 const utils::Timeval& currentTime,
+                                 const sigset_t& sigMask,
+                                 int& activeDescriptorCount);
+
         void spanActiveEvents(const utils::Timeval& currentTime, int activeDescriptorCount);
+        TimedEvent executeEventQueue(const utils::Timeval& currentTime);
         void checkTimedOutEvents(const utils::Timeval& currentTime);
         void releaseExpiredResources(const utils::Timeval& currentTime);
 
