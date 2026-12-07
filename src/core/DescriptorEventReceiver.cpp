@@ -198,10 +198,12 @@ namespace core {
     }
 
     void DescriptorEventReceiver::onEvent(const utils::Timeval& currentTime) {
-        eventCounter++;
-        triggered(currentTime);
+        if (enabled) {
+            eventCounter++;
+            triggered(currentTime);
 
-        dispatchEvent();
+            dispatchEvent();
+        }
     }
 
     void DescriptorEventReceiver::notifyShutdown(const ShutdownContext& context) {
