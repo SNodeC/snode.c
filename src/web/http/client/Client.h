@@ -57,22 +57,26 @@
 
 namespace web::http::client {
 
-    template <template <typename SocketContextFactoryT, typename... Args> typename SocketClientT>
+    template <template <typename SocketContextFactoryT, typename... Args> typename SocketClientT,
+              typename SocketContextFactoryT = web::http::client::SocketContextFactory,
+              typename... SocketContextFactoryArgs>
     class Client
-        : public SocketClientT<web::http::client::SocketContextFactory,
+        : public SocketClientT<SocketContextFactoryT,
                                std::function<void(const std::shared_ptr<web::http::client::MasterRequest>&)>,
                                std::function<void(const std::shared_ptr<web::http::client::MasterRequest>&)>,
-                               std::function<net::config::ConfigInstance&()>> {
+                               std::function<net::config::ConfigInstance&()>,
+                               SocketContextFactoryArgs...> {
     public:
         using MasterRequest = web::http::client::MasterRequest;
         using Request = web::http::client::Request;
         using Response = web::http::client::Response;
 
     private:
-        using Super = SocketClientT<web::http::client::SocketContextFactory,
+        using Super = SocketClientT<SocketContextFactoryT,
                                     std::function<void(const std::shared_ptr<MasterRequest>&)>,
                                     std::function<void(const std::shared_ptr<MasterRequest>&)>,
-                                    std::function<net::config::ConfigInstance&()>>; // this makes it an HTTP client;
+                                    std::function<net::config::ConfigInstance&()>,
+                                    SocketContextFactoryArgs...>;
 
     public:
         using SocketConnection = typename Super::SocketConnection;
@@ -82,17 +86,20 @@ namespace web::http::client {
                const std::function<void(SocketConnection*)>& onConnect,
                const std::function<void(SocketConnection*)>& onConnected,
                const std::function<void(SocketConnection*)>& onDisconnect,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Super(name,
-                    onConnect,
-                    onConnected,
-                    onDisconnect,
-                    std::move(onHttpConnected),
-                    std::move(onHttpDisconnected),
-                    [this]() -> net::config::ConfigInstance& {
-                        return *Super::getConfig();
-                    }) {
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpConnected,
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpDisconnected,
+               SocketContextFactoryArgs... socketContextFactoryArgs)
+            : Super(
+                  name,
+                  onConnect,
+                  onConnected,
+                  onDisconnect,
+                  std::move(onHttpConnected),
+                  std::move(onHttpDisconnected),
+                  [this]() -> net::config::ConfigInstance& {
+                      return *Super::getConfig();
+                  },
+                  std::forward<SocketContextFactoryArgs>(socketContextFactoryArgs)...) {
             Super::getConfig()->net::config::ConfigInstance::template newSubCommand<ConfigHTTP>();
             Super::getConfig()->net::config::ConfigInstance::template newSubCommand<web::http::ConfigWebSocket>();
             Super::setOnConnect([config = Super::getConfig()->net::config::ConfigInstance::template getSubCommand<ConfigHTTP>()](
@@ -106,20 +113,38 @@ namespace web::http::client {
         Client(const std::function<void(SocketConnection*)>& onConnect,
                const std::function<void(SocketConnection*)>& onConnected,
                const std::function<void(SocketConnection*)>& onDisconnect,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Client("", onConnect, onConnected, onDisconnect, std::move(onHttpConnected), std::move(onHttpDisconnected)) {
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpConnected,
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpDisconnected,
+               SocketContextFactoryArgs... socketContextFactoryArgs)
+            : Client("",
+                     onConnect,
+                     onConnected,
+                     onDisconnect,
+                     std::move(onHttpConnected),
+                     std::move(onHttpDisconnected),
+                     std::forward<SocketContextFactoryArgs>(socketContextFactoryArgs)...) {
         }
 
         Client(const std::string& name,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Client(name, {}, {}, {}, std::move(onHttpConnected), std::move(onHttpDisconnected)) {
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpConnected,
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpDisconnected,
+               SocketContextFactoryArgs... socketContextFactoryArgs)
+            : Client(name,
+                     {},
+                     {},
+                     {},
+                     std::move(onHttpConnected),
+                     std::move(onHttpDisconnected),
+                     std::forward<SocketContextFactoryArgs>(socketContextFactoryArgs)...) {
         }
 
-        Client(std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpConnected,
-               std::function<void(const std::shared_ptr<MasterRequest>&)>&& onHttpDisconnected)
-            : Client("", std::move(onHttpConnected), std::move(onHttpDisconnected)) {
+        Client(std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpConnected,
+               std::function<void(const std::shared_ptr<MasterRequest>&)> onHttpDisconnected,
+               SocketContextFactoryArgs... socketContextFactoryArgs)
+            : Client("",
+                     std::move(onHttpConnected),
+                     std::move(onHttpDisconnected),
+                     std::forward<SocketContextFactoryArgs>(socketContextFactoryArgs)...) {
         }
     };
 
