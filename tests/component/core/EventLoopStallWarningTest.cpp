@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
-#include "core/EventLoop.h"
+#include "core/EventReceiver.h"
 #include "core/eventreceiver/ReadEventReceiver.h"
 #include "core/pipe/Pipe.h"
 #include "support/SemanticLogCapture.h"
@@ -22,20 +22,20 @@ namespace {
                                                  "stall probe",
                                                  logger::LogRole::Unknown,
                                                  {}},
-                                utils::Timeval(scenario == "idle" ? 1.1 : 0.001))
+                                utils::Timeval(scenario == "idle" ? 1.1 : 0))
             , scenario(scenario) {
         }
 
+        using ReadEventReceiver::disable;
         using ReadEventReceiver::enable;
+        using ReadEventReceiver::setTimeout;
 
         void visit(const char* phase) {
             if (scenario == phase) {
-                slowTick = core::EventLoop::getTickCounter();
                 std::this_thread::sleep_for(1050ms);
             }
         }
 
-        unsigned long slowTick = 0;
         bool released = false;
         bool timedOut = false;
 
@@ -75,8 +75,16 @@ int main(int, char** argv) {
             reader.visit("execute");
         });
         reader.span();
+    } else if (scenario == "timeouts") {
+        // Make the descriptor timeout due in the same tick as an unrelated, fast RequestEvent.
+        reader.setTimeout(0.001);
+        std::this_thread::sleep_for(1ms);
+        core::EventReceiver::atNextTick([] {
+        });
     } else if (scenario == "release") {
-        reader.span();
+        core::EventReceiver::atNextTick([&reader] {
+            reader.disable();
+        });
     }
 
     const auto start = std::chrono::steady_clock::now();
@@ -90,30 +98,22 @@ int main(int, char** argv) {
         result.expectTrue(elapsed > 1s, "the loop waited for the descriptor longer than the warning threshold");
     }
 
-    const std::regex format(
-        R"stall(Event loop stall tick=(\d+) phase=(\w+) total_us=(\d+) span_us=(\d+) execute_us=(\d+) timeouts_us=(\d+) release_us=(\d+) slowest_event="([^"]*)" event_us=(\d+))stall");
+    const std::regex format(R"stall(Event loop blocked for (\d+) ms; slowest event "([^"]*)" took (\d+) ms)stall");
     int warnings = 0;
     for (const auto& record : capture.finish()) {
-        const auto message = record.value("message", std::string{});
-        if (message.starts_with("Event loop stall")) {
+        if (record.value("component", "") == "core.event-loop" && record.value("level", "") == "warn") {
             ++warnings;
-            result.expectTrue(record.value("level", "") == "warn" && record.value("component", "") == "core.event-loop",
-                              "stall is an event-loop warning");
+            const auto message = record.value("message", std::string{});
             std::smatch fields;
             const bool complete = std::regex_match(message, fields, format);
-            result.expectTrue(complete, "warning contains every duration, tick, phase and event name");
+            result.expectTrue(complete, "warning reports total work time and the slowest dispatched event");
             if (complete) {
-                result.expectTrue(std::stoul(fields[1]) == reader.slowTick && fields[2] == scenario,
-                                  "warning identifies the blocking tick and phase");
-                const auto total = std::stoll(fields[3]);
-                const auto sum = std::stoll(fields[4]) + std::stoll(fields[5]) + std::stoll(fields[6]) + std::stoll(fields[7]);
-                result.expectTrue(total >= sum && total - sum <= 3, "four phase durations account for total to microsecond precision");
-                const int phaseField = scenario == "execute" ? 5 : scenario == "timeouts" ? 6 : 7;
-                result.expectTrue(std::stoll(fields[phaseField]) >= 1000000, "blocking phase exceeds one second");
-                if (scenario == "execute") {
-                    result.expectTrue(fields[8] == "RequestEvent" && std::stoll(fields[9]) >= 1000000,
-                                      "warning names and times the slowest dispatched event");
-                }
+                const auto workMs = std::stoll(fields[1]);
+                const auto eventMs = std::stoll(fields[3]);
+                result.expectTrue(fields[2] == "RequestEvent", "warning names the dispatched request");
+                result.expectTrue(workMs >= 1000 && workMs >= eventMs, "blocked time exceeds the threshold and covers dispatch");
+                result.expectTrue(scenario == "execute" ? eventMs >= 1000 : workMs - eventMs >= 1000,
+                                  "only a blocking dispatched event is charged the stall duration");
             }
         }
     }
