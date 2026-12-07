@@ -8,7 +8,7 @@ PKG_MAINTAINER:=Volker Christian <me@vchrist.at>
 PKG_LICENSE:=LGPL-3.0-or-later
 PKG_LICENSE_FILES:=LICENSE
 
-PKG_BUILD_DEPENDS:=nlohmannjson openssl file bluez libmariadb pcre2
+PKG_BUILD_DEPENDS:=nlohmannjson c-ares openssl file bluez libmariadb pcre2
 PKG_BUILD_PARALLEL:=1
 PKG_CONFIG_DEPENDS:=CONFIG_SNODEC_GROUP_NAME \
   CONFIG_SNODEC_EPOLL \
@@ -339,13 +339,13 @@ $(eval $(call BuildSNodeCModule,core-socket-stream-stdio,+snodec-core-socket-str
 $(eval $(call BuildSNodeCModule,core-socket-stream-tls,+snodec-core-socket-stream +libopenssl,/usr/lib))
 $(eval $(call BuildSNodeCModule,db-mariadb,+snodec-core +libmariadb,/usr/lib))
 $(eval $(call BuildSNodeCModule,net,+snodec-core-socket,/usr/lib))
-$(eval $(call BuildSNodeCModule,net-in,+snodec-net,/usr/lib))
+$(eval $(call BuildSNodeCModule,net-in,+snodec-net +libcares,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in-phy,+snodec-net-in,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in-phy-stream,+snodec-net-in-phy,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in-stream,+snodec-net-in-phy-stream,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in-stream-legacy,+snodec-net-in-stream +snodec-core-socket-stream-legacy,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in-stream-tls,+snodec-net-in-stream +snodec-core-socket-stream-tls,/usr/lib))
-$(eval $(call BuildSNodeCModule,net-in6,+snodec-net,/usr/lib))
+$(eval $(call BuildSNodeCModule,net-in6,+snodec-net +snodec-net-in +libcares,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in6-phy,+snodec-net-in6,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in6-phy-stream,+snodec-net-in6-phy,/usr/lib))
 $(eval $(call BuildSNodeCModule,net-in6-stream,+snodec-net-in6-phy-stream,/usr/lib))

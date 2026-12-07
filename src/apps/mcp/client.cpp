@@ -124,7 +124,14 @@ int main(int argc, char* argv[]) {
                     failure = 0;
                 } else {
                     client.setPath(config->getPath());
-                    client.start(client.getConfig()->Remote::getSocketAddress());
+                    client.getConfig()->Remote::getSocketAddress([&client, onError](const auto& address, const auto& state) {
+                        if (state == core::socket::State::OK) {
+                            client.start(address);
+                        } else {
+                            onError(state.what());
+                            core::SNodeC::stop();
+                        }
+                    });
                 }
             };
             if (config->getTransport() == "https") {

@@ -78,9 +78,16 @@ namespace net::rc {
         btAddress = btAddressC;
     }
 
-    void SocketAddress::init() {
-        sockAddr.rc_channel = channel;
-        str2ba(btAddress.c_str(), &sockAddr.rc_bdaddr);
+    void SocketAddress::resolve(Callback callback) const {
+        SocketAddress address = *this;
+        core::socket::State state = core::socket::STATE_OK;
+        address.sockAddr.rc_channel = channel;
+        str2ba(btAddress.c_str(), &address.sockAddr.rc_bdaddr);
+        callback(address, state);
+    }
+
+    void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
+        callback(SocketAddress(native, length), core::socket::STATE_OK);
     }
 
     SocketAddress& SocketAddress::setBtAddress(const std::string& btAddress) {

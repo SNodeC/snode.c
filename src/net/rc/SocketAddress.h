@@ -44,6 +44,8 @@
 
 #include "net/SocketAddress.h" // IWYU pragma: export
 
+#include <functional>
+
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -68,7 +70,9 @@ namespace net::rc {
         SocketAddress(const std::string& btAddress, uint8_t channel);
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
-        void init();
+        using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
+        void resolve(Callback callback) const;
+        static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
 
         SocketAddress& setBtAddress(const std::string& btAddress);
         std::string getBtAddress() const;

@@ -304,7 +304,8 @@ namespace {
                                 const std::function<void(core::eventreceiver::AcceptEventReceiver*)>&,
                                 const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
                                 const std::function<std::uint64_t()>& allocateConnectionId,
-                                const std::shared_ptr<Config>& config)
+                                const std::shared_ptr<Config>& config,
+                                const std::function<bool()>& /* isFlowTerminated */)
             : core::eventreceiver::AcceptEventReceiver(config->getInstanceName() + " TestAcceptEventReceiver", 0) {
             liveAcceptors.push_back(this);
             const ServerAction action = nextAction();
@@ -398,7 +399,8 @@ namespace {
                                  const std::function<void(core::eventreceiver::ConnectEventReceiver*)>&,
                                  const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
                                  const std::function<std::uint64_t()>& allocateConnectionId,
-                                 const std::shared_ptr<Config>& config)
+                                 const std::shared_ptr<Config>& config,
+                                 const std::function<bool()>& /* isFlowTerminated */)
             : core::eventreceiver::ConnectEventReceiver(config->getInstanceName() + " TestConnectEventReceiver", 0) {
             liveConnectors.push_back(this);
             const ClientAction action = nextAction();

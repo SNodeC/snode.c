@@ -52,11 +52,15 @@ namespace core::socket::stream::legacy {
 
     template <typename PhysicalSocket, typename Config>
     SocketConnection<PhysicalSocket, Config>::SocketConnection(PhysicalSocket&& physicalSocket,
+                                                               SocketAddress localPeerAddress,
+                                                               SocketAddress remotePeerAddress,
                                                                const std::function<void(SocketConnection*)>& onDisconnect,
                                                                std::uint64_t connectionId,
                                                                const std::shared_ptr<Config>& config)
         : Super(
               std::move(physicalSocket),
+              std::move(localPeerAddress),
+              std::move(remotePeerAddress),
               [onDisconnect, this]() {
                   onDisconnect(this);
               },

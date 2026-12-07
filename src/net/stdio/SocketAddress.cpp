@@ -74,10 +74,24 @@ namespace net::stdio {
         sockAddr = value;
     }
 
-    void SocketAddress::init() {
-        if (sockAddr.inputFd < 0 || sockAddr.outputFd < 0) {
-            throw BadSocketAddress(core::socket::STATE_FATAL, "Unspecified stdio descriptors", EINVAL);
+    void SocketAddress::resolve(Callback callback) const {
+        SocketAddress address = *this;
+        core::socket::State state = core::socket::STATE_OK;
+        if (address.sockAddr.inputFd < 0 || address.sockAddr.outputFd < 0) {
+            state = core::socket::STATE(core::socket::State::FATAL, EINVAL, "Unspecified stdio descriptors");
         }
+        callback(address, state);
+    }
+
+    void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
+        SocketAddress address;
+        core::socket::State state = core::socket::STATE_OK;
+        try {
+            address = SocketAddress(native, length);
+        } catch (const BadSocketAddress& error) {
+            state = core::socket::STATE(error.getState(), error.getErrnum(), error.what());
+        }
+        callback(address, state);
     }
 
     SocketAddress& SocketAddress::setInputFd(int inputFd) {

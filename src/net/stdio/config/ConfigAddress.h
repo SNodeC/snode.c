@@ -91,7 +91,7 @@ namespace net::stdio::config {
         void configurable(bool configurable = true) final;
 
     private:
-        SocketAddress* init() final;
+        SocketAddress configuredAddress() const final;
 
         CLI::Option* inputFdOpt;
         CLI::Option* outputFdOpt;

@@ -44,6 +44,10 @@
 
 #include "net/config/ConfigAddressBase.h" // IWYU pragma: export
 
+#include <memory>
+#include <optional>
+#include <vector>
+
 namespace net::config {
     class ConfigInstance;
 }
@@ -69,7 +73,7 @@ namespace net::config {
 
         explicit ConfigAddress(net::config::ConfigSection* section);
 
-        ~ConfigAddress() override;
+        ~ConfigAddress() override = default;
 
         virtual void configurable(bool configurable) = 0;
 
@@ -78,13 +82,20 @@ namespace net::config {
         ConfigAddress& operator=(const ConfigAddress&) = delete;
 
         using Super::getSocketAddress;
-        SocketAddress& getSocketAddress();
+        SocketAddress getSocketAddress() const;
+        void getSocketAddress(typename SocketAddress::Callback callback);
         void renew();
 
     private:
-        virtual SocketAddress* init() = 0;
+        virtual SocketAddress configuredAddress() const = 0;
+        virtual void resolve(typename SocketAddress::Callback callback);
 
-        SocketAddress* socketAddress = nullptr;
+        using Callbacks = std::vector<typename SocketAddress::Callback>;
+        struct Cache {
+            std::optional<SocketAddress> resolved;
+            std::weak_ptr<Callbacks> pending;
+        };
+        std::shared_ptr<Cache> cache = std::make_shared<Cache>();
     };
 
 } // namespace net::config

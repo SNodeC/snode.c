@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
+#include <sys/socket.h>
 #include <system_error>
 
 namespace {
@@ -55,14 +56,20 @@ namespace {
 
     class TestSocketAddress : public core::socket::SocketAddress {
     public:
+        using SockAddr = sockaddr_storage;
+        using SockLen = socklen_t;
+
         std::string toString(bool = true) const override {
             return "deterministic-listener-address";
         }
     };
 
     struct TestAddressConfig {
-        TestSocketAddress getSocketAddress() const {
-            return {};
+        void getSocketAddress(const auto& callback) const {
+            callback(TestSocketAddress{}, core::socket::STATE_OK);
+        }
+        void getSocketAddress(const sockaddr_storage&, socklen_t, const auto& callback) const {
+            getSocketAddress(callback);
         }
     };
 
@@ -71,6 +78,7 @@ namespace {
         , public TestAddressConfig {
     public:
         using Local = TestAddressConfig;
+        using Remote = TestAddressConfig;
 
         explicit TestConfig(const std::string& instanceName)
             : ConfigInstance(instanceName, Role::SERVER) {
@@ -128,6 +136,14 @@ namespace {
             return false;
         }
 
+        int getSockName(sockaddr_storage&, socklen_t&) const {
+            return -1;
+        }
+
+        int getPeerName(sockaddr_storage&, socklen_t&) const {
+            return -1;
+        }
+
         int getFd() const {
             return -1;
         }
@@ -146,7 +162,12 @@ namespace {
             return true;
         }
 
-        TestSocketConnection(PhysicalSocket&&, const std::function<void(Self*)>&, std::uint64_t, const std::shared_ptr<Config>&) {
+        TestSocketConnection(PhysicalSocket&&,
+                             const TestSocketAddress&,
+                             const TestSocketAddress&,
+                             const std::function<void(Self*)>&,
+                             std::uint64_t,
+                             const std::shared_ptr<Config>&) {
         }
 
         logger::BoundaryLogger log() const {

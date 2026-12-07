@@ -88,12 +88,19 @@ namespace core::socket::stream::stdio {
                 onStatus,
                 [configured =
                      !address](const Server& endpoint, const FlowHandle& flow, SocketAddress& binding, const StatusCallback& status) {
+                    const auto resolved = [&](const SocketAddress& address, const core::socket::State& state) {
+                        if (state == core::socket::State::OK) {
+                            endpoint.establish(
+                                flow, address, PhysicalSocket(address, endpoint.config->Local::getDescriptorOwnership()), status);
+                        } else {
+                            endpoint.reportError(flow, address, status, EINVAL, state.what());
+                        }
+                    };
                     if (configured) {
-                        binding = endpoint.config->Local::getSocketAddress();
+                        endpoint.config->Local::getSocketAddress(resolved);
+                    } else {
+                        binding.resolve(resolved);
                     }
-                    binding.init();
-
-                    endpoint.establish(flow, binding, PhysicalSocket(binding, endpoint.config->Local::getDescriptorOwnership()), status);
                 });
         }
     };

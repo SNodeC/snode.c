@@ -34,18 +34,18 @@
 
 namespace {
 
-    bool throwsBadSocketAddress(const std::string& host) {
+    bool rejectsNumericHost(const std::string& host) {
         net::in6::SocketAddress socketAddress(host, 8080);
 
-        try {
-            socketAddress.init({.aiFlags = AI_NUMERICHOST, .aiSockType = 0, .aiProtocol = 0});
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
-
-        return false;
+        int completions = 0;
+        bool rejected = false;
+        socketAddress.resolve(
+            [&](const auto&, const auto& state) {
+                ++completions;
+                rejected = state == core::socket::State::FATAL;
+            },
+            {.aiFlags = AI_NUMERICHOST});
+        return rejected && completions == 1;
     }
 
 } // namespace
@@ -53,15 +53,15 @@ namespace {
 int main() {
     tests::support::TestResult testResult;
 
-    testResult.expectTrue(throwsBadSocketAddress("not-an-ipv6-address"), "syntactically invalid IPv6 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("2001:db8:::1"), "malformed compressed IPv6 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("2001:db8::g"), "IPv6 host with invalid characters is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress(""), "empty IPv6 host is rejected by numeric init");
+    testResult.expectTrue(rejectsNumericHost("not-an-ipv6-address"), "syntactically invalid IPv6 host is rejected by resolve");
+    testResult.expectTrue(rejectsNumericHost("2001:db8:::1"), "malformed compressed IPv6 host is rejected by resolve");
+    testResult.expectTrue(rejectsNumericHost("2001:db8::g"), "IPv6 host with invalid characters is rejected by resolve");
+    testResult.expectTrue(rejectsNumericHost(""), "empty IPv6 host is rejected by numeric lookup");
 
     net::in6::SocketAddress socketAddress("::1", 8080);
     socketAddress.setHost("2001:db8:::2");
     testResult.expectTrue(socketAddress.getHost() == "2001:db8:::2", "IPv6 setHost stores invalid input until init validates it");
-    testResult.expectTrue(throwsBadSocketAddress(socketAddress.getHost()), "IPv6 setHost invalid input is rejected by init");
+    testResult.expectTrue(rejectsNumericHost(socketAddress.getHost()), "IPv6 setHost invalid input is rejected by resolve");
 
     const int result = testResult.processResult();
 

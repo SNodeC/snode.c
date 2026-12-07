@@ -195,6 +195,8 @@ namespace core::socket::stream {
 
     protected:
         SocketConnectionT(PhysicalSocket&& physicalSocket,
+                          SocketAddress localPeerAddress,
+                          SocketAddress remotePeerAddress,
                           const std::function<void()>& onDisconnect,
                           std::uint64_t connectionId,
                           const std::shared_ptr<Config>& config);

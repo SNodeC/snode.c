@@ -64,7 +64,10 @@ int main() {
         static_cast<net::un::SocketAddress::SockLen>(offsetof(sockaddr_un, sun_path) + alternatePath.length() + 1);
 
     net::un::SocketAddress socketAddress(path);
-    socketAddress.init();
+    socketAddress.resolve([&](const auto& resolved, const auto& state) {
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        socketAddress = resolved;
+    });
 
     testResult.expectTrue(socketAddress.getSunPath() == path, "initialized Unix-domain path remains configured");
     testResult.expectTrue(socketAddress.toString() == path, "initialized Unix-domain string returns path");
@@ -77,7 +80,10 @@ int main() {
                           "initialized Unix-domain socket length includes path terminator");
 
     socketAddress.setSunPath(alternatePath);
-    socketAddress.init();
+    socketAddress.resolve([&](const auto& resolved, const auto& state) {
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        socketAddress = resolved;
+    });
 
     testResult.expectTrue(socketAddress.getSunPath() == alternatePath, "reinitialized Unix-domain path is updated");
     testResult.expectTrue(socketAddress.toString() == alternatePath, "reinitialized Unix-domain string returns updated path");
@@ -87,19 +93,12 @@ int main() {
 
     const std::string tooLongPath(sizeof(sockaddr_un::sun_path), 'x');
     net::un::SocketAddress tooLongSocketAddress(tooLongPath);
-    bool expectedExceptionThrown = false;
-    bool unexpectedExceptionThrown = false;
-
-    try {
-        tooLongSocketAddress.init();
-    } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-        expectedExceptionThrown = true;
-    } catch (const std::exception&) {
-        unexpectedExceptionThrown = true;
-    }
-
-    testResult.expectTrue(expectedExceptionThrown, "too-long Unix-domain path throws BadSocketAddress");
-    testResult.expectTrue(!unexpectedExceptionThrown, "too-long Unix-domain path does not throw an unexpected exception type");
+    int errorCallbacks = 0;
+    tooLongSocketAddress.resolve([&](const auto&, const auto& state) {
+        ++errorCallbacks;
+        testResult.expectTrue(state == core::socket::State::FATAL, "too-long Unix-domain path reports a fatal address error");
+    });
+    testResult.expectEqual(1, errorCallbacks, "path validation completes inline exactly once");
 
     const int result = testResult.processResult();
 

@@ -59,7 +59,7 @@ int main() {
     loopbackSockAddr.sin_port = htons(8080);
     loopbackSockAddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    const net::in::SocketAddress loopbackSocketAddress(loopbackSockAddr, sizeof(loopbackSockAddr), true);
+    const net::in::SocketAddress loopbackSocketAddress(loopbackSockAddr, sizeof(loopbackSockAddr));
     testResult.expectTrue(loopbackSocketAddress.getHost() == "127.0.0.1", "native IPv4 loopback host is 127.0.0.1");
     testResult.expectEqual(8080, loopbackSocketAddress.getPort(), "native IPv4 loopback port is 8080");
     testResult.expectTrue(loopbackSocketAddress.toString() == "127.0.0.1:8080",
@@ -75,7 +75,7 @@ int main() {
     anySockAddr.sin_port = htons(0);
     anySockAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    const net::in::SocketAddress anySocketAddress(anySockAddr, sizeof(anySockAddr), true);
+    const net::in::SocketAddress anySocketAddress(anySockAddr, sizeof(anySockAddr));
     testResult.expectTrue(anySocketAddress.getHost() == "0.0.0.0", "native IPv4 any host is 0.0.0.0");
     testResult.expectEqual(0, anySocketAddress.getPort(), "native IPv4 any port is 0");
     testResult.expectTrue(anySocketAddress.toString() == "0.0.0.0:0", "native IPv4 any address string includes host and port");

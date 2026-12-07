@@ -55,6 +55,7 @@ namespace core::socket::stream {
 
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -81,13 +82,17 @@ namespace core::socket::stream {
         using SocketConnection = SocketConnectionT<PhysicalServerSocket, Config>;
 
     public:
-        SocketAcceptor(const std::function<void(SocketConnection*)>& onConnect,
-                       const std::function<void(SocketConnection*)>& onConnected,
-                       const std::function<void(SocketConnection*)>& onDisconnect,
-                       const std::function<void(core::eventreceiver::AcceptEventReceiver*)>& onInitState,
-                       const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
-                       const std::function<std::uint64_t()>& allocateConnectionId,
-                       const std::shared_ptr<Config>& config);
+        SocketAcceptor(
+            const std::function<void(SocketConnection*)>& onConnect,
+            const std::function<void(SocketConnection*)>& onConnected,
+            const std::function<void(SocketConnection*)>& onDisconnect,
+            const std::function<void(core::eventreceiver::AcceptEventReceiver*)>& onInitState,
+            const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
+            const std::function<std::uint64_t()>& allocateConnectionId,
+            const std::shared_ptr<Config>& config,
+            const std::function<bool()>& isFlowTerminated = [] {
+                return false;
+            });
 
         SocketAcceptor(const SocketAcceptor& socketAcceptor);
 
@@ -112,8 +117,19 @@ namespace core::socket::stream {
     protected:
         virtual void useNextSocketAddress() = 0;
 
+        std::shared_ptr<SocketAcceptor> holdForLookup() {
+            observed();
+            return std::shared_ptr<SocketAcceptor>(this, [alive = std::weak_ptr(acceptedSockets)](SocketAcceptor* requester) {
+                if (!alive.expired()) {
+                    requester->unObserved();
+                }
+            });
+        }
+
     private:
         void acceptEvent() final;
+
+        std::shared_ptr<std::list<PhysicalServerSocket>> acceptedSockets = std::make_shared<std::list<PhysicalServerSocket>>();
 
         void unobservedEvent() final;
 
@@ -128,6 +144,7 @@ namespace core::socket::stream {
         std::function<void(SocketConnection*)> onConnect;
         std::function<void(SocketConnection*)> onConnected;
         std::function<void(SocketConnection*)> onDisconnect;
+        std::function<bool()> isFlowTerminated;
         std::function<void(core::eventreceiver::AcceptEventReceiver*)> onInitState;
 
         std::function<void(const SocketAddress&, core::socket::State)> onStatus = nullptr;

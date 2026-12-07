@@ -76,6 +76,8 @@ namespace core::socket::stream::legacy {
 
         // Constructs only; direct callers must call activate() before use.
         SocketConnection(PhysicalSocket&& physicalSocket,
+                         SocketAddress localPeerAddress,
+                         SocketAddress remotePeerAddress,
                          const std::function<void(SocketConnection*)>& onDisconnect,
                          std::uint64_t connectionId,
                          const std::shared_ptr<Config>& config);

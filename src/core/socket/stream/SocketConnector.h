@@ -76,13 +76,17 @@ namespace core::socket::stream {
         using SocketConnection = SocketConnectionT<PhysicalClientSocket, Config>;
 
     public:
-        SocketConnector(const std::function<void(SocketConnection*)>& onConnect,
-                        const std::function<void(SocketConnection*)>& onConnected,
-                        const std::function<void(SocketConnection*)>& onDisconnect,
-                        const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
-                        const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
-                        const std::function<std::uint64_t()>& allocateConnectionId,
-                        const std::shared_ptr<Config>& config);
+        SocketConnector(
+            const std::function<void(SocketConnection*)>& onConnect,
+            const std::function<void(SocketConnection*)>& onConnected,
+            const std::function<void(SocketConnection*)>& onDisconnect,
+            const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
+            const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
+            const std::function<std::uint64_t()>& allocateConnectionId,
+            const std::shared_ptr<Config>& config,
+            const std::function<bool()>& isFlowTerminated = [] {
+                return false;
+            });
 
         SocketConnector(const SocketConnector& socketConnector);
 
@@ -107,6 +111,15 @@ namespace core::socket::stream {
     protected:
         virtual void useNextSocketAddress() = 0;
 
+        std::shared_ptr<SocketConnector> holdForLookup() {
+            observed();
+            return std::shared_ptr<SocketConnector>(this, [alive = std::weak_ptr(resolvingPeer)](SocketConnector* requester) {
+                if (!alive.expired()) {
+                    requester->unObserved();
+                }
+            });
+        }
+
     private:
         static core::socket::State connectErrorState(int errnum);
 
@@ -115,6 +128,9 @@ namespace core::socket::stream {
         void finishAttempt(const char* outcome, const SocketAddress& socketAddress, core::socket::State state);
 
         void connectEvent() final;
+        void establishConnection();
+
+        std::shared_ptr<bool> resolvingPeer = std::make_shared<bool>(false);
 
         void unobservedEvent() final;
         void connectTimeout() final;
@@ -130,6 +146,7 @@ namespace core::socket::stream {
         std::function<void(SocketConnection*)> onConnect;
         std::function<void(SocketConnection*)> onConnected;
         std::function<void(SocketConnection*)> onDisconnect;
+        std::function<bool()> isFlowTerminated;
         std::function<void(core::eventreceiver::ConnectEventReceiver*)> onInitState;
 
         std::function<void(const SocketAddress&, core::socket::State)> onStatus;

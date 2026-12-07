@@ -106,50 +106,10 @@ namespace core::socket::stream {
 
     } // namespace detail
 
-    template <typename SocketAddress, typename PhysicalSocket, typename Config>
-    SocketAddress getLocalSocketAddress(PhysicalSocket& physicalSocket, Config& config, const logger::BoundaryLogger& log) {
-        typename SocketAddress::SockAddr localSockAddr;
-        typename SocketAddress::SockLen localSockAddrLen = sizeof(typename SocketAddress::SockAddr);
-
-        SocketAddress localPeerAddress;
-        if (physicalSocket.getSockName(localSockAddr, localSockAddrLen) == 0) {
-            try {
-                localPeerAddress = config->Local::getSocketAddress(localSockAddr, localSockAddrLen);
-                log.trace("PeerAddress (local): {}", localPeerAddress.toString());
-            } catch (const typename SocketAddress::BadSocketAddress& badSocketAddress) {
-                log.warn("PeerAddress (local): {}", badSocketAddress.what());
-            }
-        } else {
-            const int errnum = errno;
-            log.sysError(logger::LogLevel::Warn, errnum, "PeerAddress (local) not retrievable");
-        }
-
-        return localPeerAddress;
-    }
-
-    template <typename SocketAddress, typename PhysicalSocket, typename Config>
-    SocketAddress getRemoteSocketAddress(PhysicalSocket& physicalSocket, Config& config, const logger::BoundaryLogger& log) {
-        typename SocketAddress::SockAddr remoteSockAddr;
-        typename SocketAddress::SockLen remoteSockAddrLen = sizeof(typename SocketAddress::SockAddr);
-
-        SocketAddress remotePeerAddress;
-        if (physicalSocket.getPeerName(remoteSockAddr, remoteSockAddrLen) == 0) {
-            try {
-                remotePeerAddress = config->Remote::getSocketAddress(remoteSockAddr, remoteSockAddrLen);
-                log.trace("PeerAddress (remote): {}", remotePeerAddress.toString());
-            } catch (const typename SocketAddress::BadSocketAddress& badSocketAddress) {
-                log.warn("PeerAddress (remote): {}", badSocketAddress.what());
-            }
-        } else {
-            const int errnum = errno;
-            log.sysError(logger::LogLevel::Warn, errnum, "PeerAddress (remote) not retrievable");
-        }
-
-        return remotePeerAddress;
-    }
-
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::SocketConnectionT(PhysicalSocket&& physicalSocket,
+                                                                                             SocketAddress localPeerAddress,
+                                                                                             SocketAddress remotePeerAddress,
                                                                                              const std::function<void()>& onDisconnect,
                                                                                              std::uint64_t connectionId,
                                                                                              const std::shared_ptr<Config>& config)
@@ -195,9 +155,11 @@ namespace core::socket::stream {
               detail::writeQueueLowWatermark(*config))
         , physicalSocket(std::move(physicalSocket))
         , onDisconnect(onDisconnect)
-        , localAddress(getLocalSocketAddress<SocketAddress>(this->physicalSocket, config, Super::log()))
-        , remoteAddress(getRemoteSocketAddress<SocketAddress>(this->physicalSocket, config, Super::log()))
+        , localAddress(std::move(localPeerAddress))
+        , remoteAddress(std::move(remotePeerAddress))
         , config(config) {
+        this->log().trace("PeerAddress (local): {}", localAddress.toString());
+        this->log().trace("PeerAddress (remote): {}", remoteAddress.toString());
     }
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>

@@ -100,11 +100,8 @@ namespace net::rc::config {
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress* ConfigAddress<ConfigAddressType>::init() {
-        SocketAddress* socketAddress = new SocketAddress(btAddressOpt->as<std::string>(), channelOpt->as<uint8_t>());
-        socketAddress->init();
-
-        return socketAddress;
+    SocketAddress ConfigAddress<ConfigAddressType>::configuredAddress() const {
+        return SocketAddress(btAddressOpt->as<std::string>(), channelOpt->as<uint8_t>());
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>

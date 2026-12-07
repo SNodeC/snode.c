@@ -70,7 +70,9 @@ namespace net::config {
         virtual ~ConfigAddressBase() = default;
 
     public:
-        SocketAddressT getSocketAddress(const typename SocketAddressT::SockAddr& sockAddr, typename SocketAddressT::SockLen sockAddrLen);
+        void getSocketAddress(const typename SocketAddressT::SockAddr& sockAddr,
+                              typename SocketAddressT::SockLen sockAddrLen,
+                              typename SocketAddressT::Callback callback) const;
     };
 
 } // namespace net::config

@@ -97,9 +97,12 @@ namespace {
         Address address;
         result.expectTrue(address.getInputFd() == -1 && address.getOutputFd() == -1 && address.toString() == "stdio:unspecified",
                           "explicit unspecified initialization");
-        rejected(result, [&] {
-            address.init();
+        int invalidCallbacks = 0;
+        address.resolve([&](const auto&, const auto& state) {
+            ++invalidCallbacks;
+            result.expectTrue(state == core::socket::State::FATAL, "unspecified stdio binding rejected");
         });
+        result.expectEqual(1, invalidCallbacks, "one inline validation result");
         Address::SockAddr raw{};
         raw.header.sa_family = AF_UNSPEC;
         raw.inputFd = -1;
@@ -108,7 +111,10 @@ namespace {
         raw.inputFd = 7;
         raw.outputFd = 8;
         address = Address(raw, sizeof(raw));
-        address.init();
+        address.resolve([&](const auto& resolved, const auto& state) {
+            result.expectTrue(state == core::socket::State::OK, "stdio descriptors resolve inline");
+            address = resolved;
+        });
         result.expectTrue(address.toString(false) == "stdio:input=7,output=8", "raw binding round trip");
         rejected(result, [&] {
             Address invalid(raw, 0);
@@ -132,9 +138,14 @@ namespace {
         config.Local::getAppWithPtr()->parse("--input-fd 9 --output-fd 10 --ownership take");
         result.expectTrue(config.getInputFd() == 9 && config.getOutputFd() == 10 && config.getDescriptorOwnership() == Ownership::TAKE,
                           "CLI overrides API defaults");
+        config.Local::getSocketAddress([&](const auto&, const auto& state) {
+            result.expectTrue(state == core::socket::State::OK, "configured local binding resolves");
+        });
         result.expectTrue(config.Local::getSocketAddress().toString() == "stdio:input=9,output=10", "CLI-backed address resolution");
         raw.inputFd = -1;
-        result.expectTrue(config.Remote::getSocketAddress(raw, sizeof(raw)).toString() == "stdio:unspecified", "non-CLI remote sentinel");
+        config.Remote::getSocketAddress(raw, sizeof(raw), [&](const auto& remote, const auto& state) {
+            result.expectTrue(state == core::socket::State::OK && remote.toString() == "stdio:unspecified", "non-CLI remote sentinel");
+        });
     }
 
     void ownership(tests::support::TestResult& result) {

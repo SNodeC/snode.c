@@ -667,12 +667,45 @@ set_tests_properties(
                77 TIMEOUT 5
 )
 
-snodec_add_test(AddressResolutionPolicyTest AddressResolutionPolicyTest.cpp)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(TEST_CARES REQUIRED IMPORTED_TARGET libcares>=1.18.1)
+add_library(resolver-test-channel OBJECT ResolverTestChannel.cpp)
+target_link_libraries(
+    resolver-test-channel PUBLIC PkgConfig::TEST_CARES ${CMAKE_DL_LIBS}
+)
+add_executable(AddressResolutionPolicyTest AddressResolutionPolicyTest.cpp)
+add_test(
+    NAME AddressResolutionPolicyTest
+    COMMAND
+        ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/resolver_dns.py
+        $<TARGET_FILE:AddressResolutionPolicyTest> resolution
+)
+set_tests_properties(AddressResolutionPolicyTest PROPERTIES TIMEOUT 10)
+add_executable(ResolverEchoTest ResolverEchoTest.cpp)
+target_include_directories(ResolverEchoTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    ResolverEchoTest PRIVATE snodec-test-support snodec::net-in-stream-legacy
+                             resolver-test-channel
+)
+foreach(mode IN ITEMS numeric ptr a)
+    add_test(
+        NAME ResolverEcho-${mode}
+        COMMAND
+            ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/resolver_dns.py
+            $<TARGET_FILE:ResolverEchoTest> ${mode}
+    )
+    set_tests_properties(
+        ResolverEcho-${mode} PROPERTIES TIMEOUT 6 LABELS
+                                        "component;net;resolution"
+    )
+endforeach()
 target_link_libraries(
     AddressResolutionPolicyTest
-    PRIVATE snodec-test-support snodec::net-in-stream-legacy
-            snodec::net-in6-stream-legacy snodec::net-in-stream-tls
-            ${CMAKE_DL_LIBS}
+    PRIVATE resolver-test-channel snodec-test-support
+            snodec::net-in-stream-legacy snodec::net-in6-stream-legacy
+            snodec::net-in-stream-tls ${CMAKE_DL_LIBS}
 )
 target_link_options(AddressResolutionPolicyTest PRIVATE -Wl,--export-dynamic)
 foreach(
@@ -680,6 +713,11 @@ foreach(
     client
     client6
     client-tls
+    dns-timeout
+    tls-config-error
+    idle-channel
+    ptr-burst
+    addrconfig
     server
     server-tls
     retry
@@ -691,14 +729,34 @@ foreach(
     timer
     permanent
 )
-    add_test(NAME AddressResolutionPolicy-${scenario}
-             COMMAND AddressResolutionPolicyTest ${scenario}
+    add_test(
+        NAME AddressResolutionPolicy-${scenario}
+        COMMAND
+            ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/resolver_dns.py
+            $<TARGET_FILE:AddressResolutionPolicyTest> ${scenario}
     )
     set_tests_properties(
         AddressResolutionPolicy-${scenario}
         PROPERTIES TIMEOUT 5 LABELS "component;net;resolution;retry"
     )
 endforeach()
+
+if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
+    foreach(failure IN ITEMS first-registration second-registration)
+        add_test(
+            NAME Resolver-${failure}
+            COMMAND
+                ${Python3_EXECUTABLE} -B
+                ${CMAKE_CURRENT_SOURCE_DIR}/resolver_dns.py
+                $<TARGET_FILE:AddressResolutionPolicyTest> ${failure}
+        )
+        set_tests_properties(
+            Resolver-${failure} PROPERTIES TIMEOUT 5 LABELS
+                                           "component;net;resolution"
+        )
+    endforeach()
+endif()
 
 add_executable(ConnectionActivationTest ConnectionActivationTest.cpp)
 target_link_libraries(
@@ -867,5 +925,54 @@ foreach(family IN ITEMS ipv4 ipv6)
         AcceptedAddress-${family}-default AcceptedAddress-${family}-lookup
         AcceptedAddress-${family}-remote-only OutgoingAddress-${family}-lookup
         PROPERTIES TIMEOUT 5 LABELS "component;net;${family};resolution"
+    )
+endforeach()
+
+add_library(resolver-descriptor-check OBJECT ResolverDescriptorTest.cpp)
+target_compile_definitions(
+    resolver-descriptor-check PRIVATE CARES_NO_DEPRECATED
+)
+target_link_libraries(
+    resolver-descriptor-check PUBLIC snodec-test-support snodec::net-in
+                                     PkgConfig::TEST_CARES ${CMAKE_DL_LIBS}
+)
+foreach(backend IN ITEMS epoll poll select)
+    if(TARGET core-mux-${backend})
+        add_executable(ResolverDescriptor-${backend})
+        target_link_libraries(
+            ResolverDescriptor-${backend} PRIVATE core-mux-${backend}
+                                                  resolver-descriptor-check
+        )
+        target_link_options(
+            ResolverDescriptor-${backend} PRIVATE -Wl,--export-dynamic
+        )
+        add_test(NAME ResolverDescriptor-${backend}
+                 COMMAND ResolverDescriptor-${backend} ${backend}
+        )
+        set_tests_properties(
+            ResolverDescriptor-${backend} PROPERTIES TIMEOUT 5 LABELS
+                                                     "component;net;resolution"
+        )
+    endif()
+endforeach()
+
+add_executable(ResolverLifetimeTest ResolverLifetimeTest.cpp)
+target_include_directories(ResolverLifetimeTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    ResolverLifetimeTest
+    PRIVATE snodec-test-support snodec::net-in-stream-legacy
+            resolver-test-channel
+)
+foreach(mode IN ITEMS shutdown cancel-flow cancel-listen cancel-ptr)
+    add_test(
+        NAME ResolverLifetime-${mode}
+        COMMAND
+            ${Python3_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/resolver_dns.py
+            $<TARGET_FILE:ResolverLifetimeTest> ${mode}
+    )
+    set_tests_properties(
+        ResolverLifetime-${mode} PROPERTIES TIMEOUT 8 LABELS
+                                            "component;net;resolution"
     )
 endforeach()

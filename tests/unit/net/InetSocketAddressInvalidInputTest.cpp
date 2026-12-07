@@ -34,18 +34,18 @@
 
 namespace {
 
-    bool throwsBadSocketAddress(const std::string& host) {
+    bool rejectsNumericHost(const std::string& host) {
         net::in::SocketAddress socketAddress(host, 8080);
 
-        try {
-            socketAddress.init({.aiFlags = AI_NUMERICHOST, .aiSockType = 0, .aiProtocol = 0});
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
-
-        return false;
+        int completions = 0;
+        bool rejected = false;
+        socketAddress.resolve(
+            [&](const auto&, const auto& state) {
+                ++completions;
+                rejected = state == core::socket::State::FATAL;
+            },
+            {.aiFlags = AI_NUMERICHOST});
+        return rejected && completions == 1;
     }
 
 } // namespace
@@ -53,14 +53,14 @@ namespace {
 int main() {
     tests::support::TestResult testResult;
 
-    testResult.expectTrue(throwsBadSocketAddress("not-an-ipv4-address"), "syntactically invalid IPv4 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("256.0.0.1"), "out-of-range IPv4 octet is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress(""), "empty IPv4 host is rejected by numeric init");
+    testResult.expectTrue(rejectsNumericHost("not-an-ipv4-address"), "syntactically invalid IPv4 host is rejected by resolve");
+    testResult.expectTrue(rejectsNumericHost("256.0.0.1"), "out-of-range IPv4 octet is rejected by resolve");
+    testResult.expectTrue(rejectsNumericHost(""), "empty IPv4 host is rejected by numeric lookup");
 
     net::in::SocketAddress socketAddress("127.0.0.1", 8080);
     socketAddress.setHost("300.1.2.3");
     testResult.expectTrue(socketAddress.getHost() == "300.1.2.3", "IPv4 setHost stores invalid input until init validates it");
-    testResult.expectTrue(throwsBadSocketAddress(socketAddress.getHost()), "IPv4 setHost invalid input is rejected by init");
+    testResult.expectTrue(rejectsNumericHost(socketAddress.getHost()), "IPv4 setHost invalid input is rejected by resolve");
 
     const int result = testResult.processResult();
 

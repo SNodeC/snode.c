@@ -86,7 +86,7 @@ namespace net::rc::config {
                       const std::string& addressOptionDescription);
 
     private:
-        SocketAddress* init() final;
+        SocketAddress configuredAddress() const final;
 
     public:
         ConfigAddress* setSocketAddress(const SocketAddress& socketAddress);

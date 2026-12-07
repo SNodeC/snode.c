@@ -43,13 +43,14 @@
 #define NET_IN6_SOCKETADDRESS_H
 
 #include "net/SocketAddress.h" // IWYU pragma: export
-#include "net/in6/SocketAddrInfo.h"
+#include "net/in/SocketAddrInfo.h"
 
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
+#include <memory>
 #include <netinet/in.h>
 #include <string>
 
@@ -62,19 +63,17 @@ namespace net::in6 {
         using Super = net::SocketAddress<sockaddr_in6>;
 
     public:
-        struct Hints {
-            int aiFlags = 0;
-            int aiSockType = 0;
-            int aiProtocol = 0;
-        };
+        using Hints = net::in::SocketAddrInfo::Hints;
+        using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
 
         SocketAddress();
         explicit SocketAddress(const std::string& ipOrHostname);
         explicit SocketAddress(uint16_t port);
         SocketAddress(const std::string& ipOrHostname, uint16_t port);
-        SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen, bool numeric = true);
+        SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
-        void init(const Hints& hints = {.aiFlags = 0, .aiSockType = 0, .aiProtocol = 0});
+        void resolve(Callback callback, Hints hints = {}) const;
+        static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
 
         bool useNext() override;
 
@@ -94,7 +93,8 @@ namespace net::in6 {
 
         std::string canonName;
 
-        SocketAddrInfo socketAddrInfo;
+        std::shared_ptr<const std::vector<sockaddr_storage>> candidates;
+        std::size_t candidateIndex = 0;
     };
 
 } // namespace net::in6

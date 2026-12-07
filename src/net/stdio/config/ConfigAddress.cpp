@@ -59,10 +59,8 @@ namespace net::stdio::config {
         ownershipOpt = addOption("--ownership", "Descriptor ownership", "take|borrow", "take", CLI::IsMember({"take", "borrow"}));
     }
 
-    SocketAddress* ConfigAddress::init() {
-        auto* address = new SocketAddress(getInputFd(), getOutputFd());
-
-        return address;
+    SocketAddress ConfigAddress::configuredAddress() const {
+        return SocketAddress(getInputFd(), getOutputFd());
     }
 
     ConfigAddress* ConfigAddress::setSocketAddress(const SocketAddress& address) {

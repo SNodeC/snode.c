@@ -81,19 +81,8 @@ namespace net::un::config {
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress* ConfigAddress<ConfigAddressType>::init() {
-        SocketAddress* socketAddress = new SocketAddress(sunPathOpt->as<std::string>());
-
-        try {
-            socketAddress->init();
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            delete socketAddress;
-            socketAddress = nullptr;
-
-            throw;
-        }
-
-        return socketAddress;
+    SocketAddress ConfigAddress<ConfigAddressType>::configuredAddress() const {
+        return SocketAddress(sunPathOpt->as<std::string>());
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
