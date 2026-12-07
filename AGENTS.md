@@ -42,3 +42,5 @@ tag also requires explicit approval for that tag and action. Ordinary developmen
 - Include the required examples directly in the README collection, with the code, configuration, prerequisites, run instructions and expected results needed to follow them. Do not delegate required example content to the book repository.
 - Check both link text and destinations before handing off README changes, including generated previews. Preserve one physical source line per prose paragraph.
 - Follow the recorded owner requirements in `local/docs/readme-owner-findings.md` (local, untracked); do not mark pending changes complete merely because they have been recorded.
+
+Hosted CI (mariadb-reliability.yml): runs on every pull request against the merge result with master and again after every push to master, on Ubuntu 24.04 with GCC 13.3 in Debug, and runs ctest twice (flaky detection). Locally run only what it lacks: one Release run with Clang and one ASan/UBSan run per change. No local second run, no local post-merge run.
