@@ -97,6 +97,8 @@ namespace core {
         unsigned long eventCounter = 0;
 
     private:
+        bool isActive(const DescriptorEventReceiver* descriptorEventReceiver) const;
+
         virtual bool muxAdd(DescriptorEventReceiver* descriptorEventReceiver) = 0;
         virtual void muxDel(int fd) = 0;
         virtual void muxOn(DescriptorEventReceiver* descriptorEventReceiver) = 0;
