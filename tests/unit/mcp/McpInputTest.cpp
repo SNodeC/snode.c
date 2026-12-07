@@ -41,8 +41,9 @@
 
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 
+#include "core/EventLoop.h"
+#include "core/EventMultiplexer.h"
 #include "core/SNodeC.h"
-#include "core/timer/Timer.h"
 #include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/server/Reply.h"
@@ -51,13 +52,12 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 #include "utils/Timeval.h"
-
-#include <cmath>
+#include "utils/system/time.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <chrono>
-#include <functional>
+#include <csignal>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -70,6 +70,25 @@
 #include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
+
+namespace {
+    int clockMilliseconds = 1000;
+
+    void advanceMilliseconds(int milliseconds) {
+        clockMilliseconds += milliseconds;
+        sigset_t mask;
+        sigemptyset(&mask);
+        static_cast<void>(core::EventLoop::instance().getEventMultiplexer().tick({}, mask));
+    }
+} // namespace
+
+// Use the framework clock boundary so request budgets and timer dispatch see the same instant.
+namespace utils::system {
+    int gettimeofday(struct timeval* tv, struct timezone*) {
+        *tv = {clockMilliseconds / 1000, (clockMilliseconds % 1000) * 1000};
+        return 0;
+    }
+} // namespace utils::system
 
 using namespace mcp::server;
 
@@ -309,9 +328,6 @@ int main(int argc, char* argv[]) {
                                                   modernTimed = value;
                                               });
     test.expectTrue(modernTimed["result"]["resultType"] == "input_required", "modern input returns during initial dispatch");
-    const auto after = [](double seconds, const std::function<void()>& check) {
-        core::timer::Timer::singleshotTimer(check, utils::Timeval(seconds));
-    };
     const auto answerInput = [&](const std::vector<Json>& messages) {
         const auto& nested = messages.back();
         return nested.value("method", "") == "elicitation/create" && channel->respond(answer(nested.at("id")));
@@ -323,59 +339,47 @@ int main(int argc, char* argv[]) {
 
     std::vector<Json> roundMessages;
     const auto rounds = timed({{"rounds", 2}, {"inputMs", 200}}, 0.05, roundMessages);
-    after(0.12, [&] {
-        test.expectTrue(!rounds->done && answerInput(roundMessages),
-                        "first legacy input completes after exceeding the ordinary work budget");
-        after(0.12, [&] {
-            test.expectTrue(!rounds->done && answerInput(roundMessages), "second legacy round gets a fresh input window");
-            test.expectTrue(rounds->done && roundMessages.back().at("result").at("content").at(0).at("text") == "second",
-                            "two legacy rounds resume and complete with the second round state");
-        });
-    });
+    advanceMilliseconds(120);
+    test.expectTrue(!rounds->done && answerInput(roundMessages), "first legacy input completes after exceeding the ordinary work budget");
+    advanceMilliseconds(120);
+    test.expectTrue(!rounds->done && answerInput(roundMessages), "second legacy round gets a fresh input window");
+    test.expectTrue(rounds->done && roundMessages.back().at("result").at("content").at(0).at("text") == "second",
+                    "two legacy rounds resume and complete with the second round state");
 
     std::vector<Json> expiryMessages;
     const auto inputExpiry = timed({{"inputMs", 200}}, 0.05, expiryMessages);
     const auto expiredInputId = expiryMessages.front().at("id");
-    after(0.10, [&] {
-        test.expectTrue(!inputExpiry->done, "waiting for input can outlive the work deadline");
-    });
-    after(0.29, [&] {
-        test.expectTrue(expiredWith(*inputExpiry, expiryMessages, "Client input timed out") && !channel->respond(answer(expiredInputId)),
-                        "input window expiry identifies the input phase and removes pending input");
-    });
+    advanceMilliseconds(199);
+    test.expectTrue(!inputExpiry->done, "waiting for input can outlive the work deadline");
+    advanceMilliseconds(1);
+    test.expectTrue(expiredWith(*inputExpiry, expiryMessages, "Client input timed out") && !channel->respond(answer(expiredInputId)),
+                    "input window expiry identifies the input phase and removes pending input");
 
     std::vector<Json> shortMessages;
     const auto shortWindow = timed({{"inputMs", 30}}, 0.10, shortMessages);
-    after(0.06, [&] {
-        test.expectTrue(!shortWindow->done && answerInput(shortMessages), "short input timeout does not shorten the original work budget");
-    });
+    advanceMilliseconds(60);
+    test.expectTrue(!shortWindow->done && answerInput(shortMessages), "short input timeout does not shorten the original work budget");
 
     std::vector<Json> restoreMessages;
     const auto restore = timed({{"waitAfter", true}, {"inputMs", 300}}, 0.06, restoreMessages);
-    after(0.10, [&] {
-        test.expectTrue(answerInput(restoreMessages) && !restore->done, "answer after the work deadline resumes a still-running handler");
-        after(0.12, [&] {
-            test.expectTrue(expiredWith(*restore, restoreMessages, "Request deadline exceeded"),
-                            "resumed work expires on the restored work budget");
-        });
-    });
+    advanceMilliseconds(100);
+    test.expectTrue(answerInput(restoreMessages) && !restore->done, "answer after the work deadline resumes a still-running handler");
+    advanceMilliseconds(59);
+    test.expectTrue(!restore->done, "resumed handler retains its remaining work budget");
+    advanceMilliseconds(1);
+    test.expectTrue(expiredWith(*restore, restoreMessages, "Request deadline exceeded"),
+                    "resumed work expires on the restored work budget");
 
     std::vector<Json> earlyMessages;
     const auto early = timed({{"inputMs", 30}}, 0.03, earlyMessages);
     // Leave the scheduled callback in place and move the authoritative deadline past it.
     early->deadline += utils::Timeval(0.12);
-    after(0.08, [&] {
-        test.expectTrue(!early->done, "callback before the authoritative deadline re-arms without cancelling");
-    });
-    after(0.24, [&] {
-        test.expectTrue(expiredWith(*early, earlyMessages, "Client input timed out"),
-                        "re-armed timer cancels after the authoritative deadline");
-    });
+    advanceMilliseconds(30);
+    test.expectTrue(!early->done, "callback before the authoritative deadline re-arms without cancelling");
+    advanceMilliseconds(120);
+    test.expectTrue(expiredWith(*early, earlyMessages, "Client input timed out"),
+                    "re-armed timer cancels after the authoritative deadline");
 
-    after(0.45, [] {
-        core::SNodeC::stop();
-    });
-    test.expectEqual(0, core::SNodeC::start(utils::Timeval(1)), "event loop dispatches the request timers");
-
+    core::SNodeC::free();
     return test.processResult();
 }

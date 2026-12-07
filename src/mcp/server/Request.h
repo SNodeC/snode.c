@@ -95,7 +95,8 @@ namespace mcp::server {
         /// Borrow opaque untrusted state; verify integrity before using it for access/business decisions.
         const std::optional<std::string>& getRequestState() const;
         /// Register on the event loop; late observers run immediately after cancellation.
-        /// Observer exceptions are contained and logged; captures live until termination.
+        /// Server destruction cancels pending tasks synchronously. Referenced state must outlive the callback.
+        /// Observer exceptions are contained and logged.
         void onCancel(OnCancel callback) const;
         /// Emit with shared threshold/rate/size limits; modern requests must opt in through metadata.
         bool log(LogLevel level, Json data, const std::string& logger = {}) const;
