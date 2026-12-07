@@ -45,6 +45,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <array>
+
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace net::l2 {
@@ -73,9 +75,9 @@ namespace net::l2 {
         : net::SocketAddress<SockAddr>(sockAddr, sockAddrLen) {
         psm = btohs(sockAddr.l2_psm);
 
-        char btAddressC[15];
-        ba2str(&sockAddr.l2_bdaddr, btAddressC);
-        btAddress = btAddressC;
+        std::array<char, 18> btAddressC{};
+        ba2str(&sockAddr.l2_bdaddr, btAddressC.data());
+        btAddress = btAddressC.data();
     }
 
     void SocketAddress::resolve(Callback callback) const {

@@ -149,6 +149,11 @@ target_link_libraries(
             snodec::net-stdio
 )
 if(TARGET snodec::net-l2 AND TARGET snodec::net-rc)
+    snodec_add_test(BluetoothNativeAddressTest BluetoothNativeAddressTest.cpp)
+    target_link_libraries(
+        BluetoothNativeAddressTest PRIVATE snodec-test-support snodec::net-l2
+                                           snodec::net-rc
+    )
     target_compile_definitions(
         SocketAddressCallbackTest PRIVATE SNODEC_TEST_BLUETOOTH
     )
