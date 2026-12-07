@@ -80,7 +80,7 @@ namespace net::stdio {
         if (address.sockAddr.inputFd < 0 || address.sockAddr.outputFd < 0) {
             state = core::socket::STATE(core::socket::State::FATAL, EINVAL, "Unspecified stdio descriptors");
         }
-        callback(address, state);
+        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
@@ -91,7 +91,7 @@ namespace net::stdio {
         } catch (const BadSocketAddress& error) {
             state = core::socket::STATE(error.getState(), error.getErrnum(), error.what());
         }
-        callback(address, state);
+        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
     }
 
     SocketAddress& SocketAddress::setInputFd(int inputFd) {

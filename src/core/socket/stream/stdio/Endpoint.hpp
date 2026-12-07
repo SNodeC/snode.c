@@ -59,6 +59,24 @@
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core::socket::stream::stdio {
+    namespace detail {
+        template <typename Action, typename OnError>
+        auto whileEstablishing(const std::shared_ptr<FlowController>& flow, Action action, OnError onError) {
+            return [flow, action = std::move(action), onError = std::move(onError)](const auto&... args) {
+                if (flow->isTerminated()) {
+                    onError(ECANCELED, "Establishment cancelled");
+                } else {
+                    try {
+                        action(args...);
+                    } catch (const std::exception& error) {
+                        onError(EINVAL, error.what());
+                    } catch (...) {
+                        onError(EINVAL, "Endpoint callback failed");
+                    }
+                }
+            };
+        }
+    } // namespace detail
 
     template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
@@ -82,13 +100,14 @@ namespace core::socket::stream::stdio {
                 onStatus(binding, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
                 flow->report({NoChild::Reason::Disabled});
             } else {
-                try {
-                    attempt(endpoint, flow, binding, onStatus);
-                } catch (const std::exception& error) {
-                    reportError(flow, binding, onStatus, EINVAL, error.what());
-                } catch (...) {
-                    reportError(flow, binding, onStatus, EINVAL, "Endpoint callback failed");
-                }
+                detail::whileEstablishing(
+                    flow,
+                    [&] {
+                        attempt(endpoint, flow, binding, onStatus);
+                    },
+                    [&](int error, const char* message) {
+                        reportError(flow, binding, onStatus, error, message);
+                    })();
             }
         });
 
@@ -99,8 +118,15 @@ namespace core::socket::stream::stdio {
         requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
     void Endpoint<Facade, PhysicalSocket, Config, Factory, Args...>::reportError(
         const FlowHandle& flow, const SocketAddress& binding, const StatusCallback& onStatus, int error, const std::string& message) {
-        onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, error, message));
-        flow->reportEstablishment(error);
+        const bool cancelled = error == ECANCELED && flow->isTerminated();
+        if (!cancelled) {
+            onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, error, message));
+        }
+        if (cancelled && flow->childAwaitingReap == nullptr && std::holds_alternative<NoChild>(flow->completion->child)) {
+            flow->report({NoChild::Reason::Cancelled});
+        } else {
+            flow->reportEstablishment(error);
+        }
     }
 
     template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>
@@ -109,51 +135,60 @@ namespace core::socket::stream::stdio {
                                                                                const SocketAddress& binding,
                                                                                PhysicalSocket&& socket,
                                                                                const StatusCallback& onStatus) const {
-        getLocalSocketAddress<SocketAddress>(socket, this->config, flow->log(), [&](const SocketAddress& localAddress) {
-            getRemoteSocketAddress<SocketAddress>(socket, this->config, flow->log(), [&](const SocketAddress& remoteAddress) {
-                auto* candidate = new SocketConnection(
-                    std::move(socket),
-                    localAddress,
-                    remoteAddress,
-                    [context = sharedContext](SocketConnection* ended) {
-                        if (context->onDisconnect) {
-                            context->onDisconnect(ended);
-                        }
-                    },
-                    ++sharedContext->connections,
-                    this->config,
-                    flow);
-                if (candidate->activate([binding, onStatus, flow](int error) {
-                        reportError(flow, binding, onStatus, error, "Endpoint activation");
-                    })) {
-                    try {
-                        if (sharedContext->onConnect) {
-                            sharedContext->onConnect(candidate);
-                        }
-
-                        if (core::SNodeC::state() == core::State::RUNNING && candidate->isActive() && sharedContext->onConnected) {
-                            sharedContext->onConnected(candidate);
-                        }
-
-                        if (core::SNodeC::state() != core::State::RUNNING || !candidate->isActive()) {
-                            throw std::runtime_error("Endpoint closed during establishment");
-                        }
-
-                        auto* protocol = sharedContext->factory->create(candidate);
-                        if (protocol == nullptr) {
-                            throw std::runtime_error("Endpoint factory returned no context");
-                        }
-
-                        candidate->setSocketContext(protocol);
-                    } catch (...) {
-                        candidate->close();
-                        throw;
+        const auto ownedSocket = std::make_shared<PhysicalSocket>(std::move(socket));
+        const auto onError = [flow, binding, onStatus](int error, const char* message) {
+            reportError(flow, binding, onStatus, error, message);
+        };
+        const auto finish = [ownedSocket, config = this->config, context = sharedContext, flow, binding, onStatus](
+                                const SocketAddress& localAddress, const SocketAddress& remoteAddress) {
+            auto* candidate = new SocketConnection(
+                std::move(*ownedSocket),
+                localAddress,
+                remoteAddress,
+                [context](SocketConnection* ended) {
+                    if (context->onDisconnect) {
+                        context->onDisconnect(ended);
                     }
-                    onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
-                    flow->reportEstablishment(0);
+                },
+                ++context->connections,
+                config,
+                flow);
+            if (candidate->activate([binding, onStatus, flow](int error) {
+                    reportError(flow, binding, onStatus, error, "Endpoint activation");
+                })) {
+                try {
+                    if (context->onConnect) {
+                        context->onConnect(candidate);
+                    }
+
+                    if (core::SNodeC::state() == core::State::RUNNING && candidate->isActive() && context->onConnected) {
+                        context->onConnected(candidate);
+                    }
+
+                    if (core::SNodeC::state() != core::State::RUNNING || !candidate->isActive()) {
+                        throw std::runtime_error("Endpoint closed during establishment");
+                    }
+
+                    auto* protocol = context->factory->create(candidate);
+                    if (protocol == nullptr) {
+                        throw std::runtime_error("Endpoint factory returned no context");
+                    }
+
+                    candidate->setSocketContext(protocol);
+                } catch (...) {
+                    candidate->close();
+                    throw;
                 }
-            });
-        });
+                onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+                flow->reportEstablishment(0);
+            }
+        };
+        const auto resolveRemote = [ownedSocket, config = this->config, flow, finish, onError](const SocketAddress& local) {
+            getRemoteSocketAddress<SocketAddress>(
+                *ownedSocket, config, flow->log(), detail::whileEstablishing(flow, std::bind_front(finish, local), onError));
+        };
+        getLocalSocketAddress<SocketAddress>(
+            *ownedSocket, this->config, flow->log(), detail::whileEstablishing(flow, resolveRemote, onError));
     }
 
     template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>

@@ -45,6 +45,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <array>
+
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace net::rc {
@@ -73,9 +75,9 @@ namespace net::rc {
         : net::SocketAddress<SockAddr>(sockAddr, sockAddrLen) {
         channel = sockAddr.rc_channel;
 
-        char btAddressC[15];
-        ba2str(&sockAddr.rc_bdaddr, btAddressC);
-        btAddress = btAddressC;
+        std::array<char, 18> btAddressC{};
+        ba2str(&sockAddr.rc_bdaddr, btAddressC.data());
+        btAddress = btAddressC.data();
     }
 
     void SocketAddress::resolve(Callback callback) const {
@@ -83,11 +85,11 @@ namespace net::rc {
         core::socket::State state = core::socket::STATE_OK;
         address.sockAddr.rc_channel = channel;
         str2ba(btAddress.c_str(), &address.sockAddr.rc_bdaddr);
-        callback(address, state);
+        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
-        callback(SocketAddress(native, length), core::socket::STATE_OK);
+        net::detail::deliverResolved(SocketAddress(native, length), core::socket::STATE_OK, std::move(callback));
     }
 
     SocketAddress& SocketAddress::setBtAddress(const std::string& btAddress) {

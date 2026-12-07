@@ -854,6 +854,7 @@ foreach(
     ITEMS success
           flow
           flow-stop
+          stop-during-resolution
           destroy
           stop
           disabled

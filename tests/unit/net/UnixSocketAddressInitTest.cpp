@@ -40,6 +40,7 @@
  */
 
 #include "net/un/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -65,9 +66,10 @@ int main() {
 
     net::un::SocketAddress socketAddress(path);
     socketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         socketAddress = resolved;
     });
+    tests::support::dispatchTick();
 
     testResult.expectTrue(socketAddress.getSunPath() == path, "initialized Unix-domain path remains configured");
     testResult.expectTrue(socketAddress.toString() == path, "initialized Unix-domain string returns path");
@@ -81,9 +83,10 @@ int main() {
 
     socketAddress.setSunPath(alternatePath);
     socketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         socketAddress = resolved;
     });
+    tests::support::dispatchTick();
 
     testResult.expectTrue(socketAddress.getSunPath() == alternatePath, "reinitialized Unix-domain path is updated");
     testResult.expectTrue(socketAddress.toString() == alternatePath, "reinitialized Unix-domain string returns updated path");
@@ -98,7 +101,8 @@ int main() {
         ++errorCallbacks;
         testResult.expectTrue(state == core::socket::State::FATAL, "too-long Unix-domain path reports a fatal address error");
     });
-    testResult.expectEqual(1, errorCallbacks, "path validation completes inline exactly once");
+    tests::support::dispatchTick();
+    testResult.expectEqual(1, errorCallbacks, "path validation completes exactly once");
 
     const int result = testResult.processResult();
 
