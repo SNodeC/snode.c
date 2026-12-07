@@ -1,3 +1,9 @@
+# SNode.C v4.2.1
+
+## Fixes
+
+- Build with GCC 12 (Debian bookworm): IPv6 scope formatting no longer triggers `-Werror=restrict`. [#358](https://github.com/SNodeC/snode.c/pull/358)
+
 # SNode.C v4.2.0
 
 ## Upgrading from v4.1.1
