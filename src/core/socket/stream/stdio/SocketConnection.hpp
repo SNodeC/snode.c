@@ -55,12 +55,16 @@ namespace core::socket::stream::stdio {
 
     template <typename PhysicalSocket, typename Config>
     SocketConnection<PhysicalSocket, Config>::SocketConnection(PhysicalSocket&& physicalSocket,
+                                                               typename PhysicalSocket::SocketAddress localPeerAddress,
+                                                               typename PhysicalSocket::SocketAddress remotePeerAddress,
                                                                const std::function<void(SocketConnection*)>& onDisconnect,
                                                                std::uint64_t connectionId,
                                                                const std::shared_ptr<Config>& config,
                                                                const std::shared_ptr<FlowController>& flow)
         : Super(
               std::move(physicalSocket),
+              std::move(localPeerAddress),
+              std::move(remotePeerAddress),
               [onDisconnect, this]() {
                   onDisconnect(this);
               },

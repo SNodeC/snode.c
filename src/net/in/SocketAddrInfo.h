@@ -42,35 +42,41 @@
 #ifndef NET_IN_SOCKETADDRINFO_H
 #define NET_IN_SOCKETADDRINFO_H
 
-struct sockaddr_in;
+#include "core/socket/State.h"
 
-#ifndef DOXYGEN_SHOULD_SKIP_THIS
-
-#include "core/system/netdb.h" // IWYU pragma: export
-
-#include <memory>
+#include <functional>
+#include <netdb.h>
 #include <string>
-
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+#include <sys/socket.h>
+#include <vector>
 
 namespace net::in {
 
     class SocketAddrInfo {
     public:
-        SocketAddrInfo() = default;
+        struct Hints {
+            int aiFlags = 0;
+            int aiSockType = 0;
+            int aiProtocol = 0;
+        };
+        struct Result {
+            core::socket::State state(const std::string& endpoint = {}) const;
+            std::vector<sockaddr_storage> addresses;
+            std::string name;
+            int error = 0;
+            int systemError = 0;
+            std::string diagnostic;
+        };
+        using Callback = std::function<void(Result)>;
 
-        int resolve(const std::string& node, const std::string& service, const addrinfo& hints);
-
-        bool useNext();
-
-        sockaddr_in getSockAddr();
-        std::string getCanonName();
-
-        void logAddressInfo();
+        static std::string numeric(const sockaddr& address);
+        static void forward(const std::string& host, unsigned short port, int family, Hints hints, Callback callback);
+        static void reverse(const sockaddr& address, socklen_t length, Callback callback);
 
     private:
-        std::shared_ptr<addrinfo> addrInfo;
-        struct addrinfo* currentAddrInfo = nullptr;
+        class Channel;
+        static Channel& channel();
+        static int addressError(int status);
     };
 
 } // namespace net::in

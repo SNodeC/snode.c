@@ -63,13 +63,19 @@ int main() {
 
     net::un::SocketAddress pathSocketAddress(path);
     testResult.expectTrue(pathSocketAddress.getSunPath() == path, "Unix-domain path constructor stores path");
-    pathSocketAddress.init();
+    pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        pathSocketAddress = resolved;
+    });
     testResult.expectTrue(pathSocketAddress.toString() == path, "initialized Unix-domain string includes path");
     testResult.expectTrue(pathSocketAddress.toString(false) == path, "compact initialized Unix-domain string includes path");
 
     pathSocketAddress.setSunPath(alternatePath);
     testResult.expectTrue(pathSocketAddress.getSunPath() == alternatePath, "Unix-domain setSunPath updates path");
-    pathSocketAddress.init();
+    pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        pathSocketAddress = resolved;
+    });
     testResult.expectTrue(pathSocketAddress.toString() == alternatePath, "reinitialized Unix-domain string includes updated path");
     testResult.expectTrue(pathSocketAddress.toString(false) == alternatePath,
                           "compact reinitialized Unix-domain string includes updated path");

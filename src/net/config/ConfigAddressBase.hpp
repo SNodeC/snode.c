@@ -41,6 +41,8 @@
 
 #include "net/config/ConfigAddressBase.h"
 
+#include <utility>
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -58,9 +60,10 @@ namespace net::config {
     }
 
     template <typename SocketAddress>
-    SocketAddress ConfigAddressBase<SocketAddress>::getSocketAddress(const typename SocketAddress::SockAddr& sockAddr,
-                                                                     typename SocketAddress::SockLen sockAddrLen) {
-        return SocketAddress(sockAddr, sockAddrLen);
+    void ConfigAddressBase<SocketAddress>::getSocketAddress(const typename SocketAddress::SockAddr& sockAddr,
+                                                            typename SocketAddress::SockLen sockAddrLen,
+                                                            typename SocketAddress::Callback callback) const {
+        SocketAddress::resolve(sockAddr, sockAddrLen, false, std::move(callback));
     }
 
 } // namespace net::config

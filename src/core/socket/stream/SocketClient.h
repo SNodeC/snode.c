@@ -282,7 +282,10 @@ namespace core::socket::stream {
                                 [sharedContext]() {
                                     return sharedContext->allocateConnectionId();
                                 },
-                                config);
+                                config,
+                                [flow] {
+                                    return flow->isTerminated();
+                                });
                         }
                     } else {
                         log.critical("required");

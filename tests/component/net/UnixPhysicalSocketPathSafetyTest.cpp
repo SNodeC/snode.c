@@ -73,7 +73,12 @@ namespace {
         }
 
         net::un::SocketAddress address(path);
-        address.init();
+        address.resolve([&](const auto& resolved, const auto& state) {
+            if (state != core::socket::State::OK) {
+                throw std::runtime_error(state.what());
+            }
+            address = resolved;
+        });
         const bool bound = ::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) == 0;
         ::close(fd);
 
@@ -87,7 +92,12 @@ namespace {
         }
 
         net::un::SocketAddress address(path);
-        address.init();
+        address.resolve([&](const auto& resolved, const auto& state) {
+            if (state != core::socket::State::OK) {
+                throw std::runtime_error(state.what());
+            }
+            address = resolved;
+        });
         if (::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) != 0 || (listen && ::listen(fd, 4) != 0)) {
             ::close(fd);
             return -1;
@@ -105,7 +115,12 @@ namespace {
 
     int bindPhysicalSocket(net::un::phy::stream::PhysicalSocketServer& socket, const std::string& path) {
         net::un::SocketAddress address(path);
-        address.init();
+        address.resolve([&](const auto& resolved, const auto& state) {
+            if (state != core::socket::State::OK) {
+                throw std::runtime_error(state.what());
+            }
+            address = resolved;
+        });
 
         return socket.bind(address);
     }

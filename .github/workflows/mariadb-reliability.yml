@@ -16,7 +16,7 @@ jobs:
       - name: Install build and disposable database dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libssl-dev nlohmann-json3-dev libmagic-dev libbluetooth-dev libmariadb-dev libncurses-dev libpcre2-dev mariadb-server
+          sudo apt-get install -y ninja-build libssl-dev libc-ares-dev nlohmann-json3-dev libmagic-dev libbluetooth-dev libmariadb-dev libncurses-dev libpcre2-dev mariadb-server
       - name: Configure and build
         run: |
           mkdir -p "${{ runner.temp }}/snodec-reliability/tmp"

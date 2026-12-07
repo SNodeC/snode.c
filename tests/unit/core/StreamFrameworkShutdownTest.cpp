@@ -247,17 +247,9 @@ namespace {
         TestSocketAddress address;
     };
 
-    struct TestLocalConfig {
-        static TestSocketAddress getSocketAddress(const sockaddr_storage&, socklen_t) {
-            return {};
-        }
-    };
+    struct TestLocalConfig {};
 
-    struct TestRemoteConfig {
-        static TestSocketAddress getSocketAddress(const sockaddr_storage&, socklen_t) {
-            return {};
-        }
-    };
+    struct TestRemoteConfig {};
 
     class TestConfig
         : public net::config::ConfigInstance
@@ -334,6 +326,8 @@ namespace {
                        LifecycleState& state)
             : Super(
                   std::move(physicalSocket),
+                  TestSocketAddress{},
+                  TestSocketAddress{},
                   [this, onDisconnect]() {
                       onDisconnect(this);
                   },

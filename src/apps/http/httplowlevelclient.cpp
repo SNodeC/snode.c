@@ -282,33 +282,38 @@ namespace legacy {
                 snode::log::application().debug() << "\tClient: " << socketConnection->getLocalAddress().toString();
             });
 
-        SocketAddress remoteAddress("localhost", 8080);
+        const SocketAddress remoteAddress("localhost", 8080);
+        remoteAddress.resolve([legacyClient](const SocketAddress& resolved, const core::socket::State& lookupState) {
+            if (lookupState == core::socket::State::OK) {
+                snode::log::application().debug() << "###############': " << resolved.getCanonName();
+                snode::log::application().debug() << "###############': " << resolved.toString();
 
-        remoteAddress.init();
-
-        snode::log::application().debug() << "###############': " << remoteAddress.getCanonName();
-        snode::log::application().debug() << "###############': " << remoteAddress.toString();
-
-        legacyClient.connect(
-            remoteAddress,
-            [instanceName = legacyClient.getConfig()->getInstanceName()](
-                const tls::SocketAddress& socketAddress,
-                const core::socket::State& state) { // example.com:81 simulate connnect timeout
-                switch (state) {
-                    case core::socket::State::OK:
-                        snode::log::application().info() << instanceName << ": connected to '" << socketAddress.toString() << "'";
-                        break;
-                    case core::socket::State::DISABLED:
-                        snode::log::application().info() << instanceName << ": disabled";
-                        break;
-                    case core::socket::State::ERROR:
-                        snode::log::application().error() << instanceName << ": " << socketAddress.toString() << ": " << state.what();
-                        break;
-                    case core::socket::State::FATAL:
-                        snode::log::application().critical() << instanceName << ": " << socketAddress.toString() << ": " << state.what();
-                        break;
-                }
-            });
+                legacyClient.connect(resolved,
+                                     [instanceName = legacyClient.getConfig()->getInstanceName()](
+                                         const tls::SocketAddress& socketAddress,
+                                         const core::socket::State& state) { // example.com:81 simulate connnect timeout
+                                         switch (state) {
+                                             case core::socket::State::OK:
+                                                 snode::log::application().info()
+                                                     << instanceName << ": connected to '" << socketAddress.toString() << "'";
+                                                 break;
+                                             case core::socket::State::DISABLED:
+                                                 snode::log::application().info() << instanceName << ": disabled";
+                                                 break;
+                                             case core::socket::State::ERROR:
+                                                 snode::log::application().error()
+                                                     << instanceName << ": " << socketAddress.toString() << ": " << state.what();
+                                                 break;
+                                             case core::socket::State::FATAL:
+                                                 snode::log::application().critical()
+                                                     << instanceName << ": " << socketAddress.toString() << ": " << state.what();
+                                                 break;
+                                         }
+                                     });
+            } else {
+                snode::log::application().error() << lookupState.what();
+            }
+        });
 
         return legacyClient;
     }

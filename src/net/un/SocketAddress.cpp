@@ -68,19 +68,25 @@ namespace net::un {
         , sunPath(sockAddr.sun_path) {
     }
 
-    void SocketAddress::init() {
-        if (sunPath.length() < sizeof(sockAddr.sun_path)) {
+    void SocketAddress::resolve(Callback callback) const {
+        SocketAddress address = *this;
+        core::socket::State state = core::socket::STATE_OK;
+        if (sunPath.length() < sizeof(address.sockAddr.sun_path)) {
             const std::size_t len = sunPath.length();
-            std::memcpy(sockAddr.sun_path, sunPath.data(), len);
-            sockAddr.sun_path[len] = 0;
-            sockAddrLen = static_cast<SockLen>(offsetof(sockaddr_un, sun_path) + len + 1);
+            std::memcpy(address.sockAddr.sun_path, sunPath.data(), len);
+            address.sockAddr.sun_path[len] = 0;
+            address.sockAddrLen = static_cast<SockLen>(offsetof(sockaddr_un, sun_path) + len + 1);
         } else {
-            throw core::socket::SocketAddress::BadSocketAddress(
-                core::socket::STATE_FATAL,
-                "Unix-Domain error sun-path to long: Lenght is = " + std::to_string(sunPath.length()) +
-                    ", should be: " + std::to_string(sizeof(sockAddr.sun_path) - 1),
-                EINVAL);
+            state = core::socket::STATE(core::socket::State::FATAL,
+                                        EINVAL,
+                                        "Unix-Domain error sun-path to long: Lenght is = " + std::to_string(sunPath.length()) +
+                                            ", should be: " + std::to_string(sizeof(address.sockAddr.sun_path) - 1));
         }
+        callback(address, state);
+    }
+
+    void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
+        callback(SocketAddress(native, length), core::socket::STATE_OK);
     }
 
     SocketAddress& SocketAddress::setSunPath(const std::string& sunPath) {

@@ -42,6 +42,8 @@
 #ifndef NET_CONFIG_CONFIGADDRESS_HPP
 #define NET_CONFIG_CONFIGADDRESS_HPP
 
+#include "core/State.h"
+#include "core/socket/State.h"
 #include "net/config/ConfigAddress.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -63,25 +65,45 @@ namespace net::config {
     }
 
     template <typename SocketAddress>
-    ConfigAddress<SocketAddress>::~ConfigAddress() {
-        delete socketAddress;
+    SocketAddress ConfigAddress<SocketAddress>::getSocketAddress() const {
+        return cache->resolved ? *cache->resolved : configuredAddress();
     }
 
     template <typename SocketAddress>
-    SocketAddress& ConfigAddress<SocketAddress>::getSocketAddress() {
-        if (socketAddress == nullptr) {
-            socketAddress = init();
-        }
+    void ConfigAddress<SocketAddress>::resolve(typename SocketAddress::Callback callback) {
+        configuredAddress().resolve(std::move(callback));
+    }
 
-        return *socketAddress;
+    template <typename SocketAddress>
+    void ConfigAddress<SocketAddress>::getSocketAddress(typename SocketAddress::Callback callback) {
+        if (cache->resolved) {
+            const auto address = *cache->resolved;
+            callback(address, core::socket::STATE_OK);
+        } else if (const auto pending = cache->pending.lock()) {
+            pending->push_back(std::move(callback));
+        } else {
+            auto callbacks = std::make_shared<Callbacks>();
+            callbacks->push_back(std::move(callback));
+            cache->pending = callbacks;
+            resolve([generation = std::weak_ptr(cache), callbacks](const SocketAddress& address, const auto& state) {
+                if (const auto current = generation.lock()) {
+                    current->pending.reset();
+                    if (state == core::socket::State::OK) {
+                        current->resolved = address;
+                    }
+                }
+                for (const auto& notify : *callbacks) {
+                    if (!generation.expired() && core::eventLoopState() != core::State::STOPPING) {
+                        notify(address, state);
+                    }
+                }
+            });
+        }
     }
 
     template <typename SocketAddress>
     void ConfigAddress<SocketAddress>::renew() {
-        if (socketAddress != nullptr) {
-            delete socketAddress;
-            socketAddress = nullptr;
-        }
+        cache = std::make_shared<Cache>();
     }
 
 } // namespace net::config

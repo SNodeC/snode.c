@@ -69,23 +69,17 @@ namespace net::in6::config {
         , ConfigAddressType<net::in6::SocketAddress>(this) {
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name (reverse lookup)",
             "BOOL",
             XSTR(IN6_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress ConfigAddressReverse<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
-                                                                            SocketAddress::SockLen sockAddrLen) {
-        SocketAddress socketAddress;
-        try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
-        } catch (const SocketAddress::BadSocketAddress&) {
-            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-        }
-
-        return socketAddress;
+    void ConfigAddressReverse<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
+                                                                   SocketAddress::SockLen sockAddrLen,
+                                                                   SocketAddress::Callback callback) const {
+        SocketAddress::resolve(sockAddr, sockAddrLen, getReverseLookup(), std::move(callback));
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
@@ -129,7 +123,7 @@ namespace net::in6::config {
 
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name (reverse lookup)",
             "BOOL",
             XSTR(IN6_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
@@ -143,35 +137,24 @@ namespace net::in6::config {
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress* ConfigAddress<ConfigAddressType>::init() {
-        SocketAddress* socketAddress = new SocketAddress(hostOpt->as<std::string>(), portOpt->as<uint16_t>());
-
-        try {
-            socketAddress->init({.aiFlags = (aiFlags & ~AI_NUMERICHOST) | (numericOpt->as<bool>() ? AI_NUMERICHOST : 0) |
-                                            (getIpv4Mapped() ? AI_V4MAPPED : 0),
-                                 .aiSockType = aiSockType,
-                                 .aiProtocol = aiProtocol});
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            delete socketAddress;
-            socketAddress = nullptr;
-
-            throw;
-        }
-
-        return socketAddress;
+    SocketAddress ConfigAddress<ConfigAddressType>::configuredAddress() const {
+        return SocketAddress(hostOpt->as<std::string>(), portOpt->as<uint16_t>());
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress ConfigAddress<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
-                                                                     SocketAddress::SockLen sockAddrLen) {
-        SocketAddress socketAddress;
-        try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
-        } catch (const SocketAddress::BadSocketAddress&) {
-            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-        }
+    void ConfigAddress<ConfigAddressType>::resolve(SocketAddress::Callback callback) {
+        configuredAddress().resolve(
+            std::move(callback),
+            {.aiFlags = (aiFlags & ~AI_NUMERICHOST) | (numericOpt->as<bool>() ? AI_NUMERICHOST : 0) | (getIpv4Mapped() ? AI_V4MAPPED : 0),
+             .aiSockType = aiSockType,
+             .aiProtocol = aiProtocol});
+    }
 
-        return socketAddress;
+    template <template <typename SocketAddress> typename ConfigAddressType>
+    void ConfigAddress<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
+                                                            SocketAddress::SockLen sockAddrLen,
+                                                            SocketAddress::Callback callback) const {
+        SocketAddress::resolve(sockAddr, sockAddrLen, getReverseLookup(), std::move(callback));
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>

@@ -70,14 +70,18 @@ namespace core::socket::stream::tls {
 
         using Super::config;
 
-        SocketConnector(const std::shared_ptr<core::socket::stream::SocketContextFactory>& socketContextFactory,
-                        const std::function<void(SocketConnection*)>& onConnect,
-                        const std::function<void(SocketConnection*)>& onConnected,
-                        const std::function<void(SocketConnection*)>& onDisconnect,
-                        const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
-                        const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
-                        const std::function<std::uint64_t()>& allocateConnectionId,
-                        const std::shared_ptr<Config>& config);
+        SocketConnector(
+            const std::shared_ptr<core::socket::stream::SocketContextFactory>& socketContextFactory,
+            const std::function<void(SocketConnection*)>& onConnect,
+            const std::function<void(SocketConnection*)>& onConnected,
+            const std::function<void(SocketConnection*)>& onDisconnect,
+            const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
+            const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
+            const std::function<std::uint64_t()>& allocateConnectionId,
+            const std::shared_ptr<Config>& config,
+            const std::function<bool()>& isFlowTerminated = [] {
+                return false;
+            });
 
         SocketConnector(const SocketConnector& socketConnector);
 

@@ -73,70 +73,50 @@ namespace net::in {
         setPort(port);
     }
 
-    SocketAddress::SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen, bool numeric)
-        : net::SocketAddress<SockAddr>(sockAddr, sockAddrLen) {
-        char hostC[NI_MAXHOST];
-        char servC[NI_MAXSERV];
-        std::memset(hostC, 0, NI_MAXHOST);
-        std::memset(servC, 0, NI_MAXSERV);
-
-        const int aiErrCode = core::system::getnameinfo(reinterpret_cast<const sockaddr*>(&sockAddr),
-                                                        sizeof(sockAddr),
-                                                        hostC,
-                                                        NI_MAXHOST,
-                                                        servC,
-                                                        NI_MAXSERV,
-                                                        NI_NUMERICSERV | (numeric ? NI_NUMERICHOST : NI_NAMEREQD));
-        if (aiErrCode == 0) {
-            this->host = hostC;
-            this->port = (servC[0] != '\0') ? static_cast<uint16_t>(std::stoul(servC)) : 0;
-        } else {
-            core::socket::State state = core::socket::STATE_OK;
-            switch (aiErrCode) {
-                case EAI_AGAIN:
-                case EAI_MEMORY:
-                    state = core::socket::STATE_ERROR;
-                    break;
-                default:
-                    state = core::socket::STATE_FATAL;
-                    break;
-            }
-
-            throw core::socket::SocketAddress::BadSocketAddress(
-                state, aiErrCode == EAI_SYSTEM ? strerror(errno) : gai_strerror(aiErrCode), aiErrCode == EAI_SYSTEM ? errno : aiErrCode);
+    SocketAddress::SocketAddress(const SockAddr& native, SockLen length)
+        : Super(native, length) {
+        // The resolver receives the complete native structure, independently of its stored length.
+        if (native.sin_family != AF_INET && (native.sin_family != AF_INET6 || sizeof(native) < sizeof(sockaddr_in6))) {
+            throw BadSocketAddress(core::socket::STATE_FATAL, gai_strerror(EAI_FAMILY), EAI_FAMILY);
         }
+        host = net::in::SocketAddrInfo::numeric(reinterpret_cast<const sockaddr&>(native));
+        port = ntohs(native.sin_port);
     }
 
-    void SocketAddress::init(const Hints& hints) {
-        addrinfo addrInfoHints{};
+    void SocketAddress::resolve(Callback callback, Hints hints) const {
+        net::in::SocketAddrInfo::forward(
+            host, port, AF_INET, hints, [address = *this, callback = std::move(callback)](net::in::SocketAddrInfo::Result result) mutable {
+                if (!result.error) {
+                    address.candidates = std::make_shared<const std::vector<sockaddr_storage>>(std::move(result.addresses));
+                    address.candidateIndex = 0;
+                    std::memcpy(&address.sockAddr, &address.candidates->front(), sizeof(address.sockAddr));
+                    address.canonName = std::move(result.name);
+                }
+                callback(address, result.state(result.error ? address.toString(false) + ": " : std::string{}));
+            });
+    }
 
-        addrInfoHints.ai_family = Super::getAddressFamily();
-        // Explicit-family resolution must also work with loopback-only interfaces.
-        addrInfoHints.ai_flags = hints.aiFlags | AI_CANONNAME;
-        addrInfoHints.ai_socktype = hints.aiSockType;
-        addrInfoHints.ai_protocol = hints.aiProtocol;
+    void SocketAddress::resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback) {
+        SocketAddress address;
+        core::socket::State state = core::socket::STATE_OK;
+        try {
+            address = SocketAddress(native, length);
+        } catch (const BadSocketAddress& error) {
+            state = core::socket::STATE(error.getState(), error.getErrnum(), error.what());
+        }
 
-        const int aiErrCode = socketAddrInfo.resolve(host, std::to_string(port), addrInfoHints);
-        if (aiErrCode == 0) {
-            sockAddr = socketAddrInfo.getSockAddr();
-            canonName = socketAddrInfo.getCanonName();
+        if (state == core::socket::State::OK && reverseLookup) {
+            net::in::SocketAddrInfo::reverse(
+                reinterpret_cast<const sockaddr&>(native),
+                sizeof(native),
+                [address = std::move(address), callback = std::move(callback)](net::in::SocketAddrInfo::Result result) mutable {
+                    if (!result.error) {
+                        address.host = std::move(result.name);
+                    }
+                    callback(address, core::socket::STATE_OK);
+                });
         } else {
-            core::socket::State state = core::socket::STATE_OK;
-
-            switch (aiErrCode) {
-                case EAI_AGAIN:
-                case EAI_MEMORY:
-                    state = core::socket::STATE_ERROR;
-                    break;
-                default:
-                    state = core::socket::STATE_FATAL;
-                    break;
-            }
-
-            throw core::socket::SocketAddress::BadSocketAddress(state,
-                                                                host + ":" + std::to_string(port) + ": " +
-                                                                    (aiErrCode == EAI_SYSTEM ? strerror(errno) : gai_strerror(aiErrCode)),
-                                                                (aiErrCode == EAI_SYSTEM ? errno : aiErrCode));
+            callback(address, state);
         }
     }
 
@@ -170,13 +150,12 @@ namespace net::in {
     }
 
     bool SocketAddress::useNext() {
-        const bool useNext = socketAddrInfo.useNext();
-
-        if (useNext) {
-            sockAddr = socketAddrInfo.getSockAddr();
+        const bool available = candidates && candidateIndex + 1 < candidates->size();
+        if (available) {
+            ++candidateIndex;
+            std::memcpy(&sockAddr, &(*candidates)[candidateIndex], sizeof(sockAddr));
         }
-
-        return useNext;
+        return available;
     }
 
 } // namespace net::in

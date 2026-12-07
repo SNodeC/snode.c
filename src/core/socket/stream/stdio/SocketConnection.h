@@ -66,6 +66,8 @@ namespace core::socket::stream::stdio {
     public:
         /// Construct only; call activate once and never use the pointer after false.
         SocketConnection(PhysicalSocket&& physicalSocket,
+                         typename PhysicalSocket::SocketAddress localPeerAddress,
+                         typename PhysicalSocket::SocketAddress remotePeerAddress,
                          const std::function<void(SocketConnection*)>& onDisconnect,
                          std::uint64_t connectionId,
                          const std::shared_ptr<Config>& config,

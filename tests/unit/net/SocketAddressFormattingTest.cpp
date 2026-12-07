@@ -48,7 +48,10 @@ int main() {
     testResult.expectTrue(ipv6SocketAddress.getHost() == "::1", "formatting leaves resolver host unbracketed");
 
     net::un::SocketAddress unixSocketAddress("/tmp/snodec-format-test.sock");
-    unixSocketAddress.init();
+    unixSocketAddress.resolve([&](const auto& resolved, const auto& state) {
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        unixSocketAddress = resolved;
+    });
     testResult.expectTrue(unixSocketAddress.toString() == "/tmp/snodec-format-test.sock", "Unix-domain address formats as path");
     testResult.expectTrue(unixSocketAddress.toString(false) == "/tmp/snodec-format-test.sock",
                           "compact Unix-domain address formats as path");

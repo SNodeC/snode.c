@@ -43,7 +43,8 @@
 #define CORE_SOCKET_STREAM_STDIO_ENDPOINT_HPP
 
 #include "core/SNodeC.h"
-#include "core/socket/Socket.hpp"                        // IWYU pragma: export
+#include "core/socket/Socket.hpp" // IWYU pragma: export
+#include "core/socket/stream/SocketAddresses.hpp"
 #include "core/socket/stream/stdio/Endpoint.h"           // IWYU pragma: export
 #include "core/socket/stream/stdio/SocketConnection.hpp" // IWYU pragma: export
 
@@ -108,45 +109,51 @@ namespace core::socket::stream::stdio {
                                                                                const SocketAddress& binding,
                                                                                PhysicalSocket&& socket,
                                                                                const StatusCallback& onStatus) const {
-        auto* candidate = new SocketConnection(
-            std::move(socket),
-            [context = sharedContext](SocketConnection* ended) {
-                if (context->onDisconnect) {
-                    context->onDisconnect(ended);
-                }
-            },
-            ++sharedContext->connections,
-            this->config,
-            flow);
-        if (candidate->activate([binding, onStatus, flow](int error) {
-                reportError(flow, binding, onStatus, error, "Endpoint activation");
-            })) {
-            try {
-                if (sharedContext->onConnect) {
-                    sharedContext->onConnect(candidate);
-                }
+        getLocalSocketAddress<SocketAddress>(socket, this->config, flow->log(), [&](const SocketAddress& localAddress) {
+            getRemoteSocketAddress<SocketAddress>(socket, this->config, flow->log(), [&](const SocketAddress& remoteAddress) {
+                auto* candidate = new SocketConnection(
+                    std::move(socket),
+                    localAddress,
+                    remoteAddress,
+                    [context = sharedContext](SocketConnection* ended) {
+                        if (context->onDisconnect) {
+                            context->onDisconnect(ended);
+                        }
+                    },
+                    ++sharedContext->connections,
+                    this->config,
+                    flow);
+                if (candidate->activate([binding, onStatus, flow](int error) {
+                        reportError(flow, binding, onStatus, error, "Endpoint activation");
+                    })) {
+                    try {
+                        if (sharedContext->onConnect) {
+                            sharedContext->onConnect(candidate);
+                        }
 
-                if (core::SNodeC::state() == core::State::RUNNING && candidate->isActive() && sharedContext->onConnected) {
-                    sharedContext->onConnected(candidate);
-                }
+                        if (core::SNodeC::state() == core::State::RUNNING && candidate->isActive() && sharedContext->onConnected) {
+                            sharedContext->onConnected(candidate);
+                        }
 
-                if (core::SNodeC::state() != core::State::RUNNING || !candidate->isActive()) {
-                    throw std::runtime_error("Endpoint closed during establishment");
-                }
+                        if (core::SNodeC::state() != core::State::RUNNING || !candidate->isActive()) {
+                            throw std::runtime_error("Endpoint closed during establishment");
+                        }
 
-                auto* protocol = sharedContext->factory->create(candidate);
-                if (protocol == nullptr) {
-                    throw std::runtime_error("Endpoint factory returned no context");
-                }
+                        auto* protocol = sharedContext->factory->create(candidate);
+                        if (protocol == nullptr) {
+                            throw std::runtime_error("Endpoint factory returned no context");
+                        }
 
-                candidate->setSocketContext(protocol);
-            } catch (...) {
-                candidate->close();
-                throw;
-            }
-            onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
-            flow->reportEstablishment(0);
-        }
+                        candidate->setSocketContext(protocol);
+                    } catch (...) {
+                        candidate->close();
+                        throw;
+                    }
+                    onStatus(binding, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+                    flow->reportEstablishment(0);
+                }
+            });
+        });
     }
 
     template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>

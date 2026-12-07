@@ -65,7 +65,8 @@ namespace core::socket::stream::tls {
         const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
         const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
         const std::function<std::uint64_t()>& allocateConnectionId,
-        const std::shared_ptr<Config>& config)
+        const std::shared_ptr<Config>& config,
+        const std::function<bool()>& isFlowTerminated)
         : Super(
               [onConnect, config](SocketConnection* socketConnection) { // onConnect
                   onConnect(socketConnection);
@@ -116,7 +117,8 @@ namespace core::socket::stream::tls {
               onInitState,
               onStatus,
               allocateConnectionId,
-              config) {
+              config,
+              isFlowTerminated) {
         if (core::eventLoopState() == core::State::RUNNING) {
             init();
         } else {

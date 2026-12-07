@@ -44,6 +44,8 @@
 
 #include "net/SocketAddress.h" // IWYU pragma: export
 
+#include <functional>
+
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -84,7 +86,9 @@ namespace net::stdio {
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
         /// Reject unspecified or negative descriptor bindings; performs no descriptor I/O.
-        void init();
+        using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
+        void resolve(Callback callback) const;
+        static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
         /// Update the non-owning input binding.
         SocketAddress& setInputFd(int inputFd);
         /// Return the input binding, including -1 for the unspecified address.

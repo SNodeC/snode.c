@@ -192,7 +192,8 @@ int main(int argc, char* argv[]) {
         ::close(handles[1]);
     }
 
-    auto* parent = new Connection(Physical(net::stdio::SocketAddress(input, output)), onDisconnect, 1, config);
+    const net::stdio::SocketAddress parentLocal(input, output);
+    auto* parent = new Connection(Physical(parentLocal), parentLocal, {}, onDisconnect, 1, config);
     const bool parentActive = parent->activate();
     result.expectTrue(parentActive, "activate initiator");
     if (parentActive) {
@@ -200,7 +201,8 @@ int main(int argc, char* argv[]) {
     }
 
     if (mode != "epipe") {
-        auto* child = new Connection(Physical(net::stdio::SocketAddress(handles[2], handles[1])), onDisconnect, 2, config);
+        const net::stdio::SocketAddress childLocal(handles[2], handles[1]);
+        auto* child = new Connection(Physical(childLocal), childLocal, {}, onDisconnect, 2, config);
         const bool childActive = child->activate();
         result.expectTrue(childActive, "activate EOF-driven filter");
         if (childActive) {

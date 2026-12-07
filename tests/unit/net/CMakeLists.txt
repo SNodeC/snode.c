@@ -141,3 +141,18 @@ set_tests_properties(
     SocketAddressFormattingTest PROPERTIES LABELS "unit;net;address;format"
                                            TIMEOUT 5
 )
+
+snodec_add_test(SocketAddressCallbackTest SocketAddressCallbackTest.cpp)
+target_link_libraries(
+    SocketAddressCallbackTest
+    PRIVATE snodec-test-support snodec::net-in snodec::net-in6 snodec::net-un
+            snodec::net-stdio
+)
+if(TARGET snodec::net-l2 AND TARGET snodec::net-rc)
+    target_compile_definitions(
+        SocketAddressCallbackTest PRIVATE SNODEC_TEST_BLUETOOTH
+    )
+    target_link_libraries(
+        SocketAddressCallbackTest PRIVATE snodec::net-l2 snodec::net-rc
+    )
+endif()

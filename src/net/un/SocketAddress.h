@@ -44,6 +44,8 @@
 
 #include "net/SocketAddress.h" // IWYU pragma: export
 
+#include <functional>
+
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -64,7 +66,9 @@ namespace net::un {
         explicit SocketAddress(const std::string& sunPath);
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
-        void init();
+        using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
+        void resolve(Callback callback) const;
+        static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
 
         SocketAddress& setSunPath(const std::string& sunPath);
         std::string getSunPath() const;
