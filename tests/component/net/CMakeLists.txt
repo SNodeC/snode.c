@@ -924,21 +924,26 @@ foreach(family IN ITEMS ipv4 ipv6)
     )
 endforeach()
 
-add_executable(ResolverDescriptorTest ResolverDescriptorTest.cpp)
-target_compile_definitions(ResolverDescriptorTest PRIVATE CARES_NO_DEPRECATED)
-target_link_libraries(
-    ResolverDescriptorTest PRIVATE snodec-test-support snodec::net-in
-                                   PkgConfig::TEST_CARES ${CMAKE_DL_LIBS}
+add_library(resolver-descriptor-check OBJECT ResolverDescriptorTest.cpp)
+target_compile_definitions(
+    resolver-descriptor-check PRIVATE CARES_NO_DEPRECATED
 )
-target_link_options(ResolverDescriptorTest PRIVATE -Wl,--export-dynamic)
+target_link_libraries(
+    resolver-descriptor-check PUBLIC snodec-test-support snodec::net-in
+                                     PkgConfig::TEST_CARES ${CMAKE_DL_LIBS}
+)
 foreach(backend IN ITEMS epoll poll select)
     if(TARGET core-mux-${backend})
-        add_test(
-            NAME ResolverDescriptor-${backend}
-            COMMAND
-                ${CMAKE_COMMAND} -E env
-                LD_PRELOAD=$<TARGET_FILE:core-mux-${backend}>
-                $<TARGET_FILE:ResolverDescriptorTest> ${backend}
+        add_executable(ResolverDescriptor-${backend})
+        target_link_libraries(
+            ResolverDescriptor-${backend} PRIVATE core-mux-${backend}
+                                                  resolver-descriptor-check
+        )
+        target_link_options(
+            ResolverDescriptor-${backend} PRIVATE -Wl,--export-dynamic
+        )
+        add_test(NAME ResolverDescriptor-${backend}
+                 COMMAND ResolverDescriptor-${backend} ${backend}
         )
         set_tests_properties(
             ResolverDescriptor-${backend} PROPERTIES TIMEOUT 5 LABELS

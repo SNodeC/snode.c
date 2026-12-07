@@ -66,6 +66,7 @@ int main(int, char** argv) {
     tests::support::TestResult result;
     auto& mux = core::EventLoop::instance().getEventMultiplexer();
     result.expectTrue(std::string(typeid(mux).name()).find(backend) != std::string::npos, "selected descriptor multiplexer is " + backend);
+    result.expectTrue(&mux == &::EventMultiplexer(), "loop uses the linked multiplexer factory");
     const auto baseline = registrations();
     int stages = 0;
     int events = 0;
