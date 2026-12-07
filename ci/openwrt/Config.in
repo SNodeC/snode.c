@@ -158,8 +158,8 @@ menu "SNode.C build defaults"
 				bool "Accept numeric IPv4 hostnames only"
 				default n
 
-			config SNODEC_IPV4_NUMERIC_REVERSE
-				bool "Numeric IPv4 reverse lookup"
+			config SNODEC_IPV4_REVERSE_LOOKUP
+				bool "Reverse host name lookup"
 				default n
 		endmenu
 
@@ -198,8 +198,8 @@ menu "SNode.C build defaults"
 				bool "Accept numeric IPv6 hostnames only"
 				default n
 
-			config SNODEC_IPV6_NUMERIC_REVERSE
-				bool "Numeric IPv6 reverse lookup"
+			config SNODEC_IPV6_REVERSE_LOOKUP
+				bool "Reverse host name lookup"
 				default n
 		endmenu
 	endmenu

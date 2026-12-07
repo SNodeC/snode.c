@@ -817,3 +817,55 @@ foreach(
                                          "component;net;stdio;endpoint"
     )
 endforeach()
+
+add_executable(
+    ConnectionAddressReverseLookupTest ConnectionAddressReverseLookupTest.cpp
+)
+target_include_directories(
+    ConnectionAddressReverseLookupTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    ConnectionAddressReverseLookupTest
+    PRIVATE snodec-test-support snodec::net-in-stream-legacy
+            snodec::net-in6-stream-legacy
+)
+foreach(family IN ITEMS ipv4 ipv6)
+    if((family STREQUAL "ipv4" AND IN_REVERSE_LOOKUP)
+       OR (family STREQUAL "ipv6" AND IN6_REVERSE_LOOKUP)
+    )
+        set(lookup_default true)
+    else()
+        set(lookup_default false)
+    endif()
+    add_test(
+        NAME AcceptedAddress-${family}-default
+        COMMAND ConnectionAddressReverseLookupTest ${family} ${lookup_default}
+                ${lookup_default} ${lookup_default} --config-file=/dev/null
+    )
+    add_test(
+        NAME AcceptedAddress-${family}-lookup
+        COMMAND
+            ConnectionAddressReverseLookupTest ${family} true true
+            ${lookup_default} --config-file=/dev/null listener local
+            --reverse-lookup remote --reverse-lookup=true
+    )
+    add_test(
+        NAME AcceptedAddress-${family}-remote-only
+        COMMAND
+            ConnectionAddressReverseLookupTest ${family} false true
+            ${lookup_default} --config-file=/dev/null listener local
+            --reverse-lookup=false remote --reverse-lookup
+    )
+    add_test(
+        NAME OutgoingAddress-${family}-lookup
+        COMMAND
+            ConnectionAddressReverseLookupTest ${family} ${lookup_default}
+            ${lookup_default} true --config-file=/dev/null client local
+            --reverse-lookup=true remote --reverse-lookup
+    )
+    set_tests_properties(
+        AcceptedAddress-${family}-default AcceptedAddress-${family}-lookup
+        AcceptedAddress-${family}-remote-only OutgoingAddress-${family}-lookup
+        PROPERTIES TIMEOUT 5 LABELS "component;net;${family};resolution"
+    )
+endforeach()

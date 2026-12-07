@@ -67,11 +67,11 @@ namespace net::in6::config {
                                                                   [[maybe_unused]] const std::string& addressOptionDescription)
         : ConfigSection(instance, this)
         , ConfigAddressType<net::in6::SocketAddress>(this) {
-        numericReverseOpt = addFlag( //
-            "--numeric-reverse",
-            "Suppress reverse host name lookup",
+        reverseLookupOpt = addFlag( //
+            "--reverse-lookup{true}",
+            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
             "BOOL",
-            XSTR(IN6_NUMERIC_REVERSE),
+            XSTR(IN6_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
     }
 
@@ -80,28 +80,24 @@ namespace net::in6::config {
                                                                             SocketAddress::SockLen sockAddrLen) {
         SocketAddress socketAddress;
         try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, numericReverseOpt->as<bool>());
-        } catch ([[maybe_unused]] const SocketAddress::BadSocketAddress& badSocketAddress) {
-            try {
-                socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-            } catch ([[maybe_unused]] const SocketAddress::BadSocketAddress& badSocketAddress) {
-                throw;
-            }
+            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
+        } catch (const SocketAddress::BadSocketAddress&) {
+            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
         }
 
         return socketAddress;
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    ConfigAddressReverse<ConfigAddressType>* ConfigAddressReverse<ConfigAddressType>::setNumericReverse(bool numeric) {
-        setDefaultValue(numericReverseOpt, numeric ? "true" : "false");
+    ConfigAddressReverse<ConfigAddressType>* ConfigAddressReverse<ConfigAddressType>::setReverseLookup(bool reverseLookup) {
+        setDefaultValue(reverseLookupOpt, reverseLookup ? "true" : "false");
 
         return this;
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    bool ConfigAddressReverse<ConfigAddressType>::getNumericReverse() const {
-        return numericReverseOpt->as<bool>();
+    bool ConfigAddressReverse<ConfigAddressType>::getReverseLookup() const {
+        return reverseLookupOpt->as<bool>();
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
@@ -131,11 +127,11 @@ namespace net::in6::config {
             XSTR(IN6_NUMERIC),
             CLI::IsMember({"true", "false"}));
 
-        numericReverseOpt = addFlag( //
-            "--numeric-reverse",
-            "Suppress reverse host name lookup",
+        reverseLookupOpt = addFlag( //
+            "--reverse-lookup{true}",
+            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
             "BOOL",
-            XSTR(IN6_NUMERIC_REVERSE),
+            XSTR(IN6_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
 
         ipv4MappedOpt = addFlag( //
@@ -170,13 +166,9 @@ namespace net::in6::config {
                                                                      SocketAddress::SockLen sockAddrLen) {
         SocketAddress socketAddress;
         try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, numericReverseOpt->as<bool>());
-        } catch ([[maybe_unused]] const SocketAddress::BadSocketAddress& badSocketAddress) {
-            try {
-                socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-            } catch ([[maybe_unused]] const SocketAddress::BadSocketAddress& badSocketAddress) {
-                throw;
-            }
+            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
+        } catch (const SocketAddress::BadSocketAddress&) {
+            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
         }
 
         return socketAddress;
@@ -241,12 +233,17 @@ namespace net::in6::config {
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    ConfigAddress<ConfigAddressType>* ConfigAddress<ConfigAddressType>::setNumericReverse(bool numeric) {
+    ConfigAddress<ConfigAddressType>* ConfigAddress<ConfigAddressType>::setReverseLookup(bool reverseLookup) {
         const utils::PreserveErrno preserveErrno;
 
-        setDefaultValue(numericReverseOpt, numeric ? "true" : "false");
+        setDefaultValue(reverseLookupOpt, reverseLookup ? "true" : "false");
 
         return this;
+    }
+
+    template <template <typename SocketAddress> typename ConfigAddressType>
+    bool ConfigAddress<ConfigAddressType>::getReverseLookup() const {
+        return reverseLookupOpt->as<bool>();
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
