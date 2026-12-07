@@ -101,8 +101,8 @@ namespace net::in {
                 inet_ntop(AF_INET6, &address.sin6_addr, buffer, sizeof(buffer));
                 if (address.sin6_scope_id) {
                     char interface[IF_NAMESIZE]{};
-                    zone = "%" + (if_indextoname(address.sin6_scope_id, interface) ? std::string(interface)
-                                                                                   : std::to_string(address.sin6_scope_id));
+                    zone.push_back('%');
+                    zone += if_indextoname(address.sin6_scope_id, interface) ? interface : std::to_string(address.sin6_scope_id);
                 }
             } else {
                 inet_ntop(AF_INET, &address.sin_addr, buffer, sizeof(buffer));
