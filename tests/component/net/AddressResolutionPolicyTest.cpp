@@ -389,8 +389,8 @@ int main(int argc, char* argv[]) {
                 freeaddrinfo(native);
             }
             Address(literal).resolve(
-                [&](const auto&, const auto& state) {
-                    result.expectTrue((state == core::socket::State::OK) == (expected == 0),
+                [&, available = expected == 0](const auto&, const auto& state) {
+                    result.expectTrue((state == core::socket::State::OK) == available,
                                       "numeric AI_ADDRCONFIG honors local interfaces");
                 },
                 {.aiFlags = AI_ADDRCONFIG});
@@ -436,7 +436,7 @@ int main(int argc, char* argv[]) {
                               "CNAME chain ends at terminal name");
             ++completions;
         });
-        result.expectEqual(6, completions, "all six numeric lookups completed inline");
+        result.expectEqual(0, completions, "numeric and DNS lookups all return before delivery");
         core::SNodeC::start();
         result.expectEqual(9, completions, "all resolution results delivered");
     } else if (mode.ends_with("registration")) {

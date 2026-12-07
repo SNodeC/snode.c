@@ -40,6 +40,7 @@
  */
 
 #include "net/un/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -64,18 +65,20 @@ int main() {
     net::un::SocketAddress pathSocketAddress(path);
     testResult.expectTrue(pathSocketAddress.getSunPath() == path, "Unix-domain path constructor stores path");
     pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         pathSocketAddress = resolved;
     });
+    tests::support::dispatchTick();
     testResult.expectTrue(pathSocketAddress.toString() == path, "initialized Unix-domain string includes path");
     testResult.expectTrue(pathSocketAddress.toString(false) == path, "compact initialized Unix-domain string includes path");
 
     pathSocketAddress.setSunPath(alternatePath);
     testResult.expectTrue(pathSocketAddress.getSunPath() == alternatePath, "Unix-domain setSunPath updates path");
     pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         pathSocketAddress = resolved;
     });
+    tests::support::dispatchTick();
     testResult.expectTrue(pathSocketAddress.toString() == alternatePath, "reinitialized Unix-domain string includes updated path");
     testResult.expectTrue(pathSocketAddress.toString(false) == alternatePath,
                           "compact reinitialized Unix-domain string includes updated path");

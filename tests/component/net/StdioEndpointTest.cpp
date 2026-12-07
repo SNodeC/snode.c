@@ -208,6 +208,45 @@ namespace {
         ::close(second[1]);
     }
 
+    void stopDuringResolution(char* arguments[]) {
+        using namespace core::socket::stream::stdio;
+        int peers[2]{};
+        test.expectEqual(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, peers), "duplex peers");
+        const Endpoint server("pending-attach");
+        const net::stdio::stream::Client<Factory> client("pending-launch");
+        server.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->Instance::forceUnrequired();
+        core::SNodeC::init(3, arguments);
+        const auto status = [](const auto&, auto) {
+            ++statuses;
+        };
+        int attachedCompletions = 0;
+        int childCompletions = 0;
+        const auto attaching = server.attach(peers[0], peers[0], status);
+        const auto launching = client.launch({"/bin/cat"}, status);
+        attaching->setOnCompleted([&](const Completion& completion) {
+            const auto* outcome = std::get_if<NoChild>(&completion.child);
+            test.expectTrue(outcome && outcome->reason == NoChild::Reason::Cancelled, "stopped attachment reports cancellation");
+            ++attachedCompletions;
+        });
+        launching->setOnCompleted([&](const Completion& completion) {
+            test.expectTrue(std::holds_alternative<Exited>(completion.child), "stopped launch retains the real child wait status");
+            ++childCompletions;
+        });
+        core::EventReceiver::atNextTick([attaching, launching] {
+            attaching->stop();
+            launching->stop();
+        });
+        test.expectEqual(0, core::SNodeC::start(), "pending attachment and launch drain");
+        test.expectEqual(0, statuses, "stopped resolutions do not establish or notify");
+        test.expectEqual(0, factories, "stopped resolutions never call the factory");
+        test.expectEqual(1, attachedCompletions, "stopped attachment completes exactly once");
+        test.expectEqual(1, childCompletions, "stopped launch completes exactly once");
+        test.expectTrue(::fcntl(peers[0], F_GETFD) >= 0, "uncommitted TAKE descriptor remains with caller");
+        ::close(peers[0]);
+        ::close(peers[1]);
+    }
+
     void stopDescriptorFlow(char* arguments[]) {
         int peers[2]{};
         test.expectEqual(0, ::socketpair(AF_UNIX, SOCK_STREAM, 0, peers), "duplex peers");
@@ -322,6 +361,12 @@ namespace {
             endpoint.launch(status)->setOnCompleted(completed);
         }
 
+        if (mode == "exec-decode") {
+            core::EventReceiver::atNextTick([] {
+                test.expectEqual(0, protocols, "launched child awaits deferred local and remote addresses");
+                test.expectEqual(0, statuses, "launch reports success after address delivery");
+            });
+        }
         if (mode != "exec-post-init") {
             core::SNodeC::init(argc - 3, argv + 3);
         }
@@ -357,6 +402,8 @@ int main(int argc, char* argv[]) {
         launchProgram(argc, argv);
     } else if (mode == "flow") {
         descriptorFlow(arguments);
+    } else if (mode == "stop-during-resolution") {
+        stopDuringResolution(arguments);
     } else if (mode == "flow-stop") {
         stopDescriptorFlow(arguments);
     } else if (mode == "borrow") {
@@ -468,7 +515,9 @@ int main(int argc, char* argv[]) {
                                                                : core::socket::State::ERROR),
                                 "one appropriate attachment status");
                 if (mode == "throw") {
-                    test.expectTrue(state.what().ends_with("[" + std::to_string(EINVAL) + "]"), "factory exceptions report EINVAL");
+                    test.expectTrue(state.what().find("test factory") != std::string::npos &&
+                                        state.what().ends_with("[" + std::to_string(EINVAL) + "]"),
+                                    "deferred factory exception retains its message and EINVAL");
                 }
                 if (!success || mode == "stop") {
                     core::SNodeC::stop();
@@ -505,6 +554,12 @@ int main(int argc, char* argv[]) {
                 endpoint.attach(net::stdio::SocketAddress(-1, -1), status);
             } else {
                 endpoint.attach(status);
+                if (mode == "success" || mode == "throw") {
+                    core::EventReceiver::atNextTick([] {
+                        test.expectEqual(0, factories, "factory awaits deferred address results");
+                        test.expectEqual(0, statuses, "establishment status follows resolution");
+                    });
+                }
             }
 
             test.expectTrue(statuses == 0 && ::fcntl(handles[0], F_GETFL) == flags, "attachment is queued without touching flags");

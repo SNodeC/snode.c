@@ -85,11 +85,11 @@ namespace net::l2 {
         core::socket::State state = core::socket::STATE_OK;
         address.sockAddr.l2_psm = htobs(psm);
         str2ba(btAddress.c_str(), &address.sockAddr.l2_bdaddr);
-        callback(address, state);
+        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {
-        callback(SocketAddress(native, length), core::socket::STATE_OK);
+        net::detail::deliverResolved(SocketAddress(native, length), core::socket::STATE_OK, std::move(callback));
     }
 
     SocketAddress& SocketAddress::setBtAddress(const std::string& btAddress) {

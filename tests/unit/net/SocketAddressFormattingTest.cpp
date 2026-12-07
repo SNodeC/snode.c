@@ -24,6 +24,7 @@
 #include "net/in/SocketAddress.h"
 #include "net/in6/SocketAddress.h"
 #include "net/un/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -49,9 +50,10 @@ int main() {
 
     net::un::SocketAddress unixSocketAddress("/tmp/snodec-format-test.sock");
     unixSocketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         unixSocketAddress = resolved;
     });
+    tests::support::dispatchTick();
     testResult.expectTrue(unixSocketAddress.toString() == "/tmp/snodec-format-test.sock", "Unix-domain address formats as path");
     testResult.expectTrue(unixSocketAddress.toString(false) == "/tmp/snodec-format-test.sock",
                           "compact Unix-domain address formats as path");

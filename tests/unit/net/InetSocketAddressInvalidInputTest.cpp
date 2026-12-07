@@ -22,6 +22,7 @@
  */
 
 #include "net/in/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -45,6 +46,7 @@ namespace {
                 rejected = state == core::socket::State::FATAL;
             },
             {.aiFlags = AI_NUMERICHOST});
+        tests::support::dispatchTick();
         return rejected && completions == 1;
     }
 

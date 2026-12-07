@@ -45,6 +45,7 @@
 #include "net/stdio/SocketAddress.h"
 #include "net/stdio/config/ConfigAddress.h"
 #include "net/stdio/phy/stream/PhysicalSocket.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #include <functional>
@@ -102,7 +103,8 @@ namespace {
             ++invalidCallbacks;
             result.expectTrue(state == core::socket::State::FATAL, "unspecified stdio binding rejected");
         });
-        result.expectEqual(1, invalidCallbacks, "one inline validation result");
+        tests::support::dispatchTick();
+        result.expectEqual(1, invalidCallbacks, "one deferred validation result");
         Address::SockAddr raw{};
         raw.header.sa_family = AF_UNSPEC;
         raw.inputFd = -1;
@@ -112,9 +114,10 @@ namespace {
         raw.outputFd = 8;
         address = Address(raw, sizeof(raw));
         address.resolve([&](const auto& resolved, const auto& state) {
-            result.expectTrue(state == core::socket::State::OK, "stdio descriptors resolve inline");
+            result.expectTrue(state == core::socket::State::OK, "stdio descriptors resolve on the next tick");
             address = resolved;
         });
+        tests::support::dispatchTick();
         result.expectTrue(address.toString(false) == "stdio:input=7,output=8", "raw binding round trip");
         rejected(result, [&] {
             Address invalid(raw, 0);
@@ -141,11 +144,13 @@ namespace {
         config.Local::getSocketAddress([&](const auto&, const auto& state) {
             result.expectTrue(state == core::socket::State::OK, "configured local binding resolves");
         });
+        tests::support::dispatchTick();
         result.expectTrue(config.Local::getSocketAddress().toString() == "stdio:input=9,output=10", "CLI-backed address resolution");
         raw.inputFd = -1;
         config.Remote::getSocketAddress(raw, sizeof(raw), [&](const auto& remote, const auto& state) {
             result.expectTrue(state == core::socket::State::OK && remote.toString() == "stdio:unspecified", "non-CLI remote sentinel");
         });
+        tests::support::dispatchTick();
     }
 
     void ownership(tests::support::TestResult& result) {

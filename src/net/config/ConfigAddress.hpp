@@ -42,6 +42,7 @@
 #ifndef NET_CONFIG_CONFIGADDRESS_HPP
 #define NET_CONFIG_CONFIGADDRESS_HPP
 
+#include "core/EventReceiver.h"
 #include "core/State.h"
 #include "core/socket/State.h"
 #include "net/config/ConfigAddress.h"
@@ -77,8 +78,13 @@ namespace net::config {
     template <typename SocketAddress>
     void ConfigAddress<SocketAddress>::getSocketAddress(typename SocketAddress::Callback callback) {
         if (cache->resolved) {
-            const auto address = *cache->resolved;
-            callback(address, core::socket::STATE_OK);
+            if (core::eventLoopState() != core::State::STOPPING) {
+                core::EventReceiver::atNextTick([generation = std::weak_ptr(cache), callback = std::move(callback)] {
+                    if (const auto current = generation.lock(); current && core::eventLoopState() != core::State::STOPPING) {
+                        callback(*current->resolved, core::socket::STATE_OK);
+                    }
+                });
+            }
         } else if (const auto pending = cache->pending.lock()) {
             pending->push_back(std::move(callback));
         } else {

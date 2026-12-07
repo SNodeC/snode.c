@@ -1,37 +1,104 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
-#include "net/in/SocketAddress.h"
-#include "net/in6/SocketAddress.h"
+#include "core/SNodeC.h"
+#include "net/in/stream/legacy/config/ConfigSocketClient.h"
+#include "net/in6/stream/legacy/config/ConfigSocketClient.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/un/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 #ifdef SNODEC_TEST_BLUETOOTH
 #include "net/l2/SocketAddress.h"
 #include "net/rc/SocketAddress.h"
 #endif
 
+#include <vector>
+
 namespace {
-    template <typename Address>
-    void expectInline(tests::support::TestResult& result, const Address& address, int expectedState) {
-        int calls = 0;
-        address.resolve([&](const Address&, const core::socket::State& state) {
-            ++calls;
-            result.expectTrue(state == expectedState, "address callback reports the expected state");
+    using State = core::socket::State;
+
+    template <typename Address, typename Check>
+    void bothDirections(const std::string& family, Address address, Check check) {
+        check(family + " forward", State::OK, [&](auto callback) {
+            address.resolve(callback);
         });
-        result.expectEqual(1, calls, "address without DNS calls back exactly once before returning");
+        check(family + " reverse", State::OK, [&](auto callback) {
+            const auto& native = reinterpret_cast<const typename Address::SockAddr&>(address.getSockAddr());
+            Address::resolve(native, address.getSockAddrLen(), false, callback);
+        });
+    }
+
+    template <typename Config, typename Check>
+    void ipCases(const std::string& family, Config& config, Check check) {
+        auto address = config.Remote::getSocketAddress();
+        using Address = decltype(address);
+        bothDirections(family, address, check);
+        check(family + " cache hit", State::OK, [&](auto callback) {
+            config.Remote::getSocketAddress(callback);
+        });
+        check(family + " numeric error", State::FATAL, [](auto callback) {
+            Address("invalid").resolve(callback, {.aiFlags = AI_NUMERICHOST});
+        });
+        check(family + " invalid native address", State::FATAL, [](auto callback) {
+            typename Address::SockAddr invalid{};
+            Address::resolve(invalid, sizeof(invalid), true, callback);
+        });
     }
 } // namespace
 
-int main() {
-    using State = core::socket::State;
+int main(int argc, char* argv[]) {
     tests::support::TestResult result;
-    expectInline(result, net::in::SocketAddress("127.0.0.1", 80), State::OK);
-    expectInline(result, net::in6::SocketAddress("::1", 80), State::OK);
-    expectInline(result, net::un::SocketAddress("/tmp/socket"), State::OK);
-    expectInline(result, net::stdio::SocketAddress(0, 1), State::OK);
-    expectInline(result, net::stdio::SocketAddress(), State::FATAL);
+    net::in::stream::legacy::config::ConfigSocketClient v4("callback4");
+    net::in6::stream::legacy::config::ConfigSocketClient v6("callback6");
+    v4.Instance::forceUnrequired();
+    v6.Instance::forceUnrequired();
+    core::SNodeC::init(argc, argv);
+    int primed = 0;
+    const auto prime = [&](const auto&, const State& state) {
+        result.expectTrue(state == State::OK, "cached endpoint resolved");
+        ++primed;
+    };
+    v4.Remote::setSocketAddress({"127.0.0.1", 80})->getSocketAddress(prime);
+    v6.Remote::setSocketAddress({"::1", 80})->getSocketAddress(prime);
+    result.expectEqual(0, primed, "cache misses are deferred");
+    tests::support::dispatchTick();
+    result.expectEqual(2, primed, "both caches primed");
+
+    std::vector<std::pair<std::string, int>> deliveries;
+    const auto check = [&](const std::string& name, int expected, auto submit) {
+        const auto index = deliveries.size();
+        deliveries.emplace_back(name, 0);
+        submit([&, index, expected](const auto&, const State& state) {
+            auto& [label, count] = deliveries.at(index);
+            ++count;
+            result.expectTrue(state == expected, label + " reports the expected state");
+        });
+        result.expectEqual(0, deliveries[index].second, name + " returned before callback");
+    };
+    const auto submitAll = [&] {
+        ipCases("IPv4", v4, check);
+        ipCases("IPv6", v6, check);
+        bothDirections("Unix", net::un::SocketAddress("/tmp/socket"), check);
+        bothDirections("stdio", net::stdio::SocketAddress(0, 1), check);
+        check("unspecified stdio descriptors", State::FATAL, [](auto callback) {
+            net::stdio::SocketAddress().resolve(callback);
+        });
 #ifdef SNODEC_TEST_BLUETOOTH
-    expectInline(result, net::l2::SocketAddress("00:00:00:00:00:01", 1), State::OK);
-    expectInline(result, net::rc::SocketAddress("00:00:00:00:00:01", 1), State::OK);
+        bothDirections("L2CAP", net::l2::SocketAddress("00:00:00:00:00:01", 1), check);
+        bothDirections("RFCOMM", net::rc::SocketAddress("00:00:00:00:00:01", 1), check);
 #endif
+    };
+    submitAll();
+    tests::support::dispatchTick();
+    for (const auto& [name, count] : deliveries) {
+        result.expectEqual(1, count, name + " delivered exactly once");
+    }
+    deliveries.clear();
+    submitAll();
+    core::SNodeC::stop();
+    submitAll();
+    core::SNodeC::free();
+    for (const auto& [name, count] : deliveries) {
+        result.expectEqual(0, count, name + " suppressed during shutdown");
+    }
     return result.processResult();
 }
