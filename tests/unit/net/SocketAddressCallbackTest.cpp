@@ -29,11 +29,12 @@ namespace {
 
     template <typename Config, typename Check>
     void ipCases(const std::string& family, Config& config, Check check) {
-        auto address = config.Remote::getSocketAddress();
+        auto& remote = static_cast<typename Config::Remote&>(config);
+        auto address = remote.getSocketAddress();
         using Address = decltype(address);
         bothDirections(family, address, check);
         check(family + " cache hit", State::OK, [&](auto callback) {
-            config.Remote::getSocketAddress(callback);
+            remote.getSocketAddress(callback);
         });
         check(family + " numeric error", State::FATAL, [](auto callback) {
             Address("invalid").resolve(callback, {.aiFlags = AI_NUMERICHOST});
