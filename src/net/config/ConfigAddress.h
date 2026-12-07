@@ -56,6 +56,11 @@ namespace CLI {
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
+namespace net {
+    template <typename Native>
+    class InternetAddress;
+}
+
 namespace net::config {
 
     template <typename SocketAddressT>
@@ -87,6 +92,12 @@ namespace net::config {
         SocketAddress* socketAddress = nullptr;
     };
 
+    template <typename Native>
+    class ConfigAddress<net::InternetAddress<Native>> : public ConfigAddressBase<net::InternetAddress<Native>> {
+    protected:
+        using ConfigAddressBase<net::InternetAddress<Native>>::ConfigAddressBase;
+        virtual void configurable(bool configurable) = 0;
+    };
 } // namespace net::config
 
 #endif // NET_CONFIG_CONFIGADDRESS_H

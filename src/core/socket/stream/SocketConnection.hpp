@@ -229,6 +229,31 @@ namespace core::socket::stream {
                 physicalSocket.commit();
             }
 
+            if constexpr (requires {
+                              config->Local::getReverseLookup();
+                              config->Remote::getReverseLookup();
+                          }) {
+                const auto resolve = [this](SocketAddress& address) {
+                    if (address.isResolved()) {
+                        if (!reverseLookupLifetime) {
+                            reverseLookupLifetime = std::make_shared<bool>(true);
+                        }
+                        address.resolve([lifetime = std::weak_ptr(reverseLookupLifetime), this, &address](
+                                            SocketAddress answer, const core::socket::State& state) {
+                            if (!lifetime.expired() && (SocketReader::isEnabled() || SocketWriter::isEnabled()) &&
+                                state == core::socket::State::OK) {
+                                address = std::move(answer);
+                            }
+                        });
+                    }
+                };
+                if (config->Local::getReverseLookup()) {
+                    resolve(localAddress);
+                }
+                if (config->Remote::getReverseLookup()) {
+                    resolve(remoteAddress);
+                }
+            }
             active = true;
         }
 
@@ -350,6 +375,7 @@ namespace core::socket::stream {
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::close() {
+        reverseLookupLifetime.reset();
         if (SocketWriter::isEnabled()) {
             SocketWriter::disable();
         }
@@ -498,6 +524,7 @@ namespace core::socket::stream {
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::unobservedEvent() {
+        reverseLookupLifetime.reset();
         // Cancel a context switch that was already pending when the
         // connection entered final teardown.
         delete std::exchange(newSocketContext, nullptr);

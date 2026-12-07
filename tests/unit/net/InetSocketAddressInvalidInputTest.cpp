@@ -26,7 +26,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <exception>
+#include "core/SNodeC.h"
+
 #include <netdb.h>
 #include <string>
 
@@ -34,34 +35,32 @@
 
 namespace {
 
-    bool throwsBadSocketAddress(const std::string& host) {
-        net::in::SocketAddress socketAddress(host, 8080);
-
-        try {
-            socketAddress.init({.aiFlags = AI_NUMERICHOST, .aiSockType = 0, .aiProtocol = 0});
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
-
-        return false;
+    void expectInvalid(tests::support::TestResult& result, int& completed, const std::string& host) {
+        net::in::SocketAddress(host, 8080).resolve({.aiFlags = AI_NUMERICHOST}, [&result, &completed, host](auto, const auto& state) {
+            result.expectTrue(state == core::socket::State::FATAL, "invalid numeric address is rejected: " + host);
+            ++completed;
+        });
     }
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    core::SNodeC::init(argc, argv);
+    int completed = 0;
     tests::support::TestResult testResult;
 
-    testResult.expectTrue(throwsBadSocketAddress("not-an-ipv4-address"), "syntactically invalid IPv4 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("256.0.0.1"), "out-of-range IPv4 octet is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress(""), "empty IPv4 host is rejected by numeric init");
+    expectInvalid(testResult, completed, "not-an-ipv4-address");
+    expectInvalid(testResult, completed, "256.0.0.1");
+    expectInvalid(testResult, completed, "");
 
     net::in::SocketAddress socketAddress("127.0.0.1", 8080);
     socketAddress.setHost("300.1.2.3");
-    testResult.expectTrue(socketAddress.getHost() == "300.1.2.3", "IPv4 setHost stores invalid input until init validates it");
-    testResult.expectTrue(throwsBadSocketAddress(socketAddress.getHost()), "IPv4 setHost invalid input is rejected by init");
+    testResult.expectTrue(socketAddress.getHost() == "300.1.2.3", "IPv4 setHost stores invalid input until resolution validates it");
+    expectInvalid(testResult, completed, socketAddress.getHost());
 
+    testResult.expectEqual(0, completed, "no reentrant completions");
+    core::SNodeC::start();
+    testResult.expectEqual(4, completed, "every validation completed");
     const int result = testResult.processResult();
 
     return result;

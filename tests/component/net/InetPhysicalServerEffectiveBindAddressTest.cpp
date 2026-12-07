@@ -28,5 +28,6 @@ int main() {
     testResult.expectTrue(physicalServerSocket.getBindAddress().getPort() != 0,
                           "IPv4 physical server socket reports kernel-selected bind port");
 
+    testResult.expectTrue(physicalServerSocket.getBindAddress().getHost() == "127.0.0.1", "effective bind is loopback");
     return testResult.processResult();
 }

@@ -23,6 +23,8 @@ Build and install on the Linux machine that will run the software.
 
 ### Requirements
 
+Internet address resolution requires c-ares 1.18.1 or later and its pkg-config metadata (`libcares.pc`).
+
 SNode.C requires a C++20 compiler and CMake 3.18 or newer. Its configure checks require GCC 12.2+ or Clang 13+. Optional development libraries enable Bluetooth, file-type detection, MariaDB and the configuration tool’s terminal UI.
 
 On Debian/Ubuntu, install the build tools and development libraries:
@@ -30,7 +32,7 @@ On Debian/Ubuntu, install the build tools and development libraries:
 ```text
 sudo apt-get update
 sudo apt-get install git cmake ninja-build g++ pkg-config \
-  libssl-dev nlohmann-json3-dev libbluetooth-dev libmagic-dev \
+  libssl-dev libc-ares-dev nlohmann-json3-dev libbluetooth-dev libmagic-dev \
   libmariadb-dev libncurses-dev
 ```
 
@@ -38,7 +40,7 @@ The JSON-dependent modules require `nlohmann_json` 3.11 or newer. On the Fedora/
 
 ```sh
 sudo dnf install gcc gcc-c++ cmake ninja-build pkgconf-pkg-config git ca-certificates \
-  openssl-devel json-devel bluez-libs-devel file-devel mariadb-connector-c-devel ncurses-devel
+  openssl-devel c-ares-devel json-devel bluez-libs-devel file-devel mariadb-connector-c-devel ncurses-devel
 ```
 
 Rocky needs its development repositories enabled (the package build enables CRB and EPEL). Rocky 9's package build uses `gcc-toolset-14-gcc-c++` and sources `/opt/rh/gcc-toolset-14/enable` before configuring; do not assume the default compiler meets the minimum. Check your release's repositories and toolchain before using these commands. Optional dependencies can be omitted only when their associated modules are deliberately disabled; a package name is not a guarantee of the required version. Alternatively choose the [prebuilt packages](https://github.com/SNodeC/Packages#banner).
@@ -231,7 +233,7 @@ Every symbol below has the `CONFIG_` prefix in `.config`. Defaults shown are men
 | `SNODEC_TLS_SHUTDOWN_TIMEOUT` | SSL/TLS teardown timeout in seconds | `2` |
 | `SNODEC_HTTP_REQUEST_PIPELINED` | Pipelined requests | `y` |
 
-The CMake defaults `IN_REVERSE_LOOKUP` and `IN6_REVERSE_LOOKUP` are both `false`. Set either to `true` to enable synchronous reverse host name lookup by default for that address family.
+The CMake defaults `IN_REVERSE_LOOKUP` and `IN6_REVERSE_LOOKUP` are both `false`. Set either to `true` to start a background PTR lookup by default for that address family. Connections initially expose numeric addresses. Restart the daemon to load changes to `resolv.conf`.
 
 Read/write sizes, timeouts, retry/reconnect settings and write-queue limits configure `snodec-net`. IPv4/IPv6 stream flags configure their stream layers; name-resolution flags configure their address layers. TLS defaults are shared by TLS endpoints. HTTP pipelining configures the HTTP client. The I/O choice controls the core's linked default multiplexer and its package dependency; selecting extra multiplexer packages does not change that default.
 

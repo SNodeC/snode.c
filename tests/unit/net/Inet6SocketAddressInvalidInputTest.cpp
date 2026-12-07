@@ -26,7 +26,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <exception>
+#include "core/SNodeC.h"
+
 #include <netdb.h>
 #include <string>
 
@@ -34,35 +35,33 @@
 
 namespace {
 
-    bool throwsBadSocketAddress(const std::string& host) {
-        net::in6::SocketAddress socketAddress(host, 8080);
-
-        try {
-            socketAddress.init({.aiFlags = AI_NUMERICHOST, .aiSockType = 0, .aiProtocol = 0});
-        } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
-
-        return false;
+    void expectInvalid(tests::support::TestResult& result, int& completed, const std::string& host) {
+        net::in6::SocketAddress(host, 8080).resolve({.aiFlags = AI_NUMERICHOST}, [&result, &completed, host](auto, const auto& state) {
+            result.expectTrue(state == core::socket::State::FATAL, "invalid numeric address is rejected: " + host);
+            ++completed;
+        });
     }
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    core::SNodeC::init(argc, argv);
+    int completed = 0;
     tests::support::TestResult testResult;
 
-    testResult.expectTrue(throwsBadSocketAddress("not-an-ipv6-address"), "syntactically invalid IPv6 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("2001:db8:::1"), "malformed compressed IPv6 host is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress("2001:db8::g"), "IPv6 host with invalid characters is rejected by init");
-    testResult.expectTrue(throwsBadSocketAddress(""), "empty IPv6 host is rejected by numeric init");
+    expectInvalid(testResult, completed, "not-an-ipv6-address");
+    expectInvalid(testResult, completed, "2001:db8:::1");
+    expectInvalid(testResult, completed, "2001:db8::g");
+    expectInvalid(testResult, completed, "");
 
     net::in6::SocketAddress socketAddress("::1", 8080);
     socketAddress.setHost("2001:db8:::2");
-    testResult.expectTrue(socketAddress.getHost() == "2001:db8:::2", "IPv6 setHost stores invalid input until init validates it");
-    testResult.expectTrue(throwsBadSocketAddress(socketAddress.getHost()), "IPv6 setHost invalid input is rejected by init");
+    testResult.expectTrue(socketAddress.getHost() == "2001:db8:::2", "IPv6 setHost stores invalid input until resolution validates it");
+    expectInvalid(testResult, completed, socketAddress.getHost());
 
+    testResult.expectEqual(0, completed, "no reentrant completions");
+    core::SNodeC::start();
+    testResult.expectEqual(5, completed, "every validation completed");
     const int result = testResult.processResult();
 
     return result;

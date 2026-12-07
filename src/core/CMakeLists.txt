@@ -80,7 +80,7 @@ set(CORE_CPP
     pipe/PipeSource.cpp
     system/dlfcn.cpp
     system/epoll.cpp
-    system/netdb.cpp
+    NameResolver.cpp
     system/poll.cpp
     system/select.cpp
     system/socket.cpp
@@ -121,7 +121,7 @@ set(CORE_H
     pipe/PipeSource.h
     system/dlfcn.h
     system/epoll.h
-    system/netdb.h
+    NameResolver.h
     system/poll.h
     system/select.h
     system/socket.h
@@ -136,6 +136,12 @@ set_source_files_properties(
     EventLoop.cpp
     PROPERTIES COMPILE_FLAGS
                $<$<CXX_COMPILER_ID:Clang>:-Wno-disabled-macro-expansion>
+)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(CARES REQUIRED IMPORTED_TARGET libcares>=1.18.1)
+set_source_files_properties(
+    NameResolver.cpp PROPERTIES COMPILE_DEFINITIONS CARES_NO_DEPRECATED
 )
 
 add_library(core SHARED ${CORE_CPP} ${CORE_H})
@@ -154,7 +160,7 @@ target_include_directories(
 
 target_link_libraries(
     core
-    PRIVATE core-mux-${SNODEC_IO_MULTIPLEXER}
+    PRIVATE PkgConfig::CARES core-mux-${SNODEC_IO_MULTIPLEXER}
     PUBLIC utils ${CMAKE_DL_LIBS}
 )
 
@@ -180,6 +186,7 @@ install(
     PATTERN "*.hpp"
     PATTERN "." EXCLUDE
     PATTERN "EventLoop.h" EXCLUDE
+    PATTERN "NameResolver.h" EXCLUDE
     PATTERN "EventMultiplexer.h" EXCLUDE
     PATTERN "DescriptorEventPublisher.h" EXCLUDE
     PATTERN "TimerEventPublisher.h" EXCLUDE

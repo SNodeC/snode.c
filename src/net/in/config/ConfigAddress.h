@@ -73,8 +73,6 @@ namespace net::in::config {
                              const std::string& addressOptionDescription);
 
     public:
-        SocketAddress getSocketAddress(const SocketAddress::SockAddr& sockAddr, SocketAddress::SockLen sockAddrLen);
-
         ConfigAddressReverse* setReverseLookup(bool reverseLookup = true);
         bool getReverseLookup() const;
 
@@ -94,12 +92,9 @@ namespace net::in::config {
                                const std::string& addressOptionName,
                                const std::string& addressOptionDescription);
 
-    private:
-        SocketAddress* init() final;
-
     public:
         using Super::getSocketAddress;
-        SocketAddress getSocketAddress(const SocketAddress::SockAddr& sockAddr, SocketAddress::SockLen sockAddrLen);
+        SocketAddress getSocketAddress(const SocketAddress* requested = nullptr, bool usePrepared = false) const;
 
         ConfigAddress* setSocketAddress(const SocketAddress& socketAddress);
 

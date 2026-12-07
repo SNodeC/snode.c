@@ -50,14 +50,29 @@ namespace core::timer {
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "core/socket/State.h"
+
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace core::socket::stream {
+
+    namespace detail {
+        template <typename Address>
+        std::shared_ptr<const Address> resolutionInput(const Address& supplied) {
+            std::shared_ptr<const Address> input;
+            if constexpr (requires { supplied.isResolved(); }) {
+                input = std::make_shared<const Address>(supplied);
+            }
+            return input;
+        }
+    } // namespace detail
 
     template <typename ConcreteFlowController>
     class FlowController {
@@ -89,6 +104,47 @@ namespace core::socket::stream {
 
         void startFlow(const std::function<void()>& callback);
 
+        template <typename Address, std::size_t Count, typename Ready, typename Failed>
+        void resolveAddresses(std::array<Address, Count> inputs, Ready ready, Failed failed) {
+            struct Pending {
+                std::array<Address, Count> answers;
+                std::size_t remaining = Count;
+                Ready ready;
+                Failed failed;
+            };
+            // DNS keeps the continuation alive even when the caller discards the flow handle.
+            // Termination releases that ownership immediately, invalidating every sibling delivery.
+            auto lifetime = std::make_shared<std::shared_ptr<Pending>>(
+                std::make_shared<Pending>(Pending{{}, Count, std::move(ready), std::move(failed)}));
+            std::weak_ptr<Pending> token = *lifetime;
+            cancelResolution = [weak = std::weak_ptr(lifetime)] {
+                if (auto retained = weak.lock()) {
+                    retained->reset();
+                }
+            };
+            for (std::size_t i = 0; i < Count; ++i) {
+                auto complete = [lifetime, token, i](Address address, core::socket::State state) {
+                    if (auto operation = token.lock()) {
+                        if (state != core::socket::State::OK) {
+                            lifetime->reset();
+                            operation->failed(address, state);
+                        } else {
+                            operation->answers[i] = std::move(address);
+                            if (--operation->remaining == 0) {
+                                lifetime->reset();
+                                operation->ready(std::move(operation->answers));
+                            }
+                        }
+                    }
+                };
+                if (inputs[i].isResolved()) {
+                    complete(std::move(inputs[i]), core::socket::State(core::socket::State::OK, __FILE__, __LINE__, 0, {}));
+                } else {
+                    inputs[i].resolve(std::move(complete));
+                }
+            }
+        }
+
     protected:
         bool dispatchRetry();
         void armRetryTimer(double timeoutSeconds, const std::function<void()>& dispatcher);
@@ -107,6 +163,7 @@ namespace core::socket::stream {
 
         bool retryEnabled{true};
         bool terminated{false};
+        std::function<void()> cancelResolution;
 
         std::string observedInstanceName;
         logger::LogScopeOwner logScope;

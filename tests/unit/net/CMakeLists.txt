@@ -141,3 +141,11 @@ set_tests_properties(
     SocketAddressFormattingTest PROPERTIES LABELS "unit;net;address;format"
                                            TIMEOUT 5
 )
+
+snodec_add_test(InternetAddressResultTest InternetAddressResultTest.cpp)
+pkg_check_modules(RESULT_CARES REQUIRED IMPORTED_TARGET libcares>=1.18.1)
+target_link_libraries(
+    InternetAddressResultTest PRIVATE snodec-test-support snodec::net-in
+                                      snodec::net-in6 PkgConfig::RESULT_CARES
+)
+target_link_options(InternetAddressResultTest PRIVATE -Wl,--export-dynamic)

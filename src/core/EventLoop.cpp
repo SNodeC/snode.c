@@ -42,6 +42,7 @@
 #include "core/EventLoop.h"
 
 #include "core/EventMultiplexer.h"
+#include "core/NameResolver.h"
 #include "core/Shutdown.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -137,6 +138,15 @@ namespace core {
     EventLoop::EventLoop()
         : eventMultiplexer(::EventMultiplexer())
         , logScope(logger::LogOrigin::Framework, logger::LogBoundary::System, "core.event-loop") {
+    }
+
+    EventLoop::~EventLoop() = default;
+
+    NameResolver& EventLoop::getNameResolver() {
+        if (!resolver) {
+            resolver = std::make_unique<NameResolver>();
+        }
+        return *resolver;
     }
 
     EventLoop& EventLoop::instance() {
@@ -395,6 +405,7 @@ namespace core {
             eventLoop.log().trace("Core: Graceful shutdown");
         }
 
+        eventLoop.resolver.reset();
         eventLoop.eventMultiplexer.shutdown({reason, stopsig > 0 ? stopsig : 0});
 
         utils::Timeval timeout = 2;

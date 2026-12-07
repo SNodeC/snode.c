@@ -59,7 +59,9 @@ namespace core::socket::stream::legacy {
         const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
         const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
         const std::function<std::uint64_t()>& allocateConnectionId,
-        const std::shared_ptr<Config>& config)
+        const std::shared_ptr<Config>& config,
+        std::optional<SocketAddress> localAddress,
+        std::optional<SocketAddress> targetAddress)
         : Super(
               onConnect,
               [socketContextFactory, onConnected](SocketConnection* socketConnection) {
@@ -71,7 +73,9 @@ namespace core::socket::stream::legacy {
               onInitState,
               onStatus,
               allocateConnectionId,
-              config) {
+              config,
+              std::move(localAddress),
+              std::move(targetAddress)) {
         if (core::eventLoopState() == core::State::RUNNING) {
             Super::init();
         } else {

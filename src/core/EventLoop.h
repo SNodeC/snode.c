@@ -48,6 +48,7 @@
 
 namespace core {
     class EventMultiplexer;
+    class NameResolver;
 } // namespace core
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -57,6 +58,7 @@ namespace utils {
 }
 
 #include <csignal>
+#include <memory>
 #include <optional>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -79,13 +81,14 @@ namespace core {
 
     private:
         EventLoop();
-        ~EventLoop() = default;
+        ~EventLoop();
 
     public:
         static EventLoop& instance();
 
         static unsigned long getTickCounter();
         EventMultiplexer& getEventMultiplexer();
+        NameResolver& getNameResolver();
 
         logger::BoundaryLogger log() const;
         logger::BoundaryLogger log(logger::BoundaryLogger::Sink sink,
@@ -107,6 +110,7 @@ namespace core {
         static void stoponsig(int sig);
 
         core::EventMultiplexer& eventMultiplexer;
+        std::unique_ptr<NameResolver> resolver;
         logger::LogScopeOwner logScope;
         mutable std::optional<logger::BoundaryLogger> cachedLog_;
         mutable unsigned long cachedLogGeneration_ = 0;

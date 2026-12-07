@@ -8,7 +8,7 @@ PKG_MAINTAINER:=Volker Christian <me@vchrist.at>
 PKG_LICENSE:=LGPL-3.0-or-later
 PKG_LICENSE_FILES:=LICENSE
 
-PKG_BUILD_DEPENDS:=nlohmannjson openssl file bluez libmariadb pcre2
+PKG_BUILD_DEPENDS:=nlohmannjson c-ares openssl file bluez libmariadb pcre2
 PKG_BUILD_PARALLEL:=1
 PKG_CONFIG_DEPENDS:=CONFIG_SNODEC_GROUP_NAME \
   CONFIG_SNODEC_EPOLL \
@@ -331,7 +331,7 @@ $(eval $(call BuildSNodeCModule,utils,+snodec-logger,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-mux-epoll,+snodec-logger,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-mux-poll,+snodec-logger,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-mux-select,+snodec-logger,/usr/lib))
-$(eval $(call BuildSNodeCModule,core,+snodec-utils +libatomic +SNODEC_EPOLL:snodec-core-mux-epoll +SNODEC_POLL:snodec-core-mux-poll +SNODEC_SELECT:snodec-core-mux-select,/usr/lib))
+$(eval $(call BuildSNodeCModule,core,+libcares +snodec-utils +libatomic +SNODEC_EPOLL:snodec-core-mux-epoll +SNODEC_POLL:snodec-core-mux-poll +SNODEC_SELECT:snodec-core-mux-select,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-socket,+snodec-core,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-socket-stream,+snodec-core-socket,/usr/lib))
 $(eval $(call BuildSNodeCModule,core-socket-stream-legacy,+snodec-core-socket-stream,/usr/lib))

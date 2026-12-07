@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 
+#include "core/EventReceiver.h"
 #include "net/in/stream/legacy/SocketClient.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "net/in6/stream/legacy/SocketClient.h"
@@ -22,17 +23,22 @@ namespace {
         server.getConfig()->Instance::forceUnrequired();
         client.getConfig()->Instance::forceUnrequired();
 
+        int checked = 0;
         bool accepted = false;
         bool connected = false;
         char loopbackName[NI_MAXHOST]{};
         const auto check = [&](auto* connection, bool localLookup, bool remoteLookup, const std::string& side) {
-            result.expectTrue(connection->getLocalAddress().getHost() == (localLookup ? loopbackName : loopback),
-                              side + " connection reports expected local host");
-            result.expectTrue(connection->getRemoteAddress().getHost() == (remoteLookup ? loopbackName : loopback),
-                              side + " connection reports expected remote host");
-            if (accepted && connected) {
-                core::SNodeC::stop();
-            }
+            result.expectTrue(connection->getLocalAddress().getHost() == loopback && connection->getRemoteAddress().getHost() == loopback,
+                              side + " starts with numeric addresses");
+            core::EventReceiver::atNextTick([&, connection, localLookup, remoteLookup, side] {
+                result.expectTrue(connection->getLocalAddress().getHost() == (localLookup ? loopbackName : loopback),
+                                  side + " connection reports expected local host");
+                result.expectTrue(connection->getRemoteAddress().getHost() == (remoteLookup ? loopbackName : loopback),
+                                  side + " connection reports expected remote host");
+                if (++checked == 2) {
+                    core::SNodeC::stop();
+                }
+            });
         };
         server.setOnConnected([&](auto* connection) {
             accepted = true;

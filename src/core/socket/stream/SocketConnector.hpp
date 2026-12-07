@@ -66,8 +66,12 @@ namespace core::socket::stream {
         const std::function<void(core::eventreceiver::ConnectEventReceiver*)>& onInitState,
         const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
         const std::function<std::uint64_t()>& allocateConnectionId,
-        const std::shared_ptr<Config>& config)
+        const std::shared_ptr<Config>& config,
+        std::optional<SocketAddress> localAddress,
+        std::optional<SocketAddress> targetAddress)
         : core::eventreceiver::ConnectEventReceiver(config->getInstanceName() + " SocketConnector", 0)
+        , resolvedLocalAddress(std::move(localAddress))
+        , remoteAddress(std::move(targetAddress))
         , onConnect(onConnect)
         , onConnected(onConnected)
         , onDisconnect(onDisconnect)
@@ -83,6 +87,7 @@ namespace core::socket::stream {
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
     SocketConnector<PhysicalSocketServer, Config, SocketConnection>::SocketConnector(const SocketConnector& socketConnector)
         : core::eventreceiver::ConnectEventReceiver(socketConnector.config->getInstanceName() + " SocketConnector", 0)
+        , resolvedLocalAddress(socketConnector.resolvedLocalAddress)
         , remoteAddress(socketConnector.remoteAddress)
         , onConnect(socketConnector.onConnect)
         , onConnected(socketConnector.onConnected)
@@ -113,7 +118,7 @@ namespace core::socket::stream {
                 snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
                     << config->getInstanceName() << " Connect: starting";
 
-                SocketAddress configuredLocalAddress = config->Local::getSocketAddress();
+                SocketAddress configuredLocalAddress = resolvedLocalAddress ? *resolvedLocalAddress : config->Local::getSocketAddress();
 
                 try {
                     if (!remoteAddress) {
@@ -310,7 +315,7 @@ namespace core::socket::stream {
                     finishAttempt("connection attempt failed", currentRemoteAddress, state | core::socket::State::NO_RETRY);
 
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                        << config->getInstanceName() << " using next SocketAddress: " << config->Remote::getSocketAddress().toString();
+                        << config->getInstanceName() << " using next SocketAddress: " << remoteAddress->toString();
 
                     useNextSocketAddress();
 
@@ -352,7 +357,7 @@ namespace core::socket::stream {
         if (remoteAddress->useNext()) {
             finishAttempt("connection attempt timed out");
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                << config->getInstanceName() << " using next SocketAddress: '" << config->Remote::getSocketAddress().toString() << "'";
+                << config->getInstanceName() << " using next SocketAddress: '" << remoteAddress->toString() << "'";
 
             useNextSocketAddress();
         } else {

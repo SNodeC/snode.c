@@ -40,6 +40,7 @@
 cmake_minimum_required(VERSION 3.18)
 
 set(NET_CPP
+    InternetAddress.cpp
     phy/PhysicalSocketOption.cpp
     config/ConfigInstance.cpp
     config/ConfigConnection.cpp
@@ -54,6 +55,7 @@ set(NET_CPP
 )
 
 set(NET_H
+    InternetAddress.h
     SocketAddress.h
     SocketAddress.hpp
     config/ConfigAddress.h

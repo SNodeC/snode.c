@@ -97,6 +97,9 @@ namespace core::socket::stream {
 
         if (!terminated) {
             terminated = true;
+            if (cancelResolution) {
+                std::exchange(cancelResolution, {})();
+            }
             retryEnabled = false;
             cancelRetryTimer();
 

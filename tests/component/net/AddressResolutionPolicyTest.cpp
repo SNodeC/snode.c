@@ -25,13 +25,15 @@
 #include <openssl/ssl.h>
 #include <openssl/types.h>
 #include <openssl/x509.h>
+#include <sys/epoll.h>
 #include <unistd.h>
 #include <vector>
 
 namespace {
     std::string mode;
     std::vector<std::string> attempts;
-    int resolverFlags = 0;
+    int completions = 0;
+    int failRegistration = 0;
     int pendingFd = -1;
     int pendingPeer = -1;
     int testPort = 0;
@@ -48,34 +50,15 @@ namespace {
     }
 } // namespace
 
-// Interpose only test names. All numeric address translation remains in libc.
-extern "C" int getaddrinfo(const char* node, const char* service, const addrinfo* hints, addrinfo** output) {
-    static const auto real = reinterpret_cast<decltype(&getaddrinfo)>(dlsym(RTLD_NEXT, "getaddrinfo"));
-    if (node && std::string(node) == "mapped.test") {
-        resolverFlags = hints->ai_flags;
-        return real("127.0.0.1", service, hints, output);
+extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) noexcept {
+    static const auto real = reinterpret_cast<decltype(&epoll_ctl)>(dlsym(RTLD_NEXT, "epoll_ctl"));
+    int result = -1;
+    if (operation == EPOLL_CTL_ADD && failRegistration > 0 && --failRegistration == 0) {
+        errno = mode == "first-registration" ? ENOSPC : EINVAL;
+    } else {
+        result = real(epfd, operation, fd, event);
     }
-    if (!node || std::string(node) != "multi.test")
-        return real(node, service, hints, output);
-    const bool ipv6 = hints->ai_family == AF_INET6;
-    const char* first = ipv6 ? "::1" : "127.0.0.2";
-    const char* second = ipv6 ? "::ffff:127.0.0.1" : "127.0.0.1";
-    const int error = real(first, service, hints, output);
-    if (error)
-        return error;
-    addrinfo* next = nullptr;
-    // The TLS fallback must obtain a free port independently of the blocked first address.
-    const int nextError = real(second, mode == "server-tls" ? "0" : service, hints, &next);
-    if (nextError) {
-        freeaddrinfo(*output);
-        *output = nullptr;
-        return nextError;
-    }
-    addrinfo* tail = *output;
-    while (tail->ai_next)
-        tail = tail->ai_next;
-    tail->ai_next = next;
-    return 0;
+    return result;
 }
 
 extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
@@ -83,7 +66,9 @@ extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
     const bool inet = address->sa_family == AF_INET || address->sa_family == AF_INET6;
     const int port = address->sa_family == AF_INET6 ? ntohs(reinterpret_cast<const sockaddr_in6*>(address)->sin6_port)
                                                     : (inet ? ntohs(reinterpret_cast<const sockaddr_in*>(address)->sin_port) : 0);
-    if (inet && port == testPort) {
+    int type = 0;
+    socklen_t typeSize = sizeof(type);
+    if (inet && port == testPort && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &typeSize) == 0 && type == SOCK_STREAM) {
         attempts.push_back(numericHost(address));
         if (forcedFailures > 0) {
             --forcedFailures;
@@ -173,24 +158,31 @@ namespace {
     void resolution(tests::support::TestResult& result, const std::vector<std::string>& literals) {
         for (const auto& literal : literals) {
             Address address(literal, 8080);
-            address.init({.aiFlags = AI_NUMERICHOST, .aiSockType = SOCK_STREAM});
-            result.expectTrue(numericHost(&address.getSockAddr()) == (literal == "0:0:0:0:0:0:0:1" ? "::1" : literal),
-                              "numeric literal resolves to expected address: " + literal);
+            address.resolve({.aiFlags = AI_NUMERICHOST, .aiSockType = SOCK_STREAM}, [&result, literal](auto answer, auto state) {
+                result.expectTrue(state == core::socket::State::OK &&
+                                      numericHost(&answer.getSockAddr()) == (literal == "0:0:0:0:0:0:0:1" ? "::1" : literal),
+                                  "numeric literal resolves to expected address: " + literal);
+                ++completions;
+            });
         }
-        Address original("multi.test", 8080);
-        original.init({.aiSockType = SOCK_STREAM});
-        const auto first = numericHost(&original.getSockAddr());
-        Address a = original;
-        Address b = original;
-        result.expectTrue(a.useNext(), "first independent copy has next candidate");
-        result.expectTrue(b.useNext(), "second independent copy has next candidate");
-        result.expectTrue(numericHost(&a.getSockAddr()) == numericHost(&b.getSockAddr()), "copies select the same second candidate");
-        result.expectTrue(numericHost(&original.getSockAddr()) == first, "cached original retains first candidate");
-        result.expectTrue(!a.useNext(), "first copy reaches end");
-        b.setHost(literals.front());
-        b.init({.aiSockType = SOCK_STREAM});
-        result.expectTrue(original.useNext(), "reinitializing a copy preserves original resolution and cursor");
-        result.expectTrue(numericHost(&original.getSockAddr()) != first, "original advances to distinct second candidate");
+        Address("multi.test", 8080).resolve([&result, literal = literals.front()](auto original, auto state) {
+            result.expectTrue(state == core::socket::State::OK, "multi-answer lookup succeeds");
+            const auto first = numericHost(&original.getSockAddr());
+            Address a = original;
+            Address b = original;
+            a.setPort(99);
+            result.expectTrue(a.useNext() && b.useNext(), "two copies independently select a second candidate");
+            result.expectTrue(numericHost(&a.getSockAddr()) == numericHost(&b.getSockAddr()), "copies select the same address");
+            result.expectTrue(a.getPort() == 99 && b.getPort() == 8080, "copies retain independent ports");
+            result.expectTrue(numericHost(&original.getSockAddr()) == first && !a.useNext(), "advancing a copy preserves original");
+            b.setHost(literal);
+            b.resolve([&result, original, first](auto replacement, auto replacementState) mutable {
+                result.expectTrue(replacementState == core::socket::State::OK && replacement.isResolved(), "copy resolves its new host");
+                result.expectTrue(original.useNext() && numericHost(&original.getSockAddr()) != first,
+                                  "original still owns both candidates");
+                ++completions;
+            });
+        });
     }
 
     void tlsServerFallback(tests::support::TestResult& result) {
@@ -291,8 +283,8 @@ namespace {
         core::SNodeC::start();
         result.expectEqual(mode == "permanent" ? 0 : count, connected, "connection outcome matches error policy");
         if (mode == "retry")
-            result.expectTrue(attempts == std::vector<std::string>{"127.0.0.2", "127.0.0.1", "127.0.0.2", "127.0.0.1"},
-                              "retry starts at first candidate and reaches second");
+            result.expectTrue(attempts == std::vector<std::string>{"127.0.0.2", "127.0.0.1", "127.0.0.3", "127.0.0.1"},
+                              "retry observes changed DNS and then reaches the second candidate");
         else if (!multiple)
             result.expectEqual(mode == "permanent" ? 1 : 2,
                                static_cast<int>(attempts.size()),
@@ -310,17 +302,73 @@ namespace {
 int main(int argc, char* argv[]) {
     mode = argc > 1 ? argv[1] : "resolution";
     tests::support::TestResult result;
-    if (mode == "resolution") {
-        resolution<net::in::SocketAddress>(result, {"127.0.0.1", "0.0.0.0"});
-        resolution<net::in6::SocketAddress>(result, {"::1", "0:0:0:0:0:0:0:1", "::", "::ffff:127.0.0.1"});
-        return result.processResult();
-    }
     char clientName[] = "policy-client";
     char socketSection[] = "socket";
     char timeoutOption[] = "--connect-timeout=0.03";
     char* arguments[] = {argv[0], clientName, socketSection, timeoutOption};
-    core::SNodeC::init(mode == "server" || mode == "server-tls" || mode == "mapped" ? 1 : 4, arguments);
-    if (mode == "server-tls") {
+    core::SNodeC::init(mode == "server" || mode == "server-tls" || mode == "mapped" || mode == "prepared" ||
+                               mode.ends_with("registration") || mode == "dns-timeout" || mode == "resolution"
+                           ? 1
+                           : 4,
+                       arguments);
+    if (mode == "resolution") {
+        resolution<net::in::SocketAddress>(result, {"127.0.0.1", "0.0.0.0"});
+        resolution<net::in6::SocketAddress>(result, {"::1", "0:0:0:0:0:0:0:1", "::", "::ffff:127.0.0.1"});
+        net::in::SocketAddress("alias.test", 42).resolve([&](auto answer, auto state) {
+            result.expectTrue(state == core::socket::State::OK && answer.getCanonName() == "terminal.test",
+                              "CNAME chain ends at terminal name");
+            ++completions;
+        });
+        result.expectEqual(0, completions, "all callbacks deferred");
+        core::SNodeC::start();
+        result.expectEqual(9, completions, "all resolution results delivered");
+    } else if (mode.ends_with("registration")) {
+        failRegistration = mode == "first-registration" ? 1 : 2;
+        net::in::SocketAddress("mapped.test", 80).resolve([&](auto, auto state) {
+            result.expectTrue(failRegistration == 0 &&
+                                  state == (mode == "first-registration" ? core::socket::State::ERROR : core::socket::State::FATAL),
+                              "registration failure reports its system error class");
+            net::in::SocketAddress("mapped.test", 80).resolve([&](auto, auto next) {
+                result.expectTrue(next == core::socket::State::OK, "next lookup opens a working channel");
+                ++completions;
+            });
+        });
+        core::SNodeC::start();
+        result.expectEqual(1, completions, "failed watch recovered");
+    } else if (mode == "dns-timeout") {
+        net::in::SocketAddress("unanswered.test.", 80).resolve([&](auto, auto state) {
+            result.expectTrue(state == core::socket::State::ERROR, "unanswered lookup is retryable");
+            ++completions;
+        });
+        core::SNodeC::start();
+        result.expectEqual(1, completions, "c-ares timeout drove one completion");
+    } else if (mode == "prepared") {
+        using namespace net::in::stream::legacy;
+        SocketServer<Factory> server("prepared-server");
+        SocketClient<Factory> client("prepared-client");
+        server.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->Instance::forceUnrequired();
+        server.listen(net::in::SocketAddress("127.0.0.1", 0), [&](const auto& bound, auto listenState) {
+            result.expectTrue(listenState == core::socket::State::OK, "prepared listener opens");
+            net::in::SocketAddress("mapped.test", bound.getPort()).resolve([&](auto address, auto resolved) {
+                result.expectTrue(resolved == core::socket::State::OK, "explicit answer ready");
+                client.connect(address, net::in::SocketAddress("alias.test", 0), [&](const auto&, auto state) {
+                    result.expectTrue(state == core::socket::State::OK, "prepared target and named local bind succeed");
+                    if (++completions == 2) {
+                        core::SNodeC::stop();
+                    }
+                });
+                client.connect(net::in::SocketAddress("missing.test", address.getPort()), [&](const auto&, auto state) {
+                    result.expectTrue(state == core::socket::State::FATAL, "independent flow retains its own missing target");
+                    if (++completions == 2) {
+                        core::SNodeC::stop();
+                    }
+                });
+            });
+        });
+        core::SNodeC::start();
+        result.expectEqual(2, completions, "both independent flows finish");
+    } else if (mode == "server-tls") {
         tlsServerFallback(result);
     } else if (mode == "server") {
         net::in::stream::legacy::SocketServer<Factory> server("policy-server");
@@ -341,15 +389,14 @@ int main(int argc, char* argv[]) {
             net::in6::stream::legacy::SocketClient<Factory> client(enabled ? "mapped-on" : "mapped-off");
             client.getConfig()->Remote::setHost("mapped.test")->setPort(8080);
             client.getConfig()->Remote::getOption("--ipv4-mapped")->add_result(enabled ? "true" : "false");
-            bool resolved = false;
-            try {
-                auto address = client.getConfig()->Remote::getSocketAddress();
-                resolved = numericHost(&address.getSockAddr()) == "::ffff:127.0.0.1";
-            } catch (const core::socket::SocketAddress::BadSocketAddress&) {
-            }
-            result.expectTrue(bool(resolverFlags & AI_V4MAPPED) == enabled, "mapped option reaches resolver");
-            result.expectTrue(resolved == enabled, "IPv4-only host resolves only with mapping enabled");
+            client.getConfig()->Remote::getSocketAddress().resolve([&, enabled](auto address, auto state) {
+                const bool resolved = state == core::socket::State::OK && numericHost(&address.getSockAddr()) == "::ffff:127.0.0.1";
+                result.expectTrue(resolved == enabled, "IPv4-only host resolves only with mapping enabled");
+                ++completions;
+            });
         }
+        core::SNodeC::start();
+        result.expectEqual(2, completions, "both mapped policies finished");
     } else {
         if (mode == "retry") {
             injectedError = ECONNREFUSED;

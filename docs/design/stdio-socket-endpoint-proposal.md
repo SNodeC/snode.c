@@ -644,7 +644,7 @@ All baseline references were inspected at **e81147c4c**. Source inspection and g
 | E67 | [src/core/SNodeC.cpp:60](../../src/core/SNodeC.cpp#L60) | start returns EventLoop::start result |
 | E68 | [src/core/socket/stream/SocketConnection.h:247](../../src/core/socket/stream/SocketConnection.h#L247), [249](../../src/core/socket/stream/SocketConnection.h#L249) | Physical member and existing onDisconnect storage |
 | E69 | [src/net/phy/stream/PhysicalSocket.hpp:51](../../src/net/phy/stream/PhysicalSocket.hpp#L51), [src/core/socket/stream/legacy/SocketConnection.hpp:54](../../src/core/socket/stream/legacy/SocketConnection.hpp#L54) | Network shutdown syscall and plaintext wrapper's forwarding constructor |
-| E70 | [src/net/in/SocketAddrInfo.cpp:86](../../src/net/in/SocketAddrInfo.cpp#L86), [src/net/in6/SocketAddrInfo.cpp:78](../../src/net/in6/SocketAddrInfo.cpp#L78) | Distinct concrete getSockAddr accessors, not net::SocketAddress's raw wrapper accessor |
+| E70 | [src/net/in/SocketAddrInfo.cpp:86](https://github.com/SNodeC/snode.c/blob/e81147c4c/src/net/in/SocketAddrInfo.cpp#L86), [src/net/in6/SocketAddrInfo.cpp:78](https://github.com/SNodeC/snode.c/blob/e81147c4c/src/net/in6/SocketAddrInfo.cpp#L78) | Distinct concrete getSockAddr accessors, not net::SocketAddress's raw wrapper accessor |
 | E71 | [src/apps/mcp/main.cpp:33](../../src/apps/mcp/main.cpp#L33) | Existing pre-init application configuration creation |
 | E72 | [src/utils/Config.cpp:1052](../../src/utils/Config.cpp#L1052) | Direct stdout diagnostics not routed through console logging |
 | E73 | [src/core/socket/stream/CMakeLists.txt:117](../../src/core/socket/stream/CMakeLists.txt#L117) | Existing stream specialization subdirectories |

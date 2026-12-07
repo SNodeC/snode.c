@@ -59,7 +59,7 @@ int main() {
     loopbackSockAddr.sin6_port = htons(8080);
     loopbackSockAddr.sin6_addr = in6addr_loopback;
 
-    const net::in6::SocketAddress loopbackSocketAddress(loopbackSockAddr, sizeof(loopbackSockAddr), true);
+    const net::in6::SocketAddress loopbackSocketAddress(loopbackSockAddr, sizeof(loopbackSockAddr));
     testResult.expectTrue(loopbackSocketAddress.getHost() == "::1", "native IPv6 loopback host is ::1");
     testResult.expectEqual(8080, loopbackSocketAddress.getPort(), "native IPv6 loopback port is 8080");
     testResult.expectTrue(loopbackSocketAddress.toString() == "[::1]:8080", "native IPv6 loopback address string includes host and port");
@@ -74,7 +74,7 @@ int main() {
     anySockAddr.sin6_port = htons(0);
     anySockAddr.sin6_addr = in6addr_any;
 
-    const net::in6::SocketAddress anySocketAddress(anySockAddr, sizeof(anySockAddr), true);
+    const net::in6::SocketAddress anySocketAddress(anySockAddr, sizeof(anySockAddr));
     testResult.expectTrue(anySocketAddress.getHost() == "::", "native IPv6 any host is ::");
     testResult.expectEqual(0, anySocketAddress.getPort(), "native IPv6 any port is 0");
     testResult.expectTrue(anySocketAddress.toString() == "[::]:0", "native IPv6 any address string includes host and port");

@@ -264,6 +264,7 @@ namespace core::socket::stream {
 
         std::function<void()> onDisconnect;
 
+        std::shared_ptr<bool> reverseLookupLifetime;
         SocketAddress localAddress{};
         SocketAddress remoteAddress{};
 

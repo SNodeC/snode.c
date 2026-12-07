@@ -39,9 +39,9 @@
 
 cmake_minimum_required(VERSION 3.18)
 
-set(NET-IN_CPP SocketAddress.cpp SocketAddrInfo.cpp config/ConfigAddress.cpp)
+set(NET-IN_CPP config/ConfigAddress.cpp)
 
-set(NET-IN_H SocketAddress.h SocketAddrInfo.h config/ConfigAddress.h)
+set(NET-IN_H SocketAddress.h config/ConfigAddress.h)
 
 append_source_file_config(
     config/ConfigAddress.cpp IN_NUMERIC "Suppress host name lookup" false

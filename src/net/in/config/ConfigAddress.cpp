@@ -49,10 +49,10 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include "core/system/netdb.h"
 #include "utils/PreserveErrno.h"
 
 #include <limits>
+#include <netdb.h>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -69,7 +69,7 @@ namespace net::in::config {
         , ConfigAddressType<net::in::SocketAddress>(this) {
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name asynchronously (reverse lookup)",
             "BOOL",
             XSTR(IN_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
@@ -85,19 +85,6 @@ namespace net::in::config {
     template <template <typename SocketAddress> typename ConfigAddressType>
     bool ConfigAddressReverse<ConfigAddressType>::getReverseLookup() const {
         return reverseLookupOpt->as<bool>();
-    }
-
-    template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress ConfigAddressReverse<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
-                                                                            SocketAddress::SockLen sockAddrLen) {
-        SocketAddress socketAddress;
-        try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
-        } catch (const SocketAddress::BadSocketAddress&) {
-            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-        }
-
-        return socketAddress;
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
@@ -129,41 +116,27 @@ namespace net::in::config {
 
         reverseLookupOpt = addFlag( //
             "--reverse-lookup{true}",
-            "Resolve this address's host name (reverse lookup; currently synchronous on the event loop)",
+            "Resolve this address's host name asynchronously (reverse lookup)",
             "BOOL",
             XSTR(IN_REVERSE_LOOKUP),
             CLI::IsMember({"true", "false"}));
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress* ConfigAddress<ConfigAddressType>::init() {
-        SocketAddress* socketAddress = new SocketAddress(hostOpt->as<std::string>(), portOpt->as<uint16_t>());
-
-        try {
-            socketAddress->init({.aiFlags = (aiFlags & ~AI_NUMERICHOST) | (numericOpt->as<bool>() ? AI_NUMERICHOST : 0),
-                                 .aiSockType = aiSockType,
-                                 .aiProtocol = aiProtocol});
-        } catch ([[maybe_unused]] const core::socket::SocketAddress::BadSocketAddress& badSocketAddress) {
-            delete socketAddress;
-            socketAddress = nullptr;
-
-            throw;
+    SocketAddress ConfigAddress<ConfigAddressType>::getSocketAddress(const SocketAddress* requested, bool usePrepared) const {
+        const auto host = requested && hostOpt->count() == 0 ? requested->getHost() : getHost();
+        const auto port = requested && portOpt->count() == 0 ? requested->getPort() : getPort();
+        SocketAddress address(host,
+                              port,
+                              {.aiFlags = (aiFlags & ~AI_NUMERICHOST) | (numericOpt->as<bool>() ? AI_NUMERICHOST : 0),
+                               .aiSockType = aiSockType,
+                               .aiProtocol = aiProtocol});
+        if (requested && requested->getHost() == host &&
+            (requested->isNative() || (usePrepared && requested->isResolved() && !getNumeric()))) {
+            address = *requested;
+            address.setPort(port);
         }
-
-        return socketAddress;
-    }
-
-    template <template <typename SocketAddress> typename ConfigAddressType>
-    SocketAddress ConfigAddress<ConfigAddressType>::getSocketAddress(const SocketAddress::SockAddr& sockAddr,
-                                                                     SocketAddress::SockLen sockAddrLen) {
-        SocketAddress socketAddress;
-        try {
-            socketAddress = SocketAddress(sockAddr, sockAddrLen, !getReverseLookup());
-        } catch (const SocketAddress::BadSocketAddress&) {
-            socketAddress = Super::getSocketAddress(sockAddr, sockAddrLen);
-        }
-
-        return socketAddress;
+        return address;
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
