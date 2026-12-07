@@ -69,13 +69,14 @@
 int main(int argc, char* argv[]) {
     core::SNodeC::init(argc, argv);
     tests::support::TestResult test;
+    int cancelled = 0;
+    int cancelledBeforeShutdown = 0;
     {
         using mcp::Json;
         namespace detail = mcp::server::detail;
         mcp::server::Server server("tasks", "1");
         std::vector<std::shared_ptr<mcp::server::ToolReply>> pending;
         std::vector<std::string> ids;
-        int cancelled = 0;
         mcp::server::ToolDefinition definition{"job", {}, {{"type", "object"}}};
         definition.taskSupport = mcp::TaskSupport::Optional;
         server.tool(definition, [&](const auto& request, const auto& reply) {
@@ -253,7 +254,9 @@ int main(int argc, char* argv[]) {
             utils::Timeval(0.005));
         core::SNodeC::start(utils::Timeval(1));
         test.expectTrue(cancelled >= 3, "expiry follows cancellation observers");
+        cancelledBeforeShutdown = cancelled;
     }
+    test.expectTrue(cancelled > cancelledBeforeShutdown, "server teardown notifies pending task observers");
     core::SNodeC::free();
     return test.processResult();
 }
