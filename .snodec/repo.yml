@@ -2,6 +2,7 @@
 ci:
   profile: cpp
   apt:
+  - libc-ares-dev
   - libncurses-dev
   - mariadb-server
   deps: []
