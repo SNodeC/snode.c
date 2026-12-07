@@ -219,7 +219,12 @@ namespace core {
                     &address,
                     length,
                     ARES_NI_LOOKUPHOST | ARES_NI_NAMEREQD,
-                    [](void* data, int code, int, char* host, char*) {
+                    [](void* data, int code, int timeouts, char* host, char*) {
+                        // A failed PTR can exhaust the DNS/hosts search as ENOTFOUND.
+                        // c-ares retains the timeout count even when it loses the DNS status.
+                        if (code == ARES_ENOTFOUND && timeouts > 0) {
+                            code = ARES_ETIMEOUT;
+                        }
                         std::unique_ptr<Query> request(static_cast<Query*>(data));
                         Result result;
                         if (host) {
