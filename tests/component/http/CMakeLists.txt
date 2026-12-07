@@ -7,6 +7,17 @@ snodec_add_test(
     InetHttpServerClientGetRoundTripTest.cpp
 )
 snodec_add_test(InetHttpClientParserLimitTest InetHttpClientParserLimitTest.cpp)
+snodec_add_test(InetHttpClientFactoryTest InetHttpClientFactoryTest.cpp)
+target_link_libraries(
+    InetHttpClientFactoryTest
+    PRIVATE snodec-test-support snodec::http-client snodec::http-server
+            snodec::net-in-stream-legacy
+)
+set_tests_properties(
+    InetHttpClientFactoryTest
+    PROPERTIES LABELS "component;http;client;legacy;ipv4" SKIP_RETURN_CODE 77
+               TIMEOUT 5
+)
 snodec_add_test(
     InetHttpServerRequestPolicyTest InetHttpServerRequestPolicyTest.cpp
 )

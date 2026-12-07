@@ -18,6 +18,8 @@ Rebuild consumers against this version. Applications that resolve addresses dire
 
 The c-ares resolver uses hosts-file and DNS lookups. The first lookup after an idle period reloads resolver configuration. Names supplied exclusively by a libc NSS module may no longer resolve. The GNU flags `AI_IDN` and `AI_CANONIDN` remain accepted by `setAiFlags` and have no effect. Pass internationalized names in ASCII (Punycode) form.
 
+- HTTP clients can supply a custom socket-context factory and its constructor arguments while reusing the standard HTTP configuration and Host fallback.
+
 ## Fixes
 
 - Disabling a descriptor event receiver now suppresses delivery of events already queued for it in the same tick. [#345](https://github.com/SNodeC/snode.c/pull/345)
