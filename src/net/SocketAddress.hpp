@@ -39,13 +39,30 @@
  * THE SOFTWARE.
  */
 
+#include "core/EventReceiver.h"
+#include "core/State.h"
+#include "core/socket/State.h"
 #include "net/SocketAddress.h" // IWYU pragma: export
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstring>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
+
+namespace net::detail {
+    template <typename Address>
+    void deliverResolved(Address address, core::socket::State state, typename Address::Callback callback) {
+        if (core::eventLoopState() != core::State::STOPPING) {
+            core::EventReceiver::atNextTick([address = std::move(address), state = std::move(state), callback = std::move(callback)] {
+                if (core::eventLoopState() != core::State::STOPPING) {
+                    callback(address, state);
+                }
+            });
+        }
+    }
+} // namespace net::detail
 
 namespace net {
 

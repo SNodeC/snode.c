@@ -19,6 +19,7 @@
 
 #include "net/phy/PhysicalSocketOption.h"
 #include "net/un/phy/stream/PhysicalSocketServer.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #include <map>
@@ -79,6 +80,7 @@ namespace {
             }
             address = resolved;
         });
+        tests::support::dispatchTick();
         const bool bound = ::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) == 0;
         ::close(fd);
 
@@ -98,6 +100,7 @@ namespace {
             }
             address = resolved;
         });
+        tests::support::dispatchTick();
         if (::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) != 0 || (listen && ::listen(fd, 4) != 0)) {
             ::close(fd);
             return -1;
@@ -121,6 +124,7 @@ namespace {
             }
             address = resolved;
         });
+        tests::support::dispatchTick();
 
         return socket.bind(address);
     }

@@ -77,6 +77,14 @@
 
 namespace net::in {
     namespace {
+        void deliverResult(SocketAddrInfo::Callback callback, SocketAddrInfo::Result result) {
+            core::EventReceiver::atNextTick([callback = std::move(callback), result = std::move(result)]() mutable {
+                if (core::eventLoopState() != core::State::STOPPING) {
+                    callback(std::move(result));
+                }
+            });
+        }
+
         using Reader = core::eventreceiver::ReadEventReceiver;
         using Writer = core::eventreceiver::WriteEventReceiver;
         constexpr logger::LogScope dnsScope{
@@ -325,11 +333,7 @@ namespace net::in {
                 }
                 const bool tearingDown = status == ARES_ECANCELLED || status == ARES_EDESTRUCTION;
                 if (core::eventLoopState() != core::State::STOPPING && (!tearingDown || channel.socketError)) {
-                    core::EventReceiver::atNextTick([callback = std::move(callback), result = std::move(result)]() mutable {
-                        if (core::eventLoopState() != core::State::STOPPING) {
-                            callback(std::move(result));
-                        }
-                    });
+                    deliverResult(std::move(callback), std::move(result));
                 }
             }
         };
@@ -562,7 +566,7 @@ namespace net::in {
             if ((options.aiFlags & AI_ADDRCONFIG) && !configuredFamily(family)) {
                 Result result;
                 result.error = EAI_NONAME;
-                callback(std::move(result));
+                deliverResult(std::move(callback), std::move(result));
             } else if (valid) {
                 Result result;
                 auto& native = result.addresses.emplace_back();
@@ -572,11 +576,11 @@ namespace net::in {
                     std::memcpy(&native, &ipv6, sizeof(ipv6));
                 }
                 result.name = host;
-                callback(std::move(result));
+                deliverResult(std::move(callback), std::move(result));
             } else if (host.empty() || (options.aiFlags & AI_NUMERICHOST) || host.find(':') != std::string::npos) {
                 Result result;
                 result.error = EAI_NONAME;
-                callback(std::move(result));
+                deliverResult(std::move(callback), std::move(result));
             } else {
                 const auto forward = [host, port, options](int af, Callback next) {
                     channel().submit([host, port, af, options, next = std::move(next)]() mutable {

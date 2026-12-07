@@ -22,6 +22,7 @@
  */
 
 #include "net/un/SocketAddress.h"
+#include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -39,9 +40,10 @@ int main() {
     const std::string longestValidPath(sizeof(sockaddr_un::sun_path) - 1, 'x');
     net::un::SocketAddress longestValidSocketAddress(longestValidPath);
     longestValidSocketAddress.resolve([&](const auto& resolved, const auto& state) {
-        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves inline");
+        testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
         longestValidSocketAddress = resolved;
     });
+    tests::support::dispatchTick();
 
     const auto longestValidSockAddrLen =
         static_cast<net::un::SocketAddress::SockLen>(offsetof(sockaddr_un, sun_path) + longestValidPath.length() + 1);
@@ -57,7 +59,8 @@ int main() {
         ++errorCallbacks;
         testResult.expectTrue(state == core::socket::State::FATAL, "too-long Unix-domain path reports a fatal address error");
     });
-    testResult.expectEqual(1, errorCallbacks, "path validation completes inline exactly once");
+    tests::support::dispatchTick();
+    testResult.expectEqual(1, errorCallbacks, "path validation completes exactly once");
 
     const int result = testResult.processResult();
 

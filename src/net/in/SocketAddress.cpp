@@ -116,7 +116,7 @@ namespace net::in {
                     callback(address, core::socket::STATE_OK);
                 });
         } else {
-            callback(address, state);
+            net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
         }
     }
 
