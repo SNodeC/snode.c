@@ -42,3 +42,5 @@ tag also requires explicit approval for that tag and action. Ordinary developmen
 - Include the required examples directly in the README collection, with the code, configuration, prerequisites, run instructions and expected results needed to follow them. Do not delegate required example content to the book repository.
 - Check both link text and destinations before handing off README changes, including generated previews. Preserve one physical source line per prose paragraph.
 - Follow the recorded owner requirements in `local/docs/readme-owner-findings.md` (local, untracked); do not mark pending changes complete merely because they have been recorded.
+
+The authoritative CI build is controlled by core-ci on vchrist.
