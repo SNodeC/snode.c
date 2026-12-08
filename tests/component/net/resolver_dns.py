@@ -3,6 +3,7 @@
 import argparse
 import collections
 import os
+import re
 import signal
 import socket
 import struct
@@ -185,6 +186,8 @@ def main():
     multi_answers = [("127.0.0.2", "127.0.0.1")]
     if mode == "retry":
         multi_answers.append(("127.0.0.3", "127.0.0.1"))
+    elif mode == "timer-list4":
+        multi_answers = [("127.0.0.2", "127.0.0.3", "127.0.0.1")]
     dns = DNS(args.delay_ms, multi_answers)
     dns.thread.start()
     env = dict(os.environ, SNODEC_TEST_DNS_PORT=str(dns.socket.getsockname()[1]))
@@ -197,6 +200,14 @@ def main():
         assert dns.queries["refresh.first.test", 1] == dns.queries["refresh.second.test", 1] == 1, dns.queries
     elif mode in {"shutdown", "cancel-flow", "cancel-listen", "cancel-ptr"}:
         lifetime(program, mode, dns, env)
+    elif mode == "timer-list4":
+        run = subprocess.run([program, mode], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert run.returncode == 0, run.stdout
+        transitions = re.findall(r"policy-client (connect timeout|connect(?= ')|using next SocketAddress:) '?"
+                                 r"multi\.test:\d+ \(([\d.]+):\d+\)", run.stdout)
+        first, second, third = multi_answers[0]
+        assert transitions == [("connect timeout", first), ("using next SocketAddress:", second),
+                               ("connect", second), ("using next SocketAddress:", third)], (transitions, run.stdout)
     else:
         subprocess.run([program, mode], env=env, check=True)
         if mode == "config-list":

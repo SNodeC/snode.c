@@ -274,12 +274,12 @@ namespace core::socket::stream {
                 if (addressIndex + 1 < remoteAddresses->size()) {
                     ++addressIndex;
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Debug, errnum)
-                        << config->getInstanceName() << " connect '" << (*remoteAddresses)[addressIndex].toString();
+                        << config->getInstanceName() << " connect '" << remote.toString();
 
                     finishAttempt("connection attempt failed", remote, state | core::socket::State::NO_RETRY);
 
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                        << config->getInstanceName() << " using next SocketAddress: " << config->Remote::getSocketAddress().toString();
+                        << config->getInstanceName() << " using next SocketAddress: " << (*remoteAddresses)[addressIndex].toString();
 
                     useNextSocketAddress();
 
@@ -379,7 +379,7 @@ namespace core::socket::stream {
             ++addressIndex;
             finishAttempt("connection attempt timed out");
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                << config->getInstanceName() << " using next SocketAddress: '" << config->Remote::getSocketAddress().toString() << "'";
+                << config->getInstanceName() << " using next SocketAddress: '" << (*remoteAddresses)[addressIndex].toString() << "'";
 
             useNextSocketAddress();
         } else {

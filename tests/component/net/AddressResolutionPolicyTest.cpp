@@ -285,11 +285,11 @@ namespace {
         local.sin_family = AF_INET;
         local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         socklen_t length = sizeof(local);
-        result.expectEqual(0, bind(listener, reinterpret_cast<sockaddr*>(&local), length), "reserve the second candidate's port");
+        result.expectEqual(0, bind(listener, reinterpret_cast<sockaddr*>(&local), length), "reserve the final candidate's port");
         getsockname(listener, reinterpret_cast<sockaddr*>(&local), &length);
         testPort = ntohs(local.sin_port);
         if (timeout) {
-            result.expectEqual(0, listen(listener, 1), "second candidate accepts after the first times out");
+            result.expectEqual(0, listen(listener, 1), "final candidate accepts after fallback");
             forcedFailures = 1;
         }
         Client client("policy-client");
@@ -307,8 +307,10 @@ namespace {
         core::SNodeC::start();
         result.expectTrue(attempts == expected, "only the expected addresses were attempted, in order");
         if (timeout) {
-            result.expectTrue(states == std::vector<int>{core::socket::State::OK} && reported == std::vector{expected.back()},
-                              "the intermediate timeout advances directly to the second candidate");
+            std::vector<int> expectedStates(expected.size() - 1, core::socket::State::ERROR);
+            expectedStates.back() = core::socket::State::OK;
+            result.expectTrue(states == expectedStates && reported == std::vector<std::string>(expected.begin() + 1, expected.end()),
+                              "the timeout advances silently, subsequent attempts report their own status");
         } else {
             result.expectTrue(reported == expected && states == std::vector<int>(expected.size(), core::socket::State::ERROR),
                               "each refusal reports its own address, through the final attempted candidate");
@@ -376,12 +378,14 @@ int main(int argc, char* argv[]) {
     char clientName[] = "policy-client";
     char socketSection[] = "socket";
     char timeoutOption[] = "--connect-timeout=0.03";
-    char* arguments[] = {argv[0], clientName, socketSection, timeoutOption};
+    char traceOption[] = "--log-level=6";
+    char* arguments[] = {argv[0], clientName, socketSection, timeoutOption, traceOption, nullptr};
+    const int clientArgc = mode == "timer-list4" ? 5 : 4;
     core::SNodeC::init(mode.starts_with("server") || mode == "idle-channel" || mode == "ptr-burst" || mode == "addrconfig" ||
                                mode == "tls-config-error" || mode == "mapped" || mode.ends_with("registration") || mode == "dns-timeout" ||
                                mode == "resolution" || mode == "config-list"
                            ? 1
-                           : 4,
+                           : clientArgc,
                        arguments);
     if (mode == "ptr-burst") {
         sockaddr_in native{};
@@ -537,7 +541,9 @@ int main(int argc, char* argv[]) {
         core::SNodeC::start();
         result.expectEqual(1, completions, "c-ares timeout drove one completion");
     } else if (mode.ends_with("-list4") || mode.ends_with("-list6")) {
-        if (mode.ends_with("4")) {
+        if (mode == "timer-list4") {
+            listFallback<net::in::stream::legacy::SocketClient<Factory>>(result, {"127.0.0.2", "127.0.0.3", "127.0.0.1"});
+        } else if (mode.ends_with("4")) {
             listFallback<net::in::stream::legacy::SocketClient<Factory>>(
                 result,
                 mode.starts_with("stop") ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"});
