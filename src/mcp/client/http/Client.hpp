@@ -40,6 +40,8 @@
  */
 
 #pragma once
+#include "core/EventReceiver.h"
+#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
@@ -241,8 +243,12 @@ namespace mcp::client::http {
                     queue.push_back(exchange);
                 }
                 schedule();
-            } else {
-                report("MCP HTTP exchange limit or closed client");
+            } else if (core::eventLoopState() != core::State::STOPPING) {
+                core::EventReceiver::atNextTick([owner = this->weak_from_this()] {
+                    if (const auto self = owner.lock(); self && core::eventLoopState() != core::State::STOPPING) {
+                        self->report("MCP HTTP exchange limit or closed client");
+                    }
+                });
             }
         }
 
@@ -541,8 +547,8 @@ namespace mcp::client::http {
     template <typename Transport>
     void Client<Transport>::start(const SocketAddress& address) {
         state->address = address;
-        core::EventReceiver::atNextTick([state = state]() {
-            if (!state->connected && !state->stopped) {
+        core::EventReceiver::atNextTick([owner = std::weak_ptr(state)] {
+            if (const auto state = owner.lock(); state && !state->connected && !state->stopped) {
                 state->connected = true;
                 state->onConnected();
             }

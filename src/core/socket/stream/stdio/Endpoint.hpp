@@ -122,7 +122,7 @@ namespace core::socket::stream::stdio {
         if (!cancelled) {
             onStatus(binding, core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__, error, message));
         }
-        if (cancelled && flow->childAwaitingReap == nullptr && std::holds_alternative<NoChild>(flow->completion->child)) {
+        if (cancelled && flow->childAwaitingReap == nullptr && std::holds_alternative<NoChild>(flow->completion.child)) {
             flow->report({NoChild::Reason::Cancelled});
         } else {
             flow->reportEstablishment(error);

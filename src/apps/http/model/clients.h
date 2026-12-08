@@ -127,16 +127,12 @@ namespace apps::http::legacy {
                 req->set("Connection", "keep-alive");
                 req->sendFile(
                     "/home/voc/projects/snodec/snode.c/CMakeLists.tt",
-                    [req](int ret) {
+                    [name = req->getConnectionName(), major = req->httpMajor, minor = req->httpMinor](int ret) {
                         if (ret == 0) {
-                            snode::log::application().debug()
-                                << req->getSocketContext()->getSocketConnection()->getConnectionName()
-                                << " HTTP: Request accepted: GET / HTTP/" << req->httpMajor << "." << req->httpMinor;
+                            snode::log::application().debug() << name << " HTTP: Request accepted: GET / HTTP/" << major << "." << minor;
                             snode::log::application().debug() << "  /home/voc/projects/snodec/snode.c/CMakeLists.tt";
                         } else {
-                            snode::log::application().error()
-                                << req->getSocketContext()->getSocketConnection()->getConnectionName()
-                                << " HTTP: Request failed: GET / HTTP/" << req->httpMajor << "." << req->httpMinor;
+                            snode::log::application().error() << name << " HTTP: Request failed: GET / HTTP/" << major << "." << minor;
                             snode::log::application().systemError(snode::log::Level::Error, ret)
                                 << "  /home/voc/projects/snodec/snode.c/CMakeLists.tt";
                         }

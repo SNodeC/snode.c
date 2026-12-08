@@ -174,9 +174,8 @@ peer.onerror = () => { output.textContent += '\nConnection failed'; };
     });
     app.get("/ws", [](const std::shared_ptr<WebApp::Request>& req,
                       const std::shared_ptr<WebApp::Response>& res) {
-        res->upgrade(req, [res](const std::string& selected) {
-            if (selected.empty()) res->sendStatus(400);
-            else res->end();
+        res->upgrade(req, [](const std::string& selected) {
+            std::cerr << "Selected protocol: " << selected << '\n';
         });
     });
     app.listen("127.0.0.1", 18082,

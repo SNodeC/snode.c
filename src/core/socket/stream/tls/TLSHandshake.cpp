@@ -65,6 +65,14 @@ namespace core::socket::stream::tls {
         const logger::LogScopeOwner logScope(
             logger::LogOrigin::Framework, logger::LogBoundary::System, "core.eventreceiver", instanceName + " SSL/TLS: Handshake");
         auto* helper = new TLSHandshake(instanceName, logScope.scope(), ssl, onSuccess, onTimeout, onStatus, timeout, {}, SSL_get_fd(ssl));
+        try {
+            helper->onSuccess = detail::publicCompletion(helper->everObserved, helper->onSuccess);
+            helper->onTimeout = detail::publicCompletion(helper->everObserved, onTimeout);
+            helper->onStatus = detail::publicCompletion(helper->everObserved, onStatus);
+        } catch (...) {
+            delete helper;
+            throw;
+        }
         helper->start();
     }
 

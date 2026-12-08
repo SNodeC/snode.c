@@ -59,8 +59,9 @@ namespace utils {
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <string>
+#include <utility>
+#include <variant>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -79,9 +80,8 @@ namespace core::pipe {
         Pipe& operator=(const Pipe&) = delete;
         Pipe& operator=(Pipe&& pipe) noexcept;
 
-        Pipe(const std::function<void(PipeSource&, PipeSink&)>& onSuccess,
-             const std::function<void(int)>& onError,
-             const std::string& instanceName = {});
+        using Endpoints = std::pair<PipeSource*, PipeSink*>;
+        static std::variant<Endpoints, int> create(const std::string& instanceName = {});
 
         // True while this object still owns at least one endpoint.
         bool isValid() const noexcept;

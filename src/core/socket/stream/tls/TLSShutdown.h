@@ -78,6 +78,7 @@ namespace core::socket::stream::tls {
         : public core::eventreceiver::ReadEventReceiver
         , public core::eventreceiver::WriteEventReceiver {
     public:
+        /// Keep the borrowed SSL alive through completion and guard application state used by callbacks.
         static void doShutdown(const std::string& instanceName,
                                SSL* ssl,
                                const std::function<void(void)>& onSuccess,

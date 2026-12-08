@@ -124,25 +124,6 @@ namespace core::file {
         return open(AT_FDCWD, path, flags);
     }
 
-    FileReader* FileReader::open(const std::string& path, const std::function<void(int)>& callback) {
-        DescriptorGuard descriptor(core::system::open(path.c_str(), O_RDONLY));
-        const int openErrno = descriptor.get() < 0 ? errno : 0;
-
-        errno = openErrno;
-        callback(descriptor.get());
-
-        if (descriptor.get() < 0) {
-            errno = openErrno;
-            return nullptr;
-        }
-
-        const std::string name = "FileReader: " + path;
-        FileReader* fileReader = create(descriptor.release(), name);
-        errno = openErrno;
-
-        return fileReader;
-    }
-
     FileReader* FileReader::open(int directoryFd, std::string_view path, int flags) {
         if (requiresMode(flags)) {
             errno = EINVAL;

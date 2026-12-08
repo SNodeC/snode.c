@@ -94,7 +94,7 @@ namespace mcp::server {
         bool onRootsChanged(std::function<void()> callback) const;
         /// Borrow opaque untrusted state; verify integrity before using it for access/business decisions.
         const std::optional<std::string>& getRequestState() const;
-        /// Register on the event loop; late observers run immediately after cancellation.
+        /// Register on the event loop; late observers receive the recorded cancellation on the next tick.
         /// Server destruction cancels pending tasks synchronously. Referenced state must outlive the callback.
         /// Observer exceptions are contained and logged.
         void onCancel(OnCancel callback) const;

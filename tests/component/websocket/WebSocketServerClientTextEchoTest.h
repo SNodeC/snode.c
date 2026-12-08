@@ -218,13 +218,11 @@ namespace tests::component::websocket {
     void handleUpgradeRequest(const std::shared_ptr<Request>& request, const std::shared_ptr<Response>& response, EchoState& state) {
         ++state.serverRequestCount;
         if (request->url == "/component/websocket" && request->get("upgrade") == "websocket") {
-            response->upgrade(request, [&state, response](const std::string& selectedProtocol) {
+            response->upgrade(request, [&state](const std::string& selectedProtocol) {
                 if (selectedProtocol == "websocket") {
                     ++state.serverUpgradeOkCount;
-                    response->end();
                 } else {
                     ++state.unexpectedStateCount;
-                    response->sendStatus(400);
                     core::SNodeC::stop();
                 }
             });

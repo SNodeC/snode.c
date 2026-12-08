@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
  */
 
+#include "core/SNodeC.h"
 #include "core/pipe/Pipe.h"
 #include "core/pipe/PipeSink.h"
 #include "core/pipe/PipeSource.h"
@@ -14,6 +15,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <string>
+#include <sys/resource.h>
 #include <system_error>
 #include <type_traits>
 #include <unistd.h>
@@ -26,7 +28,8 @@ namespace {
     }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    core::SNodeC::init(argc, argv);
     tests::support::TestResult testResult;
 
     static_assert(std::is_final_v<core::pipe::PipeSource>);
@@ -119,5 +122,27 @@ int main() {
                           "pipe2 creation failure owns neither endpoint");
     testResult.expectTrue(creationFailurePipe.getError() != 0, "pipe2 creation failure preserves the system error");
 
+    const auto endpoints = core::pipe::Pipe::create();
+    const auto* pair = std::get_if<core::pipe::Pipe::Endpoints>(&endpoints);
+    testResult.expectTrue(pair && pair->first && pair->second, "factory returns both endpoints directly");
+    if (pair != nullptr) {
+        pair->first->close();
+        pair->second->close();
+    }
+    struct rlimit limit{};
+    if (::getrlimit(RLIMIT_NOFILE, &limit) == 0) {
+        auto exhausted = limit;
+        exhausted.rlim_cur = 0;
+        const bool lowered = ::setrlimit(RLIMIT_NOFILE, &exhausted) == 0;
+        testResult.expectTrue(lowered, "descriptor limit lowered for factory failure");
+        if (lowered) {
+            const auto failed = core::pipe::Pipe::create();
+            const auto restored = ::setrlimit(RLIMIT_NOFILE, &limit);
+            testResult.expectEqual(0, restored, "descriptor limit restored");
+            const auto* error = std::get_if<int>(&failed);
+            testResult.expectTrue(error && *error == EMFILE, "factory returns the creation error directly");
+        }
+    }
+    core::SNodeC::free();
     return testResult.processResult();
 }

@@ -129,3 +129,16 @@ target_link_libraries(
 set_tests_properties(
     HttpCallbackOwnershipTest PROPERTIES LABELS "unit;http;ownership" TIMEOUT 5
 )
+
+snodec_add_test(HttpCompletionContractTest HttpCompletionContractTest.cpp)
+target_include_directories(
+    HttpCompletionContractTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    HttpCompletionContractTest PRIVATE snodec-test-support snodec::http-client
+                                       snodec::http-server-express
+)
+set_tests_properties(
+    HttpCompletionContractTest PROPERTIES LABELS "unit;http;callbacks" TIMEOUT
+                                          5
+)

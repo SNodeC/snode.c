@@ -60,10 +60,7 @@ namespace web::http::client::commands {
     }
 
     bool SendFileCommand::execute(const std::shared_ptr<MasterRequest>& request) {
-        return request->executeSendFile(file, [this](int errnum) {
-            this->error = errnum;
-            onStatus(errnum);
-        });
+        return request->executeSendFile(file, onStatus, error);
     }
 
 } // namespace web::http::client::commands

@@ -49,10 +49,10 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include "core/system/netdb.h"
 #include "utils/PreserveErrno.h"
 
 #include <limits>
+#include <netdb.h>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

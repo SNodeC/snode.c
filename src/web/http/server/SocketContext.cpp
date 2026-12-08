@@ -148,7 +148,7 @@ namespace web::http::server {
 
     void SocketContext::deliverRequest() {
         if (!pendingRequests.empty()) {
-            const std::shared_ptr<Request>& pendingRequest = pendingRequests.front().request;
+            const std::shared_ptr<Request> pendingRequest = pendingRequests.front().request;
 
             if (pendingRequest->status == 0) {
                 frameworkLog().debug() << "HTTP: Request deliver: " << pendingRequest->method << " " << pendingRequest->url << " HTTP/"

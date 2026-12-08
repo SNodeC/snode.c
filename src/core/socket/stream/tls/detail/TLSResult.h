@@ -1,6 +1,9 @@
 #ifndef CORE_SOCKET_STREAM_TLS_DETAIL_TLSRESULT_H
 #define CORE_SOCKET_STREAM_TLS_DETAIL_TLSRESULT_H
 
+#include "core/EventReceiver.h"
+#include "core/State.h"
+
 #include <cerrno>
 #include <cstddef>
 #include <openssl/err.h>
@@ -9,6 +12,25 @@
 #include <variant>
 
 namespace core::socket::stream::tls::detail {
+
+    // The helper owns observed until it invokes the terminal callback. Only values cross the tick.
+    template <typename Callback>
+    auto publicCompletion(const bool& observed, Callback callback) {
+        return [&observed, callback](auto... values) {
+            if (core::eventLoopState() != core::State::STOPPING) {
+                if (!observed) {
+                    core::EventReceiver::atNextTick([callback, savedErrno = errno, values...] {
+                        if (core::eventLoopState() != core::State::STOPPING) {
+                            errno = savedErrno;
+                            callback(values...);
+                        }
+                    });
+                } else {
+                    callback(values...);
+                }
+            }
+        };
+    }
 
     enum class TlsStatus {
         WantRead,

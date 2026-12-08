@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
+#include "HttpTestConnection.h"
+#include "core/SNodeC.h"
+#include "express/Response.h"
+#include "tests/support/DispatchTick.h"
+#include "tests/support/TestResult.h"
+#include "web/http/client/Request.h"
+#include "web/http/client/SocketContext.h"
+#include "web/http/server/Response.h"
+#include "web/http/server/SocketContext.h"
+#include "web/http/server/SocketContextUpgradeFactory.h"
+
+namespace {
+    using tests::http::TestSocketConnection;
+    using tests::support::TestResult;
+
+    class UnavailableProtocol final : public web::http::server::SocketContextUpgradeFactory {
+    public:
+        std::string name() override {
+            return "unavailable";
+        }
+        web::http::SocketContextUpgrade<Request, Response>* create(core::socket::stream::SocketConnection*, Request*, Response*) override {
+            ++attempts;
+            checkRefCount();
+            return nullptr;
+        }
+        static inline int attempts = 0;
+    };
+
+    enum class Delivery { Live, Released, Stopping };
+
+    void clientNotification(TestResult& test, bool upgrade, Delivery delivery) {
+        int calls = 0;
+        {
+            TestSocketConnection connection;
+            web::http::client::SocketContext context(
+                &connection,
+                [&](const auto& request) {
+                    if (upgrade) {
+                        request->upgrade(
+                            "/",
+                            "unknown-test-protocol",
+                            [&](bool success) {
+                                test.expectTrue(!success, "client reports unsupported upgrade");
+                                ++calls;
+                            },
+                            [](const auto&, const auto&, bool) {
+                            },
+                            [](const auto&, const auto&) {
+                            });
+                    } else {
+                        request->sendFile(
+                            "/dev/null/missing",
+                            [&](int error) {
+                                test.expectTrue(error != 0, "client reports file open failure");
+                                ++calls;
+                            },
+                            [](const auto&, const auto&) {
+                            },
+                            [](const auto&, const auto&) {
+                            });
+                    }
+                    test.expectEqual(0, calls, "client submission returns before status");
+                },
+                [](const auto&) {
+                },
+                "localhost",
+                false);
+            connection.setSocketContext(&context);
+            if (delivery != Delivery::Released) {
+                tests::support::dispatchTick();
+            }
+        }
+        tests::support::dispatchTick();
+        test.expectEqual(delivery == Delivery::Live ? 1 : 0, calls, "client delivers once to a live owner on a running loop");
+    }
+
+    void serverNotification(
+        TestResult& test,
+        bool upgrade,
+        Delivery delivery,
+        std::string_view input = "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: unknown-test-protocol\r\n\r\n",
+        int expectedStatus = 404) {
+        int calls = 0;
+        {
+            TestSocketConnection connection;
+            connection.input = input;
+            struct Context : web::http::server::SocketContext {
+                using core::socket::stream::SocketContext::readFromPeer;
+                using SocketContext::SocketContext;
+            };
+            Context context(&connection, [&](const auto& request, const auto& response) {
+                if (upgrade) {
+                    response->upgrade(request, [&](const std::string& selected) {
+                        test.expectTrue(selected.empty(), "server reports no selected protocol");
+                        ++calls;
+                    });
+                    test.expectTrue(connection.written.starts_with("HTTP/1.1 " + std::to_string(expectedStatus) + " "),
+                                    "framework sends the selected error");
+                } else {
+                    express::Response facade(response);
+                    const auto status = [&](int error) {
+                        test.expectTrue(error != 0, "server reports file open failure");
+                        ++calls;
+                    };
+                    facade.sendFile("/dev/null/missing", status);
+                    facade.download("/dev/null/missing", status);
+                }
+                test.expectEqual(0, calls, "server submission returns before status");
+            });
+            while (!connection.input.empty() && context.readFromPeer() != 0) {
+            }
+            if (delivery != Delivery::Released) {
+                tests::support::dispatchTick();
+            }
+        }
+        tests::support::dispatchTick();
+        test.expectEqual(delivery == Delivery::Live ? (upgrade ? 1 : 2) : 0, calls, "server delivers once to each live submission");
+    }
+} // namespace
+
+int main(int argc, char** argv) {
+    TestResult test;
+    core::SNodeC::init(argc, argv);
+    web::http::server::SocketContextUpgradeFactory::link("unavailable", []() -> web::http::server::SocketContextUpgradeFactory* {
+        return new UnavailableProtocol;
+    });
+    serverNotification(test, true, Delivery::Live, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", 400);
+    serverNotification(
+        test, true, Delivery::Live, "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: unavailable\r\n\r\n");
+    test.expectEqual(1, UnavailableProtocol::attempts, "a selected factory that cannot create a context reports failure");
+    for (const auto delivery : {Delivery::Live, Delivery::Released, Delivery::Stopping}) {
+        if (delivery == Delivery::Stopping) {
+            core::SNodeC::stop();
+        }
+        for (const bool upgrade : {false, true}) {
+            clientNotification(test, upgrade, delivery);
+            serverNotification(test, upgrade, delivery);
+        }
+    }
+    core::SNodeC::free();
+    return test.processResult();
+}

@@ -287,6 +287,14 @@ The runtime has `select`, `poll` and `epoll` multiplexers. Availability, optiona
 - On detachment, the framework calls `onDisconnected()` and deletes the context. Do not delete it yourself or retain a raw pointer after detachment. A protocol upgrade can detach a context without closing the underlying connection.
 - Callbacks run on the event loop; keep them non-blocking. The returned listen/connect control handle is optional to retain—the operation continues without it.
 
+### Callbacks
+
+Synchronous operations such as `FileReader::open` and `Pipe::create` return their result directly.
+
+A completion callback is never invoked before the call that received it returns. An observer registered after its event has already happened is delivered asynchronously, exactly once. An observer registered earlier and triggered by a later call such as `cancel()`, `disconnect()`, `stop()`, `terminateFlow()` or destruction is a notification of that call and may run within it. Pending completion notifications are suppressed while the loop is stopping or when their owner goes away. Capture values or guard application objects that can expire before delivery.
+
+This contract excludes loop events such as connection, data and timer notifications, Express `next()` and middleware continuation, internal layer-to-layer callbacks, client and server configuration hooks, accessors such as `getAttribute`, visitors such as `forEachClient`, and the synchronous MariaDB API.
+
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/context-lifecycle-mobile.svg">
   <img src="docs/media/context-lifecycle.svg" alt="One factory per server or client instance creates a separate context for each peer: attachment, receive callbacks, detachment, then framework-owned deletion.">

@@ -50,9 +50,11 @@
 #include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
+#include "mcp/client/http/Client.h"
 #include "mcp/server/Reply.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
+#include "tests/support/DispatchTick.h"
 #include "tests/support/TestResult.h"
 
 #include <cmath>
@@ -84,6 +86,7 @@ namespace {
         ~Peer() final;
         int ready = 0;
         int errors = 0;
+        std::vector<Json> errorIds;
         int timeouts = 0;
         int inputs = 0;
         int resources = 0;
@@ -134,6 +137,7 @@ namespace {
         }
 
         void onRemoteError([[maybe_unused]] const jsonrpc::messages::Error& error) final {
+            errorIds.push_back(error.id);
             ++errors;
         }
 
@@ -237,7 +241,54 @@ namespace {
 int main(int argc, char* argv[]) {
     core::SNodeC::init(argc, argv);
     tests::support::TestResult test;
+    int stoppingTransportErrors = 0;
+    auto* stoppingTransport = new Peer([] {
+    });
+    mcp::client::http::Options stoppedOptions;
+    stoppedOptions.onError = [&](const std::string&) {
+        ++stoppingTransportErrors;
+    };
+    mcp::client::http::Http stoppedHttp("stopping-http", stoppingTransport, stoppedOptions);
+    stoppedHttp.stop();
     test.expectTrue(mcp::client::RequestOptions{}.timeout == utils::Timeval(30), "default request timeout is exactly thirty seconds");
+    {
+        int errors = 0;
+        for (const bool retain : {false, true}) {
+            auto* protocol = new Peer([] {
+            });
+            mcp::client::http::Options options;
+            options.onError = [&](const std::string&) {
+                ++errors;
+            };
+            auto http = std::make_unique<mcp::client::http::Http>(retain ? "live-http" : "retired-http", protocol, options);
+            http->stop();
+            protocol->request("server/discover");
+            test.expectEqual(0, errors, "transport error cannot precede submission return");
+            if (!retain) {
+                http.reset();
+            }
+            tests::support::dispatchTick();
+            test.expectEqual(retain ? 1 : 0, errors, "transport errors follow binding lifetime");
+        }
+    }
+    {
+        Peer notReady([] {
+        });
+        const std::vector<Json> ids{notReady.listTools(),
+                                    notReady.callTool("tool"),
+                                    notReady.setLoggingLevel(mcp::LogLevel::Info),
+                                    notReady.getTaskResult("task"),
+                                    notReady.listTasks()};
+        test.expectTrue(notReady.errorIds.empty(), "submission returns every request ID before reporting errors");
+        tests::support::dispatchTick();
+        test.expectTrue(notReady.errorIds == ids, "submission errors report the returned IDs exactly once in order");
+        {
+            Peer retired([] {
+            });
+            retired.listTools();
+        }
+        tests::support::dispatchTick();
+    }
     {
         mcp::server::Server server("client-test", "1");
         const Json schema{{"type", "object"}};
@@ -357,6 +408,14 @@ int main(int argc, char* argv[]) {
                         "both task eras poll to the original typed result and timeout hooks clean up request state");
         test.expectTrue(modern->errors == 1 && legacy->errors == 0, "successful protocol flows do not report spurious remote errors");
     }
+    stoppingTransport->request("server/discover");
+    tests::support::dispatchTick();
+    test.expectEqual(0, stoppingTransportErrors, "stopping suppresses queued HTTP errors");
+    Peer stopping([] {
+    });
+    stopping.listTasks();
+    tests::support::dispatchTick();
+    test.expectEqual(0, stopping.errors, "stopping suppresses submission errors");
     core::SNodeC::free();
     return test.processResult();
 }

@@ -141,36 +141,27 @@ namespace core::pipe {
         return *this;
     }
 
-    Pipe::Pipe(const std::function<void(PipeSource&, PipeSink&)>& onSuccess,
-               const std::function<void(int)>& onError,
-               const std::string& instanceName)
-        : Pipe(O_NONBLOCK | O_CLOEXEC, instanceName) {
-        if (!hasReadFd() || !hasWriteFd()) {
-            onError(error);
-            return;
-        }
-
-        PipeSource* pipeSource = releaseWriteAsSource();
-        if (pipeSource == nullptr) {
-            onError(error != 0 ? error : EIO);
-            return;
-        }
-        PipeSink* pipeSink = nullptr;
-        try {
-            pipeSink = releaseReadAsSink();
-            if (pipeSink == nullptr) {
-                pipeSource->close();
-                onError(error != 0 ? error : EIO);
-                return;
+    std::variant<Pipe::Endpoints, int> Pipe::create(const std::string& instanceName) {
+        Pipe pipe(O_NONBLOCK | O_CLOEXEC, instanceName);
+        std::variant<Endpoints, int> result = pipe.getError();
+        if (pipe.isValid()) {
+            PipeSource* source = nullptr;
+            try {
+                source = pipe.releaseWriteAsSource();
+                result = Endpoints{source, pipe.releaseReadAsSink()};
+            } catch (const std::system_error& error) {
+                result = error.code().value();
+                if (source != nullptr) {
+                    source->close();
+                }
+            } catch (...) {
+                if (source != nullptr) {
+                    source->close();
+                }
+                throw;
             }
-            onSuccess(*pipeSource, *pipeSink);
-        } catch (...) {
-            pipeSource->close();
-            if (pipeSink != nullptr) {
-                pipeSink->close();
-            }
-            throw;
         }
+        return result;
     }
 
     bool Pipe::isValid() const noexcept {

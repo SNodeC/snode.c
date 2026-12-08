@@ -41,6 +41,8 @@
 
 #include "mcp/client/Mcp.h"
 
+#include "core/EventReceiver.h"
+#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
@@ -54,6 +56,7 @@
 #include "mcp/detail/Tasks.h"
 
 #include <cmath>
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <algorithm>
 #include <compare>
@@ -82,6 +85,24 @@ namespace mcp::client {
     struct detail::InputState final : mcp::detail::TaskExecution {
         std::function<void(Json)> callback;
         std::function<void()> cancelled;
+        bool cancellationOccurred = false;
+        std::weak_ptr<const void> replyOwner;
+
+        void observe(std::function<void()> observer) {
+            if (!done) {
+                cancelled = std::move(observer);
+            } else if (cancellationOccurred && observer && core::eventLoopState() != core::State::STOPPING) {
+                core::EventReceiver::atNextTick([owner = replyOwner, observer = std::move(observer)] {
+                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                        try {
+                            observer();
+                        } catch (...) {
+                        }
+                    }
+                });
+            }
+        }
+
         std::function<void(const Json&)> sender;
         std::weak_ptr<const void> transport;
         std::weak_ptr<std::set<std::string>> elicitations;
@@ -143,6 +164,7 @@ namespace mcp::client {
                 auto observer = std::exchange(cancelled, {});
                 callback = {};
                 done = true;
+                cancellationOccurred = true;
                 output(nullptr, true);
                 if (observer) {
                     try {
@@ -170,7 +192,8 @@ namespace mcp::client {
                     timer.cancel();
                 }
                 done = true;
-                if (response.contains("error") && observer) {
+                cancellationOccurred = response.contains("error");
+                if (cancellationOccurred && observer) {
                     try {
                         observer();
                     } catch (...) {
@@ -239,9 +262,7 @@ namespace mcp::client {
     }
 
     void ElicitationReply::onCancel(std::function<void()> callback) {
-        if (!state->done) {
-            state->cancelled = std::move(callback);
-        }
+        state->observe(std::move(callback));
     }
 
     std::optional<std::string> ClientReply::getTaskId() const {
@@ -277,9 +298,7 @@ namespace mcp::client {
     }
 
     void ClientReply::onCancel(std::function<void()> callback) {
-        if (!state->done) {
-            state->cancelled = std::move(callback);
-        }
+        state->observe(std::move(callback));
     }
 
     struct Mcp::Operation {
@@ -315,6 +334,7 @@ namespace mcp::client {
             std::set<std::string> inputs;
         };
 
+        std::shared_ptr<bool> alive = std::make_shared<bool>(true);
         Options options;
         ProtocolEra era = ProtocolEra::PerRequest20260728;
         bool ready = false;
@@ -517,7 +537,7 @@ namespace mcp::client {
         }
         if (!operation.params.is_object() || state->operations.size() >= 128 ||
             (!state->ready && operation.method != "initialize" && operation.method != "server/discover")) {
-            invalid(operation.root, "Invalid MCP command or client not ready");
+            submissionError({operation.root, -32603, "Invalid MCP command or client not ready"});
         } else {
             Json params = std::move(operation.params);
             if (!params.contains("_meta")) {
@@ -550,7 +570,7 @@ namespace mcp::client {
             state->operations.emplace(id, std::move(operation));
             if (!Super::sendRequest(jsonrpc::messages::Request{id, method, std::optional<Json>(std::move(params))}, timeout)) {
                 state->operations.erase(id);
-                invalid(id, "JSON-RPC rejected MCP command");
+                submissionError({id, -32603, "JSON-RPC rejected MCP command"});
             }
         }
         return id;
@@ -572,6 +592,19 @@ namespace mcp::client {
         _onError(value);
     }
 
+    void Mcp::submissionError(jsonrpc::messages::Error error) {
+        if (error.code == -32603) {
+            log().warn() << error.message;
+        }
+        if (core::eventLoopState() != core::State::STOPPING) {
+            core::EventReceiver::atNextTick([this, owner = std::weak_ptr(state->alive), error = std::move(error)] {
+                if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                    onRemoteError(error);
+                }
+            });
+        }
+    }
+
     void Mcp::invalid(const Id& id, const std::string& message) {
         log().warn() << message;
         onRemoteError(jsonrpc::messages::Error{id, -32603, message});
@@ -587,6 +620,7 @@ namespace mcp::client {
                 input->forgetElicitation();
                 input->callback = {};
                 input->done = true;
+                input->cancellationOccurred = true;
                 cancelled = true;
                 if (auto observer = std::exchange(input->cancelled, {})) {
                     try {
@@ -750,6 +784,7 @@ namespace mcp::client {
                     // Invalid augmentation has already completed the incoming request.
                 } else if (std::holds_alternative<FormInput>(input) || std::holds_alternative<UrlInput>(input)) {
                     const auto reply = std::shared_ptr<ElicitationReply>(new ElicitationReply(receiver));
+                    receiver->replyOwner = reply;
                     const std::variant<FormInput, UrlInput> request = std::holds_alternative<FormInput>(input)
                                                                           ? std::variant<FormInput, UrlInput>(std::get<FormInput>(input))
                                                                           : std::variant<FormInput, UrlInput>(std::get<UrlInput>(input));
@@ -760,6 +795,7 @@ namespace mcp::client {
                     }
                 } else {
                     const auto reply = std::shared_ptr<ClientReply>(new ClientReply(receiver));
+                    receiver->replyOwner = reply;
                     try {
                         if (std::holds_alternative<SamplingRequest>(input)) {
                             state->sampling(key, std::get<SamplingRequest>(input), reply);
@@ -1372,7 +1408,7 @@ namespace mcp::client {
             id = request("logging/setLevel", {{"level", loggingLevelName(level)}});
         } else {
             id = getRequestIdentifier();
-            onRemoteError(jsonrpc::messages::Error{id, -32601, "Use per-request log-level metadata in this revision"});
+            submissionError(jsonrpc::messages::Error{id, -32601, "Use per-request log-level metadata in this revision"});
         }
         return id;
     }
@@ -1387,7 +1423,7 @@ namespace mcp::client {
             id = request("tasks/result", {{"taskId", task}}, RequestOptions{utils::Timeval(0)});
         } else {
             id = getRequestIdentifier();
-            onRemoteError(jsonrpc::messages::Error{id, -32601, "Use tasks/get for this revision"});
+            submissionError(jsonrpc::messages::Error{id, -32601, "Use tasks/get for this revision"});
         }
         return id;
     }
@@ -1398,7 +1434,7 @@ namespace mcp::client {
             id = request("tasks/list", cursor ? Json{{"cursor", *cursor}} : Json::object());
         } else {
             id = getRequestIdentifier();
-            onRemoteError(jsonrpc::messages::Error{id, -32601, "Task listing is unavailable in this revision"});
+            submissionError(jsonrpc::messages::Error{id, -32601, "Task listing is unavailable in this revision"});
         }
         return id;
     }

@@ -50,7 +50,6 @@
 
 #include <cstddef>
 #include <fcntl.h>
-#include <functional>
 #include <string>
 #include <string_view>
 
@@ -71,12 +70,6 @@ namespace core::file {
          * require an additional mode argument are rejected with EINVAL.
          */
         static FileReader* open(std::string_view path, int flags = O_RDONLY);
-
-        /**
-         * Compatibility overload which reports the open result before the
-         * returned reader assumes ownership. It returns nullptr on failure.
-         */
-        static FileReader* open(const std::string& path, const std::function<void(int)>& callback);
 
         /**
          * Opens path with POSIX openat semantics: relative paths use

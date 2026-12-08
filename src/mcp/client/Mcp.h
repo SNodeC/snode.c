@@ -233,6 +233,7 @@ namespace mcp::client {
         void scheduleTask(const std::string& id);
         void taskStatus(const TaskInfo& task);
         TaskInfo parseTask(const Json& value) const;
+        void submissionError(jsonrpc::messages::Error error);
         void invalid(const jsonrpc::messages::Id& id, const std::string& message);
         using Super::sendError;
         using Super::sendNotification;

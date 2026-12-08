@@ -141,6 +141,7 @@ namespace web::http::server {
         bool sourceFailed = false;
         bool sourceConnectAccepted = false;
         bool headerSent = false;
+        std::shared_ptr<bool> fileNotificationOwner;
 
         web::http::server::SocketContext* socketContext = nullptr;
 
