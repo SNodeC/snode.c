@@ -43,7 +43,6 @@
 
 #include "Log.h"
 #include "core/EventReceiver.h"
-#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/messages/Id.h"
 #include "jsonrpc/messages/Notification.h"
@@ -457,11 +456,9 @@ namespace mcp::server {
 
     void detail::Response::observe(RequestContext::OnCancel callback) {
         if (callback) {
-            if (cancellation && core::eventLoopState() != core::State::STOPPING) {
-                core::EventReceiver::atNextTick([owner = weak_from_this(), callback = std::move(callback), reason = *cancellation] {
-                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                        deliverCancellation(callback, reason);
-                    }
+            if (cancellation) {
+                core::EventReceiver::atNextTick(weak_from_this(), [callback = std::move(callback), reason = *cancellation] {
+                    deliverCancellation(callback, reason);
                 });
             } else if (!done) {
                 observers.push_back(std::move(callback));

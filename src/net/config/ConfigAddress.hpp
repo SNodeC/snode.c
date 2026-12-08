@@ -78,13 +78,11 @@ namespace net::config {
     template <typename SocketAddress>
     void ConfigAddress<SocketAddress>::getSocketAddress(typename SocketAddress::Callback callback) {
         if (cache->resolved) {
-            if (core::eventLoopState() != core::State::STOPPING) {
-                core::EventReceiver::atNextTick([generation = std::weak_ptr(cache), callback = std::move(callback)] {
-                    if (const auto current = generation.lock(); current && core::eventLoopState() != core::State::STOPPING) {
-                        callback(*current->resolved, core::socket::STATE_OK);
-                    }
-                });
-            }
+            core::EventReceiver::atNextTick([generation = std::weak_ptr(cache), callback = std::move(callback)] {
+                if (const auto current = generation.lock()) {
+                    callback(*current->resolved, core::socket::STATE_OK);
+                }
+            });
         } else if (const auto pending = cache->pending.lock()) {
             pending->push_back(std::move(callback));
         } else {

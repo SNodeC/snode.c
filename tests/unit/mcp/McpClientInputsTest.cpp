@@ -52,6 +52,7 @@
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
 #include "tests/support/DispatchTick.h"
+#include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
 #include <cmath>
@@ -411,12 +412,20 @@ int main(int argc, char* argv[]) {
                             context.peer->replies.back()->result(mcp::SamplingResult(sampled)) == mcp::Completion::Inactive,
                         "request cancellation invalidates all retained input handles");
         int lateCalls = 0;
-        context.peer->replies.back()->onCancel([&] {
-            ++lateCalls;
-        });
-        test.expectEqual(0, lateCalls, "late input cancellation waits for registration to return");
-        tests::support::dispatchTick();
-        test.expectEqual(1, lateCalls, "late input cancellation delivered once");
+        {
+            tests::support::SemanticLogCapture capture("snodec-mcp-input-cancel");
+            logger::LogManager::setFormat(logger::LogManager::Format::Json);
+            context.peer->replies.back()->onCancel([&] {
+                ++lateCalls;
+                throw std::runtime_error("throwing cancellation observer");
+            });
+            test.expectEqual(0, lateCalls, "late input cancellation waits for registration to return");
+            tests::support::dispatchTick();
+            test.expectEqual(1, lateCalls, "late input cancellation delivered once");
+            test.expectEqual(1,
+                             tests::support::SemanticLogCapture::count(capture.finish(), "mcp.client", "", "cancel observer failed"),
+                             "the client reports a throwing cancellation observer once");
+        }
         context.peer->replies.back()->onCancel([&] {
             ++lateCalls;
         });

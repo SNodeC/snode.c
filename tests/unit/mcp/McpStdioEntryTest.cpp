@@ -93,18 +93,19 @@ int main(int argc, char* argv[]) {
     core::SNodeC::init(3, arguments);
     endpoint.attach(net::stdio::SocketAddress(input[0], output[1]), [&](const auto&, auto state) {
         ++completions;
-        test.expectTrue(state == (wrongOrder ? core::socket::State::ERROR : core::socket::State::OK),
-                        "entry obeys event-loop activation order");
+        test.expectTrue(state == core::socket::State::OK, "executed attachment succeeds");
     });
     test.expectEqual(0, completions, "attachment never activates synchronously");
     if (wrongOrder) {
         static_cast<void>(core::SNodeC::tick());
-        test.expectTrue(::fcntl(input[0], F_GETFD) >= 0 && ::fcntl(output[1], F_GETFD) >= 0, "rejected entry retains caller ownership");
         core::SNodeC::free();
+        test.expectEqual(0, completions, "shutdown drops the attachment that never started");
+        test.expectTrue(::fcntl(input[0], F_GETFD) >= 0 && ::fcntl(output[1], F_GETFD) >= 0, "unstarted entry retains caller ownership");
         ::close(input[0]);
         ::close(output[1]);
     } else {
         test.expectEqual(0, core::SNodeC::start(), "ordered entry drains EOF successfully");
+        test.expectEqual(1, completions, "one completion per executed attempt");
         test.expectTrue(::fcntl(input[0], F_GETFD) < 0 && ::fcntl(output[1], F_GETFD) < 0, "ordered entry releases owned protocol handles");
     }
 
@@ -112,7 +113,6 @@ int main(int argc, char* argv[]) {
     test.expectEqual(0, ::fstat(STDOUT_FILENO, &after), "capture stdout after endpoint activation");
     test.expectTrue(before.st_dev == after.st_dev && before.st_ino == after.st_ino && flags == ::fcntl(STDOUT_FILENO, F_GETFL),
                     "the endpoint never redirects stdout or changes its flags");
-    test.expectEqual(1, completions, "one completion per executed attempt");
 
     return test.processResult();
 }

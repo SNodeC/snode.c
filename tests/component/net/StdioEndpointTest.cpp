@@ -595,7 +595,12 @@ int main(int argc, char* argv[]) {
             test.expectEqual(0, factories, "shutdown from onConnect prevents protocol construction");
         }
 
-        test.expectEqual(mode == "retry" || mode == "first" ? 2 : 1, statuses, "exactly one completion per attempt");
+        const bool stoppedBeforeAttach = mode == "lifecycle" || mode == "stopping";
+        if (stoppedBeforeAttach) {
+            test.expectTrue(statuses == 0 && order.empty(), "shutdown drops a queued attachment before any application callback");
+        } else {
+            test.expectEqual(mode == "retry" || mode == "first" ? 2 : 1, statuses, "exactly one completion per executed attempt");
+        }
         if (mode == "success" || mode == "destroy" || mode == "stop" || mode == "retry" || mode == "first") {
             test.expectTrue(order == (mode == "retry" || mode == "first" ? "rcCfpsd" : "cCfpsd") && protocols == 1 && disconnected == 1,
                             "activation/callback/factory/status/release order");
@@ -606,7 +611,7 @@ int main(int argc, char* argv[]) {
         }
 
         test.expectTrue(connectionStates.empty(), "all per-connection state is released after teardown");
-        if (mode == "disabled" || mode == "invalid" || (mode == "lifecycle" || mode == "stopping")) {
+        if (mode == "disabled" || mode == "invalid" || stoppedBeforeAttach) {
             test.expectTrue(::fcntl(handles[0], F_GETFL) == flags && factories == 0, "rejected attachment leaves caller binding untouched");
             ::close(handles[0]);
         }

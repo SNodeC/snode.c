@@ -79,9 +79,7 @@ namespace net::in {
     namespace {
         void deliverResult(SocketAddrInfo::Callback callback, SocketAddrInfo::Result result) {
             core::EventReceiver::atNextTick([callback = std::move(callback), result = std::move(result)]() mutable {
-                if (core::eventLoopState() != core::State::STOPPING) {
-                    callback(std::move(result));
-                }
+                callback(std::move(result));
             });
         }
 
@@ -326,13 +324,15 @@ namespace net::in {
                 }
                 if (--channel.pending == 0 && channel.handle && !channel.retiring) {
                     channel.retiring = true;
-                    core::EventReceiver::atNextTick([&owner = channel] {
-                        owner.close();
-                        owner.retiring = false;
-                    });
+                    core::EventReceiver::atNextTick(
+                        [&owner = channel] {
+                            owner.close();
+                            owner.retiring = false;
+                        },
+                        core::EventReceiver::DuringStopping::Run);
                 }
                 const bool tearingDown = status == ARES_ECANCELLED || status == ARES_EDESTRUCTION;
-                if (core::eventLoopState() != core::State::STOPPING && (!tearingDown || channel.socketError)) {
+                if (!tearingDown || channel.socketError) {
                     deliverResult(std::move(callback), std::move(result));
                 }
             }
@@ -352,9 +352,7 @@ namespace net::in {
         void submit(std::function<void()> launch) {
             if (retiring) {
                 core::EventReceiver::atNextTick([launch = std::move(launch)] {
-                    if (core::eventLoopState() != core::State::STOPPING) {
-                        channel().submit(launch);
-                    }
+                    channel().submit(launch);
                 });
             } else {
                 launch();

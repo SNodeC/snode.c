@@ -75,6 +75,44 @@ namespace {
         test.expectEqual(delivery == Delivery::Live ? 1 : 0, calls, "client delivers once to a live owner on a running loop");
     }
 
+    void stopWithQueuedClientRequest(TestResult& test) {
+        std::weak_ptr<const void> queuedPayload;
+        {
+            TestSocketConnection connection;
+            web::http::client::SocketContext context(
+                &connection,
+                [&](const auto& request) {
+                    const auto payload = std::make_shared<int>();
+                    queuedPayload = payload;
+                    request->sendFile(
+                        "/dev/null/missing",
+                        [](int) {
+                        },
+                        [](const auto&, const auto&) {
+                        },
+                        [](const auto&, const auto&) {
+                        });
+                    request->url = "/queued";
+                    request->end(
+                        [payload](const auto&, const auto&) {
+                        },
+                        [](const auto&, const auto&) {
+                        });
+                },
+                [](const auto&) {
+                },
+                "localhost",
+                false);
+            connection.setSocketContext(&context);
+            test.expectTrue(!queuedPayload.expired(), "the queued request owns its callback after submission");
+            core::SNodeC::stop();
+            tests::support::dispatchTick();
+            test.expectTrue(connection.written.empty(),
+                            "the failed request's deferred dequeue cannot send another request during shutdown");
+        }
+        test.expectTrue(queuedPayload.expired(), "destroying the HTTP context releases the unstarted request and its callbacks");
+    }
+
     void serverNotification(
         TestResult& test,
         bool upgrade,
@@ -131,7 +169,7 @@ int main(int argc, char** argv) {
     test.expectEqual(1, UnavailableProtocol::attempts, "a selected factory that cannot create a context reports failure");
     for (const auto delivery : {Delivery::Live, Delivery::Released, Delivery::Stopping}) {
         if (delivery == Delivery::Stopping) {
-            core::SNodeC::stop();
+            stopWithQueuedClientRequest(test);
         }
         for (const bool upgrade : {false, true}) {
             clientNotification(test, upgrade, delivery);

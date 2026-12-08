@@ -43,7 +43,6 @@
 
 #include "SocketContext.h"
 #include "core/EventReceiver.h"
-#include "core/State.h"
 #include "core/file/FileReader.h"
 #include "core/socket/stream/SocketConnection.h"
 #include "web/http/MimeTypes.h"
@@ -366,16 +365,12 @@ namespace web::http::server {
                     error = EEXIST;
                 }
             }
-            if (core::eventLoopState() != core::State::STOPPING) {
-                if (!fileNotificationOwner) {
-                    fileNotificationOwner = std::make_shared<bool>(true);
-                }
-                core::EventReceiver::atNextTick([owner = std::weak_ptr(fileNotificationOwner), onStatus, error] {
-                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                        onStatus(error);
-                    }
-                });
+            if (!fileNotificationOwner) {
+                fileNotificationOwner = std::make_shared<bool>(true);
             }
+            core::EventReceiver::atNextTick(fileNotificationOwner, [onStatus, error] {
+                onStatus(error);
+            });
             if (reader != nullptr) {
                 status(200);
                 set("Content-Type", web::http::MimeTypes::contentType(path.string()), false);

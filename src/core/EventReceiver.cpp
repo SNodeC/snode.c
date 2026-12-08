@@ -41,31 +41,55 @@
 
 #include "core/EventReceiver.h"
 
-#ifndef DOXYGEN_SHOULD_SKIP_THIS
+#include "core/State.h"
 
-#endif /* DOXYGEN_SHOULD_SKIP_THIS */
+#include <optional>
+#include <utility>
 
 namespace core {
 
-    void EventReceiver::atNextTick(const std::function<void()>& callBack) {
-        class NextTickEvent : public core::EventReceiver {
+    namespace {
+        class NextTickEvent final : public EventReceiver {
+            using Owner = std::optional<std::weak_ptr<const void>>;
+
         public:
-            explicit NextTickEvent(const std::function<void(void)>& callBack)
-                : core::EventReceiver("RequestEvent")
-                , callBack(callBack) {
-            }
-
-            void onEvent([[maybe_unused]] const utils::Timeval& currentTime) override {
-                callBack();
-
-                delete this;
+            static void schedule(const std::function<void()>& callback, DuringStopping duringStopping, Owner owner = std::nullopt) {
+                if (canRun(duringStopping, owner)) {
+                    (new NextTickEvent(callback, duringStopping, std::move(owner)))->span();
+                }
             }
 
         private:
-            std::function<void(void)> callBack;
-        };
+            NextTickEvent(const std::function<void()>& callback, DuringStopping duringStopping, Owner owner)
+                : EventReceiver("RequestEvent")
+                , callback(callback)
+                , duringStopping(duringStopping)
+                , owner(std::move(owner)) {
+            }
 
-        (new NextTickEvent(callBack))->span();
+            static bool canRun(DuringStopping duringStopping, const Owner& owner) {
+                return (duringStopping == DuringStopping::Run || eventLoopState() != State::STOPPING) && (!owner || !owner->expired());
+            }
+
+            void onEvent([[maybe_unused]] const utils::Timeval& currentTime) override {
+                if (canRun(duringStopping, owner)) {
+                    callback();
+                }
+                delete this;
+            }
+
+            std::function<void()> callback;
+            DuringStopping duringStopping;
+            Owner owner;
+        };
+    } // namespace
+
+    void EventReceiver::atNextTick(const std::function<void()>& callback, DuringStopping duringStopping) {
+        NextTickEvent::schedule(callback, duringStopping);
+    }
+
+    void EventReceiver::atNextTick(std::weak_ptr<const void> owner, const std::function<void()>& callback, DuringStopping duringStopping) {
+        NextTickEvent::schedule(callback, duringStopping, std::move(owner));
     }
 
     EventReceiver::EventReceiver(const std::string& name)

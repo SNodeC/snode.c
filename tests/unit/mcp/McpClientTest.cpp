@@ -55,6 +55,7 @@
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
 #include "tests/support/DispatchTick.h"
+#include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
 #include <cmath>
@@ -274,12 +275,19 @@ int main(int argc, char* argv[]) {
     {
         Peer notReady([] {
         });
+        tests::support::SemanticLogCapture capture("snodec-mcp-submission-errors");
+        logger::LogManager::setFormat(logger::LogManager::Format::Json);
         const std::vector<Json> ids{notReady.listTools(),
                                     notReady.callTool("tool"),
                                     notReady.setLoggingLevel(mcp::LogLevel::Info),
                                     notReady.getTaskResult("task"),
                                     notReady.listTasks()};
         test.expectTrue(notReady.errorIds.empty(), "submission returns every request ID before reporting errors");
+        const auto records = capture.finish();
+        const auto warnings = std::count_if(records.begin(), records.end(), [](const Json& record) {
+            return record.value("component", "") == "jsonrpc" && record.value("level", "") == "warn";
+        });
+        test.expectTrue(static_cast<std::size_t>(warnings) == ids.size(), "each rejected submission logs a warning before delivery");
         tests::support::dispatchTick();
         test.expectTrue(notReady.errorIds == ids, "submission errors report the returned IDs exactly once in order");
         {

@@ -17,17 +17,13 @@ namespace core::socket::stream::tls::detail {
     template <typename Callback>
     auto publicCompletion(const bool& observed, Callback callback) {
         return [&observed, callback](auto... values) {
-            if (core::eventLoopState() != core::State::STOPPING) {
-                if (!observed) {
-                    core::EventReceiver::atNextTick([callback, savedErrno = errno, values...] {
-                        if (core::eventLoopState() != core::State::STOPPING) {
-                            errno = savedErrno;
-                            callback(values...);
-                        }
-                    });
-                } else {
+            if (!observed) {
+                core::EventReceiver::atNextTick([callback, savedErrno = errno, values...] {
+                    errno = savedErrno;
                     callback(values...);
-                }
+                });
+            } else if (core::eventLoopState() != core::State::STOPPING) {
+                callback(values...);
             }
         };
     }

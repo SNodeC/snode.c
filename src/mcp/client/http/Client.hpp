@@ -41,7 +41,6 @@
 
 #pragma once
 #include "core/EventReceiver.h"
-#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
@@ -243,9 +242,9 @@ namespace mcp::client::http {
                     queue.push_back(exchange);
                 }
                 schedule();
-            } else if (core::eventLoopState() != core::State::STOPPING) {
+            } else {
                 core::EventReceiver::atNextTick([owner = this->weak_from_this()] {
-                    if (const auto self = owner.lock(); self && core::eventLoopState() != core::State::STOPPING) {
+                    if (const auto self = owner.lock()) {
                         self->report("MCP HTTP exchange limit or closed client");
                     }
                 });
