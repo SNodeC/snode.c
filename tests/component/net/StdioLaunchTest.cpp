@@ -55,6 +55,7 @@
 #include <cerrno>
 #include <csignal>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <iterator>
@@ -283,8 +284,6 @@ namespace {
             cancelled = endpoint.launch(arguments, status);
             cancelled->cancel();
             endpoint.launch(arguments, status)->setOnCompleted(completed);
-        } else if (mode == "observer-failure") {
-            test.expectTrue(denyPidFdOpen(), "install pidfd failure fixture");
         } else if (mode == "unavailable") {
             ::signal(SIGCHLD, SIG_IGN);
         }
@@ -324,6 +323,9 @@ int main(int argc, char* argv[]) {
     if (argc == 3 && std::string_view(argv[1]) == "child") {
         mode = argv[2];
         result = child();
+    } else if (argc == 2 && std::string_view(argv[1]) == "observer-failure" && !denyPidFdOpen()) {
+        std::perror("Skipping observer-failure: cannot install pidfd_open seccomp filter");
+        result = 77;
     } else if (argc == 2) {
         mode = argv[1];
         using Endpoint = net::stdio::stream::Client<Factory>;

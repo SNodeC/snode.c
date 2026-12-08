@@ -831,6 +831,10 @@ foreach(
     )
 endforeach()
 
+set_tests_properties(
+    StdioLaunch-observer-failure PROPERTIES SKIP_RETURN_CODE 77
+)
+
 add_executable(StdioEndpointTest StdioEndpointTest.cpp)
 target_link_libraries(
     StdioEndpointTest PRIVATE snodec-test-support snodec::net-stdio-stream
