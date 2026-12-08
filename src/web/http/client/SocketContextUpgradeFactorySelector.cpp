@@ -43,12 +43,12 @@
 
 #include "web/http/SocketContextUpgradeFactorySelector.hpp"
 #include "web/http/client/Response.h"
-#include "web/http/client/SemanticLog.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #if !defined(NDEBUG)
 #include "log/SemanticLogger.h"
+#include "web/http/client/SemanticLog.h"
 
 #include <cstdlib>
 #endif

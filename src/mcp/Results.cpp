@@ -43,7 +43,6 @@
 
 #include "mcp/detail/Serialization.h"
 
-#include <map>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <nlohmann/json.hpp>
 #include <optional>

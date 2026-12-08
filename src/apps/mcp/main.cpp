@@ -41,20 +41,19 @@
 
 #include "Log.h"
 #include "Tools.h"
-#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
-#include "core/State.h"
 #include "mcp/server/Server.h"
 #include "snodec-config.h"
-#include "utils/Config.h"
 
 #ifdef MCP_STDIO
 #include "Stdio.h"
+#include "core/EventReceiver.h"
 #include "core/file/File.h"
 #include "mcp/server/SocketContextFactory.h"
 #include "net/config/ConfigConnection.h"
 #include "net/stdio/stream/Server.h"
 #include "net/stdio/stream/config/ConfigServer.h"
+#include "utils/Config.h"
 
 namespace mcp::server {
     class Config;

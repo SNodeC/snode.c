@@ -44,8 +44,8 @@
 
 #include "core/socket/State.h"
 
+#include <cstddef>
 #include <functional>
-#include <netdb.h>
 #include <optional>
 #include <string>
 #include <sys/socket.h>

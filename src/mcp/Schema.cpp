@@ -41,7 +41,6 @@
 
 #include "mcp/Schema.h"
 
-#include <map>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <exception>
 #include <nlohmann/json-schema.hpp>

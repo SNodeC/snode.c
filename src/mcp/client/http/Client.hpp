@@ -40,7 +40,6 @@
  */
 
 #pragma once
-#include "core/EventReceiver.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"

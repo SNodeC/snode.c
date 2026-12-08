@@ -53,6 +53,7 @@
 
 #include <limits>
 #include <netdb.h>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

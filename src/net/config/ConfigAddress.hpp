@@ -49,6 +49,10 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <memory>
+#include <utility>
+#include <vector>
+
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace net::config {

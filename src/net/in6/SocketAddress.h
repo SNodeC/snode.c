@@ -42,6 +42,7 @@
 #ifndef NET_IN6_SOCKETADDRESS_H
 #define NET_IN6_SOCKETADDRESS_H
 
+#include "core/socket/State.h"
 #include "net/SocketAddress.h" // IWYU pragma: export
 #include "net/in/SocketAddrInfo.h"
 

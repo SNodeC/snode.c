@@ -49,13 +49,14 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "log/SemanticLogger.h"
 #include "utils/Timeval.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <compare>
 #include <numeric>
-#include <string>
 #include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
