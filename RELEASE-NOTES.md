@@ -1,3 +1,9 @@
+# SNode.C v4.2.2
+
+## Fixes
+
+- Test-only fix for Debian armhf and riscv64 builds under QEMU user emulation. When seccomp fault injection is unavailable, `StdioLaunch-observer-failure` skips before starting its child. On systems with seccomp support, it still verifies that the launcher kills and reaps the child after `pidfd_open()` fails with `EMFILE`. [#360](https://github.com/SNodeC/snode.c/pull/360)
+
 # SNode.C v4.2.1
 
 ## Fixes
