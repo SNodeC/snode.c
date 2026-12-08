@@ -42,7 +42,6 @@
 #include "web/websocket/client/SubProtocolFactorySelector.h"
 
 #include "utils/Config.h"
-#include "web/websocket/SemanticLog.h"
 #include "web/websocket/SubProtocolFactory.h"
 #include "web/websocket/SubProtocolFactorySelector.hpp"
 
@@ -50,6 +49,7 @@
 
 #if !defined(NDEBUG)
 #include "log/SemanticLogger.h"
+#include "web/websocket/SemanticLog.h"
 
 #include <cstdlib>
 #endif

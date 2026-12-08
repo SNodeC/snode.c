@@ -55,7 +55,6 @@
 #include <fcntl.h>
 #include <functional>
 #include <initializer_list>
-#include <optional>
 #include <spawn.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>

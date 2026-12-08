@@ -42,7 +42,6 @@
 #include "net/in/SocketAddrInfo.h"
 
 #include "core/Descriptor.h"
-#include "core/EventReceiver.h"
 #include "core/State.h"
 #include "core/eventreceiver/ReadEventReceiver.h"
 #include "core/eventreceiver/WriteEventReceiver.h"
@@ -67,13 +66,16 @@
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <new>
 #include <string_view>
 #include <strings.h>
-#include <sys/uio.h>
+#include <sys/time.h>
 #include <system_error>
 #include <type_traits>
-#include <unistd.h>
 #include <utility>
+
+struct iovec;
+struct timeval;
 
 namespace net::in {
     namespace {

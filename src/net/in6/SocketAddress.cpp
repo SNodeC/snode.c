@@ -41,13 +41,15 @@
 
 #include "net/in6/SocketAddress.h"
 
-#include "core/socket/State.h"
 #include "net/SocketAddress.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <cerrno>
+#include <arpa/inet.h>
 #include <cstring>
+#include <netdb.h>
+#include <optional>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

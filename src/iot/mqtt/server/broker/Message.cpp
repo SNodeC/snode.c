@@ -41,8 +41,6 @@
 
 #include "iot/mqtt/server/broker/Message.h"
 
-#include <map>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <nlohmann/json.hpp>

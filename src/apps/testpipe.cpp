@@ -50,6 +50,8 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <utility>
+#include <variant>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

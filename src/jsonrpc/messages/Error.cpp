@@ -43,8 +43,6 @@
 
 #include "jsonrpc/messages/Error.h"
 
-#include <map>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <nlohmann/json.hpp>

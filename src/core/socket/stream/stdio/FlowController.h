@@ -49,7 +49,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <functional>
-#include <optional>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <variant>

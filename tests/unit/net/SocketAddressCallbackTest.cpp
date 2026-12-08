@@ -11,6 +11,7 @@
 #include "net/rc/SocketAddress.h"
 #endif
 
+#include <netdb.h>
 #include <vector>
 
 namespace {

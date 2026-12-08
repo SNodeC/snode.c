@@ -46,6 +46,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <array>
+#include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
