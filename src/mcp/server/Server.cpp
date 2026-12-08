@@ -42,6 +42,8 @@
 #include "mcp/server/Server.h"
 
 #include "Log.h"
+#include "core/EventReceiver.h"
+#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/messages/Id.h"
 #include "jsonrpc/messages/Notification.h"
@@ -445,14 +447,22 @@ namespace mcp::server {
         notify("notifications/subscriptions/acknowledged", {{"notifications", notifications}});
     }
 
+    static void deliverCancellation(const RequestContext::OnCancel& callback, CancelReason reason) {
+        try {
+            callback(reason);
+        } catch (...) {
+            snode::log::framework("mcp.server", snode::log::Boundary::Application).error() << "cancel observer failed";
+        }
+    }
+
     void detail::Response::observe(RequestContext::OnCancel callback) {
         if (callback) {
-            if (cancellation) {
-                try {
-                    callback(*cancellation);
-                } catch (...) {
-                    snode::log::framework("mcp.server", snode::log::Boundary::Application).error() << "cancel observer failed";
-                }
+            if (cancellation && core::eventLoopState() != core::State::STOPPING) {
+                core::EventReceiver::atNextTick([owner = weak_from_this(), callback = std::move(callback), reason = *cancellation] {
+                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                        deliverCancellation(callback, reason);
+                    }
+                });
             } else if (!done) {
                 observers.push_back(std::move(callback));
             }
@@ -491,7 +501,7 @@ namespace mcp::server {
             }
 
             for (auto& callback : callbacks) {
-                observe(std::move(callback));
+                deliverCancellation(callback, reason);
             }
         }
     }

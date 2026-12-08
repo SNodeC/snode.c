@@ -119,7 +119,7 @@ namespace express::middleware {
             },
             [&root = this->root, &fallThrough = this->fallThrough] MIDDLEWARE(req, res, next) {
                 const std::string decodedPath = httputils::url_decode(req->path);
-                res->sendFile(root + decodedPath, [&root, decodedPath, req, res, &next, &fallThrough](int ret) {
+                res->sendFile(root + decodedPath, [root, decodedPath, req, res, next, fallThrough](int ret) {
                     if (ret == 0) {
                         snode::log::forConnection(*res->getSocketContext()->getSocketConnection(),
                                                   "express",

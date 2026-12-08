@@ -51,6 +51,7 @@
 #include "mcp/server/Request.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
+#include "tests/support/DispatchTick.h"
 #include "tests/support/TestResult.h"
 
 #include <cmath>
@@ -409,7 +410,19 @@ int main(int argc, char* argv[]) {
         test.expectTrue(context.peer->cancelled == 2 &&
                             context.peer->replies.back()->result(mcp::SamplingResult(sampled)) == mcp::Completion::Inactive,
                         "request cancellation invalidates all retained input handles");
+        int lateCalls = 0;
+        context.peer->replies.back()->onCancel([&] {
+            ++lateCalls;
+        });
+        test.expectEqual(0, lateCalls, "late input cancellation waits for registration to return");
+        tests::support::dispatchTick();
+        test.expectEqual(1, lateCalls, "late input cancellation delivered once");
+        context.peer->replies.back()->onCancel([&] {
+            ++lateCalls;
+        });
         context.peer->replies.clear();
+        tests::support::dispatchTick();
+        test.expectEqual(1, lateCalls, "released input drops its queued notification");
         context.peer->callTool("inputs");
         context.peer->disconnect();
         test.expectTrue(context.peer->cancelled == 4 &&
@@ -513,6 +526,18 @@ int main(int argc, char* argv[]) {
                                 hosted.peer->forms.back()->result({mcp::ElicitationAction::Accept, Json::object()}) ==
                                     mcp::Completion::Inactive,
                             "client task cancellation invalidates elicitation handles and cancels application work once");
+            hosted.peer->forms.back()->onCancel([&] {
+                ++cancelledForms;
+            });
+            test.expectEqual(1, cancelledForms, "late elicitation observer waits");
+            tests::support::dispatchTick();
+            test.expectEqual(2, cancelledForms, "late elicitation observer receives cancellation once");
+            hosted.peer->forms.back()->onCancel([&] {
+                ++cancelledForms;
+            });
+            hosted.peer->forms.pop_back();
+            tests::support::dispatchTick();
+            test.expectEqual(2, cancelledForms, "task retention cannot keep a released reply observer alive");
             Context stranger(new Peer(true, true, true, true, true), server, true);
             stranger.onMessage(
                 Json{{"jsonrpc", "2.0"}, {"id", "foreign-task"}, {"method", "tasks/get"}, {"params", {{"taskId", taskId}}}}.dump());
@@ -741,11 +766,17 @@ int main(int argc, char* argv[]) {
     }
     refused.peer->callTool("inputs", {{"task", true}});
     core::SNodeC::start();
+    int lateDuringShutdown = 0;
     for (const auto& context : timeouts) {
+        context->peer->replies.back()->onCancel([&] {
+            ++lateDuringShutdown;
+        });
         test.expectTrue(context->peer->cancelled == 2, "input timeout cancels application work and sibling inputs");
         test.expectTrue(context->peer->replies.back()->result(mcp::SamplingResult(sampled)) == mcp::Completion::Inactive,
                         "timed-out handles cannot send later results");
     }
+    tests::support::dispatchTick();
+    test.expectEqual(0, lateDuringShutdown, "late input cancellation is suppressed during shutdown");
     for (const auto& context : tasks) {
         Json expectedSample = sampled;
         Json expectedRoots = roots;

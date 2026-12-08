@@ -103,6 +103,8 @@ namespace core::socket::stream {
 
     public:
         void setSocketContext(SocketContext* socketContext);
+        // A null selection retains the current protocol. Notify after the switch, while the connection lives.
+        void setSocketContext(SocketContext* selected, const std::function<void()>& onComplete);
 
         virtual bool sendToPeer(const char* chunk, std::size_t chunkLen) = 0;
         bool sendToPeer(const std::string& data);
@@ -156,6 +158,7 @@ namespace core::socket::stream {
                          const std::chrono::time_point<std::chrono::system_clock>& later = std::chrono::system_clock::now());
 
     protected:
+        void finishContextSwitch();
         core::socket::stream::SocketContext* socketContext = nullptr;
         core::socket::stream::SocketContext* newSocketContext = nullptr;
 
@@ -169,6 +172,7 @@ namespace core::socket::stream {
         std::chrono::time_point<std::chrono::system_clock> onlineSinceTimePoint;
 
     private:
+        std::shared_ptr<bool> alive;
         const net::config::ConfigInstance* config;
 
         friend class core::socket::stream::SocketContext;
@@ -206,9 +210,15 @@ namespace core::socket::stream {
     public:
         // Call once after construction; true permits connection callbacks.
         // false: the connection is released or being released; the caller must not use the pointer again.
-        // Optional failure report: after release; deferred for a published reader. Must not throw.
-        bool activate(std::function<void(int)> onFailure = {});
+        bool activate() {
+            return activate({});
+        }
 
+    protected:
+        // Establishment reports failure after release, which can follow reader deregistration.
+        bool activate(std::function<void(int)> onFailure);
+
+    public:
         int getFd() const final;
 
         void setTimeout(const utils::Timeval& timeout) final;

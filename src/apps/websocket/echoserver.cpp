@@ -69,17 +69,13 @@ int main(int argc, char* argv[]) {
     legacyApp.get("/ws", [](const std::shared_ptr<Request>& req, const std::shared_ptr<Response>& res) {
         const std::string connectionName = res->getSocketContext()->getSocketConnection()->getConnectionName();
 
-        res->upgrade(req, [req, res, connectionName](const std::string& name) {
+        res->upgrade(req, [requested = req->get("upgrade"), connectionName](const std::string& name) {
             if (!name.empty()) {
                 snode::log::application().debug() << connectionName << ": Successful upgrade:";
-                snode::log::application().debug() << connectionName << ":   Requested: " << req->get("upgrade");
+                snode::log::application().debug() << connectionName << ":   Requested: " << requested;
                 snode::log::application().debug() << connectionName << ":    Selected: " << name;
-
-                res->end();
             } else {
-                snode::log::application().debug() << connectionName << ": Can not upgrade to any of '" << req->get("upgrade") << "'";
-
-                res->sendStatus(404);
+                snode::log::application().debug() << connectionName << ": Can not upgrade to any of '" << requested << "'";
             }
         });
     });
@@ -143,17 +139,13 @@ int main(int argc, char* argv[]) {
         tlsApp.get("/ws", [](const std::shared_ptr<Request>& req, const std::shared_ptr<Response>& res) {
             const std::string connectionName = res->getSocketContext()->getSocketConnection()->getConnectionName();
 
-            res->upgrade(req, [req, res, connectionName](const std::string& name) {
+            res->upgrade(req, [requested = req->get("upgrade"), connectionName](const std::string& name) {
                 if (!name.empty()) {
                     snode::log::application().debug() << connectionName << ": Upgrade success:";
-                    snode::log::application().debug() << connectionName << ":   Requested: " << req->get("upgrade");
+                    snode::log::application().debug() << connectionName << ":   Requested: " << requested;
                     snode::log::application().debug() << connectionName << ":    Selected: " << name;
-
-                    res->end();
                 } else {
-                    snode::log::application().debug() << connectionName << ": Can not upgrade to any of '" << req->get("upgrade") << "'";
-
-                    res->sendStatus(404);
+                    snode::log::application().debug() << connectionName << ": Can not upgrade to any of '" << requested << "'";
                 }
             });
         });

@@ -211,12 +211,7 @@ int main(int argc, char* argv[]) {
             web::websocket::server::SocketContextUpgradeFactory::link();
             web::websocket::server::SubProtocolFactorySelector::link("jsonrpc", webSocketFactory);
             app.get("/ws", [](const auto& request, const auto& response) {
-                response->upgrade(request, [response](const std::string& name) {
-                    if (name == "websocket") {
-                        response->end();
-                    } else {
-                        response->sendStatus(400);
-                    }
+                response->upgrade(request, [](const std::string&) {
                 });
             });
             app.listen(net::in::SocketAddress("127.0.0.1", port), status);

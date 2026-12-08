@@ -80,7 +80,6 @@ set(CORE_CPP
     pipe/PipeSource.cpp
     system/dlfcn.cpp
     system/epoll.cpp
-    system/netdb.cpp
     system/poll.cpp
     system/select.cpp
     system/socket.cpp
@@ -121,7 +120,6 @@ set(CORE_H
     pipe/PipeSource.h
     system/dlfcn.h
     system/epoll.h
-    system/netdb.h
     system/poll.h
     system/select.h
     system/socket.h

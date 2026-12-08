@@ -42,6 +42,8 @@
 #include "web/http/server/Response.h"
 
 #include "SocketContext.h"
+#include "core/EventReceiver.h"
+#include "core/State.h"
 #include "core/file/FileReader.h"
 #include "core/socket/stream/SocketConnection.h"
 #include "web/http/MimeTypes.h"
@@ -83,6 +85,7 @@ namespace web::http::server {
         }
 
         stop();
+        fileNotificationOwner.reset();
         socketContext = nullptr;
     }
 
@@ -91,6 +94,7 @@ namespace web::http::server {
     }
 
     void Response::init() {
+        fileNotificationOwner.reset();
         statusCode = 200;
         httpMajor = 1;
         httpMinor = 1;
@@ -259,6 +263,8 @@ namespace web::http::server {
         if (isConnected()) {
             auto log = semantic::httpServerLog(*socketContext->getSocketConnection());
 
+            auto* connection = socketContext->getSocketConnection();
+            core::socket::stream::SocketContext* nextContext = nullptr;
             std::string socketContextUpgradeName;
 
             if (request != nullptr) {
@@ -282,14 +288,13 @@ namespace web::http::server {
                         SocketContextUpgradeFactorySelector::instance()->select(*request, *this);
 
                     if (socketContextUpgradeFactory != nullptr) {
-                        socketContextUpgradeName = socketContextUpgradeFactory->name();
+                        const auto name = socketContextUpgradeFactory->name();
+                        log.debug() << "SocketContextUpgradeFactory create success for: " << name;
 
-                        log.debug() << "SocketContextUpgradeFactory create success for: " << socketContextUpgradeName;
+                        nextContext = socketContextUpgradeFactory->create(connection);
 
-                        core::socket::stream::SocketContext* socketContextUpgrade =
-                            socketContextUpgradeFactory->create(socketContext->getSocketConnection());
-
-                        if (socketContextUpgrade != nullptr) {
+                        if (nextContext != nullptr) {
+                            socketContextUpgradeName = name;
                             log.debug() << "SocketContextUpgrade create success for: " << socketContextUpgradeName;
 
                             if (log.enabled(logger::LogLevel::Debug)) {
@@ -307,10 +312,8 @@ namespace web::http::server {
                                     logger::LogLevel::Debug,
                                     logger::PresentedMessage{.plain = prefix + formatted.plain, .terminal = prefix + formatted.terminal});
                             }
-
-                            socketContext->getSocketConnection()->setSocketContext(socketContextUpgrade);
                         } else {
-                            log.debug() << "SocketContextUpgrade create failed for: " << socketContextUpgradeName;
+                            log.debug() << "SocketContextUpgrade create failed for: " << name;
 
                             set("Connection", "close").status(404);
                         }
@@ -328,22 +331,22 @@ namespace web::http::server {
                 log.error() << "Upgrade request has gone away";
 
                 set("Connection", "close").status(500);
-
-                log.debug() << "Upgrade bootstrap failed";
-                log.debug() << "      Protocol selected: ";
-                log.debug() << "  Subprotocol  selected: " << header("Sec-WebSocket-Protocol");
-
-                status({});
-                return;
             }
-
             log.debug() << "Upgrade bootstrap " << (!socketContextUpgradeName.empty() ? "success" : "failed");
             log.debug() << "      Protocol selected: " << socketContextUpgradeName;
-            log.debug() << "              requested: " << request->get("upgrade");
             log.debug() << "  Subprotocol  selected: " << header("Sec-WebSocket-Protocol");
-            log.debug() << "              requested: " << request->get("Sec-WebSocket-Protocol");
-
-            status(socketContextUpgradeName);
+            if (request) {
+                log.debug() << "      Protocol requested: " << request->get("upgrade");
+                log.debug() << "   Subprotocol requested: " << request->get("Sec-WebSocket-Protocol");
+            }
+            if (nextContext != nullptr) {
+                this->status(101).end();
+            } else {
+                sendStatus(statusCode);
+            }
+            connection->setSocketContext(nextContext, [status, protocol = std::move(socketContextUpgradeName)] {
+                status(protocol);
+            });
         } else {
             semantic::httpServerLog().error() << "Unexpected disconnect during upgrade";
         }
@@ -351,45 +354,45 @@ namespace web::http::server {
 
     void Response::sendFile(const std::string& file, const std::function<void(int)>& onStatus) {
         if (isConnected()) {
-            std::string absolutFileName = file;
-
-            if (std::filesystem::exists(absolutFileName)) {
-                std::error_code ec;
-                absolutFileName = std::filesystem::canonical(absolutFileName);
-
-                if (std::filesystem::is_regular_file(absolutFileName, ec) && !ec) {
-                    core::file::FileReader* fileReader =
-                        core::file::FileReader::open(absolutFileName, [this, &absolutFileName, &onStatus](int fd) {
-                            if (fd >= 0) {
-                                status(200);
-                                set("Content-Type", web::http::MimeTypes::contentType(absolutFileName), false);
-                                set("Last-Modified", httputils::file_mod_http_date(absolutFileName), false);
-                                if (httpMajor == 1) {
-                                    if (httpMinor == 1) {
-                                        set("Transfer-Encoding", "chunked");
-                                    } else {
-                                        set("Content-Length", std::to_string(std::filesystem::file_size(absolutFileName)));
-                                    }
-                                }
-
-                            } else {
-                                status(404);
-                            }
-                            onStatus(errno);
-                        });
-
-                    if (fileReader != nullptr && !pipe(fileReader)) {
-                        fileReader->stop();
-                    }
+            std::error_code ec;
+            const auto path = std::filesystem::canonical(file, ec);
+            int error = ENOENT;
+            std::unique_ptr<core::file::FileReader> reader;
+            if (!ec) {
+                if (std::filesystem::is_regular_file(path, ec)) {
+                    reader.reset(core::file::FileReader::open(path.string()));
+                    error = errno;
                 } else {
-                    status(404);
-                    errno = EEXIST;
-                    onStatus(errno);
+                    error = EEXIST;
+                }
+            }
+            if (core::eventLoopState() != core::State::STOPPING) {
+                if (!fileNotificationOwner) {
+                    fileNotificationOwner = std::make_shared<bool>(true);
+                }
+                core::EventReceiver::atNextTick([owner = std::weak_ptr(fileNotificationOwner), onStatus, error] {
+                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                        onStatus(error);
+                    }
+                });
+            }
+            if (reader != nullptr) {
+                status(200);
+                set("Content-Type", web::http::MimeTypes::contentType(path.string()), false);
+                set("Last-Modified", httputils::file_mod_http_date(path.string()), false);
+                if (httpMajor == 1) {
+                    if (httpMinor == 1) {
+                        set("Transfer-Encoding", "chunked");
+                    } else {
+                        set("Content-Length", std::to_string(std::filesystem::file_size(path)));
+                    }
+                }
+                auto* source = reader.release();
+                if (!pipe(source)) {
+                    source->stop();
                 }
             } else {
                 status(404);
-                errno = ENOENT;
-                onStatus(errno);
             }
         }
     }

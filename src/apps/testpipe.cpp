@@ -56,33 +56,34 @@
 int main(int argc, char* argv[]) {
     core::SNodeC::init(argc, argv);
 
-    const core::pipe::Pipe pipe(
-        []([[maybe_unused]] core::pipe::PipeSource& pipeSource, [[maybe_unused]] core::pipe::PipeSink& pipeSink) {
-            pipeSink.setOnData([&pipeSource](const char* chunk, std::size_t chunkLen) {
-                const std::string string(chunk, chunkLen);
-                snode::log::application().debug() << "Pipe Data: " << string;
-                pipeSource.send(chunk, chunkLen);
-                // pipeSink.disable();
-                // pipeSource.disable();
-            });
-
-            pipeSink.setOnEof([]() {
-                snode::log::application().debug() << "Pipe EOF";
-            });
-
-            pipeSink.setOnError([]([[maybe_unused]] int errnum) {
-                snode::log::application().debug() << "PipeSink";
-            });
-
-            pipeSource.setOnError([]([[maybe_unused]] int errnum) {
-                snode::log::application().debug() << "PipeSource";
-            });
-
-            pipeSource.send("Hello World!");
-        },
-        []([[maybe_unused]] int errnum) {
-            snode::log::application().systemError(snode::log::Level::Error, errnum) << "Pipe not created";
+    const auto pipe = core::pipe::Pipe::create();
+    if (const auto* endpoints = std::get_if<core::pipe::Pipe::Endpoints>(&pipe)) {
+        const auto [pipeSource, pipeSink] = *endpoints;
+        pipeSink->setOnData([pipeSource](const char* chunk, std::size_t chunkLen) {
+            const std::string string(chunk, chunkLen);
+            snode::log::application().debug() << "Pipe Data: " << string;
+            pipeSource->send(chunk, chunkLen);
+            // pipeSink->disable();
+            // pipeSource->disable();
         });
+
+        pipeSink->setOnEof([]() {
+            snode::log::application().debug() << "Pipe EOF";
+        });
+
+        pipeSink->setOnError([]([[maybe_unused]] int errnum) {
+            snode::log::application().debug() << "PipeSink";
+        });
+
+        pipeSource->setOnError([]([[maybe_unused]] int errnum) {
+            snode::log::application().debug() << "PipeSource";
+        });
+
+        pipeSource->send("Hello World!");
+    } else {
+        const int errnum = std::get<int>(pipe);
+        snode::log::application().systemError(snode::log::Level::Error, errnum) << "Pipe not created";
+    }
 
     return core::SNodeC::start();
 }

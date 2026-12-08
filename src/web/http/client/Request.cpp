@@ -59,6 +59,8 @@
 #include "commands/SendFragmentCommand.h"
 #include "commands/SendHeaderCommand.h"
 #include "commands/UpgradeCommand.h"
+#include "core/EventReceiver.h"
+#include "core/State.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -583,49 +585,43 @@ namespace web::http::client {
         return !error;
     }
 
-    bool MasterRequest::executeSendFile(const std::string& file, const std::function<void(int)>& onStatus) {
-        bool atomar = true;
-
-        std::string absolutFileName = file;
-
-        if (std::filesystem::exists(absolutFileName)) {
-            std::error_code ec;
-            absolutFileName = std::filesystem::canonical(absolutFileName);
-
-            if (std::filesystem::is_regular_file(absolutFileName, ec) && !ec) {
-                core::file::FileReader* fileReader =
-                    core::file::FileReader::open(absolutFileName, [this, &absolutFileName, &onStatus, &atomar](int fd) {
-                        onStatus(errno);
-
-                        if (fd >= 0) {
-                            if (httpMajor == 1) {
-                                atomar = false;
-
-                                set("Content-Type", web::http::MimeTypes::contentType(absolutFileName), false);
-                                set("Last-Modified", httputils::file_mod_http_date(absolutFileName), false);
-                                if (httpMinor == 1 && contentLength == 0) {
-                                    set("Transfer-Encoding", "chunked");
-                                } else {
-                                    set("Content-Length", std::to_string(std::filesystem::file_size(absolutFileName) + contentLength));
-                                }
-                            }
-                        } else {
-                            executeEnd();
-                        }
-                    });
-
-                if (fileReader != nullptr && !fileReader->pipe(this)) {
-                    fileReader->stop();
-                }
+    bool MasterRequest::executeSendFile(const std::string& file, const std::function<void(int)>& onStatus, bool& error) {
+        std::error_code ec;
+        const auto path = std::filesystem::canonical(file, ec);
+        int status = ENOENT;
+        std::unique_ptr<core::file::FileReader> reader;
+        if (!ec) {
+            if (std::filesystem::is_regular_file(path, ec)) {
+                reader.reset(core::file::FileReader::open(path.string()));
+                status = errno;
             } else {
-                errno = EINVAL;
-                onStatus(errno);
+                status = EINVAL;
             }
-        } else {
-            errno = ENOENT;
-            onStatus(errno);
         }
-
+        error = status != 0;
+        if (core::eventLoopState() != core::State::STOPPING) {
+            core::EventReceiver::atNextTick([owner = masterRequest, onStatus, status] {
+                if (const auto request = owner.lock();
+                    request && request->isConnected() && core::eventLoopState() != core::State::STOPPING) {
+                    onStatus(status);
+                }
+            });
+        }
+        const bool atomar = !reader || httpMajor != 1;
+        if (reader) {
+            if (!atomar) {
+                set("Content-Type", web::http::MimeTypes::contentType(path.string()), false);
+                set("Last-Modified", httputils::file_mod_http_date(path.string()), false);
+                if (httpMinor == 1 && contentLength == 0) {
+                    set("Transfer-Encoding", "chunked");
+                } else {
+                    set("Content-Length", std::to_string(std::filesystem::file_size(path) + contentLength));
+                }
+            }
+            if (reader->pipe(this)) {
+                reader.release();
+            }
+        }
         return atomar;
     }
 
@@ -664,7 +660,14 @@ namespace web::http::client {
                      logger::PresentedMessage{.plain = prefix + formatted.plain, .terminal = prefix + formatted.terminal});
         }
 
-        onStatus(socketContextUpgradeFactory != nullptr);
+        if (core::eventLoopState() != core::State::STOPPING) {
+            core::EventReceiver::atNextTick([owner = masterRequest, onStatus, selected = socketContextUpgradeFactory != nullptr] {
+                if (const auto request = owner.lock();
+                    request && request->isConnected() && core::eventLoopState() != core::State::STOPPING) {
+                    onStatus(selected);
+                }
+            });
+        }
 
         if (socketContextUpgradeFactory != nullptr) {
             executeSendHeader();

@@ -117,13 +117,15 @@ namespace core::socket::stream::stdio {
         void reportEstablishment(int error);
         void connectionReleased();
         void complete();
+        bool isComplete() const;
 
         bool executing = false;
         std::function<void()> shutdownWrite;
         bool establishmentReported = false;
         bool awaitingConnectionRelease = false;
         Launcher* childAwaitingReap = nullptr;
-        std::optional<Completion> completion{Completion{NoChild{NoChild::Reason::DescriptorOnly}}};
+        std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+        Completion completion{NoChild{NoChild::Reason::DescriptorOnly}};
         CompletionCallback onCompleted;
 
         template <typename Facade, typename PhysicalSocket, typename Config, typename Factory, typename... Args>

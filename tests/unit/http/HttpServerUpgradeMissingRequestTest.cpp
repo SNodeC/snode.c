@@ -1,6 +1,7 @@
-#include "core/socket/SocketAddress.h"
-#include "core/socket/stream/SocketConnection.h"
+#include "HttpTestConnection.h"
+#include "core/SNodeC.h"
 #include "log/Logger.h"
+#include "tests/support/DispatchTick.h"
 #include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 #include "web/http/server/Response.h"
@@ -11,94 +12,10 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
-namespace {
-    class TestSocketAddress : public core::socket::SocketAddress {
-    public:
-        std::string toString(bool = true) const override {
-            return "http-upgrade-address";
-        }
-    };
+using tests::http::TestSocketConnection;
 
-    class TestSocketConnection : public core::socket::stream::SocketConnection {
-    public:
-        TestSocketConnection()
-            : SocketConnection(41, 314, "http-upgrade-server", nullptr) {
-        }
-
-        int getFd() const override {
-            return 41;
-        }
-
-        bool sendToPeer(const char*, std::size_t) override {
-            return true;
-        }
-
-        bool streamToPeer(core::pipe::Source*) override {
-            return false;
-        }
-
-        void streamEof() override {
-        }
-
-        std::size_t readFromPeer(char*, std::size_t) override {
-            return 0;
-        }
-
-        void shutdownRead() override {
-        }
-
-        void shutdownWrite() override {
-        }
-
-        const core::socket::SocketAddress& getBindAddress() const override {
-            return testAddress();
-        }
-
-        const core::socket::SocketAddress& getLocalAddress() const override {
-            return testAddress();
-        }
-
-        const core::socket::SocketAddress& getRemoteAddress() const override {
-            return testAddress();
-        }
-
-        void close() override {
-        }
-
-        void setTimeout(const utils::Timeval&) override {
-        }
-
-        void setReadTimeout(const utils::Timeval&) override {
-        }
-
-        void setWriteTimeout(const utils::Timeval&) override {
-        }
-
-        std::size_t getTotalSent() const override {
-            return 0;
-        }
-
-        std::size_t getTotalQueued() const override {
-            return 0;
-        }
-
-        std::size_t getTotalRead() const override {
-            return 0;
-        }
-
-        std::size_t getTotalProcessed() const override {
-            return 0;
-        }
-
-    private:
-        static const core::socket::SocketAddress& testAddress() {
-            static const TestSocketAddress address;
-            return address;
-        }
-    };
-} // namespace
-
-int main() {
+int main(int argc, char** argv) {
+    core::SNodeC::init(argc, argv);
     tests::support::TestResult result;
     tests::support::SemanticLogCapture capture("snodec-http-server-missing-upgrade-request");
 
@@ -108,23 +25,35 @@ int main() {
     logger::LogManager::freeze();
 
     TestSocketConnection connection;
-    web::http::server::SocketContext context(&connection, {});
-    web::http::server::Response response(&context);
+    struct Context : web::http::server::SocketContext {
+        using core::socket::stream::SocketContext::readFromPeer;
+        using SocketContext::SocketContext;
+    };
+    std::shared_ptr<web::http::server::Response> response;
+    Context context(&connection, [&](const auto&, const auto& current) {
+        response = current;
+    });
+    while (!connection.input.empty() && context.readFromPeer() != 0) {
+    }
+    result.expectTrue(response != nullptr, "request parsed");
     int callbackCount = 0;
     std::string selectedProtocol = "not-empty";
 
-    result.expectTrue(response.isConnected(), "missing upgrade request starts with a connected response");
+    result.expectTrue(response->isConnected(), "missing upgrade request starts with a connected response");
     result.expectTrue(connection.getSocketContext() == nullptr, "connection starts without an installed upgrade context");
 
-    response.upgrade(nullptr, [&callbackCount, &selectedProtocol](const std::string& protocol) {
+    response->upgrade(nullptr, [&callbackCount, &selectedProtocol](const std::string& protocol) {
         ++callbackCount;
         selectedProtocol = protocol;
     });
 
+    result.expectEqual(0, callbackCount, "status waits for upgrade to return");
+    result.expectTrue(connection.written.starts_with("HTTP/1.1 500 "), "HTTP 500 was sent before status notification");
+    tests::support::dispatchTick();
     result.expectEqual(1, callbackCount, "missing upgrade request invokes the status callback exactly once");
     result.expectTrue(selectedProtocol.empty(), "missing upgrade request reports no selected protocol");
-    result.expectEqual(500, response.statusCode, "missing upgrade request reports HTTP 500");
-    result.expectTrue(response.header("Connection") == "close", "missing upgrade request closes the HTTP response connection");
+    result.expectEqual(500, response->statusCode, "missing upgrade request reports HTTP 500");
+    result.expectTrue(response->header("Connection") == "close", "missing upgrade request closes the HTTP response connection");
     result.expectTrue(connection.getSocketContext() == nullptr,
                       "missing upgrade request creates no SocketContextUpgrade and performs no context switch");
 
@@ -149,5 +78,6 @@ int main() {
     result.expectTrue(errorIdentityMatches, "missing upgrade request error uses the bound HTTP server connection identity");
     result.expectEqual(0, factoryDiagnosticCount, "missing upgrade request performs no upgrade factory selection or creation");
 
+    core::SNodeC::free();
     return result.processResult();
 }

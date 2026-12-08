@@ -1,6 +1,7 @@
 #include "core/socket/stream/tls/TLSHandshake.h"
 #include "core/socket/stream/tls/TLSShutdown.h"
 #include "support/TestResult.h"
+#include "tests/support/DispatchTick.h"
 #include "tests/support/NetworkTest.h"
 #include "utils/Timeval.h"
 
@@ -36,6 +37,9 @@ int main(int argc, char** argv) {
     SSL_set_connect_state(peer.ssl);
     int successes = 0, timeouts = 0, errors = 0, shutdowns = 0;
     bool shutdownStarted = false;
+    if (mode == "invalid" || mode == "stopping") {
+        require(::send(peer.fd, "not TLS at all\r\n", 16, MSG_NOSIGNAL) == 16, "invalid peer input");
+    }
     TLSHandshake::doHandshake(
         "public-handshake",
         server,
@@ -49,41 +53,61 @@ int main(int argc, char** argv) {
             ++errors;
         },
         utils::Timeval(mode == "success" || mode == "shutdown" ? 0.2 : 0.1));
-    if (mode == "invalid")
-        require(::send(peer.fd, "not TLS at all\r\n", 16, MSG_NOSIGNAL) == 16, "invalid peer input");
-    result.expectTrue(runUntil(
-                          [&] {
-                              return mode == "shutdown" ? shutdowns == 1 : successes + timeouts + errors == 1;
-                          },
-                          [&] {
-                              if (mode == "success" || mode == "shutdown")
-                                  peer.handshake();
-                              if (mode == "shutdown" && successes && peer.ready) {
-                                  if (!shutdownStarted) {
-                                      shutdownStarted = true;
-                                      TLSShutdown::doShutdown(
-                                          "public-shutdown",
-                                          server,
-                                          [&] {
-                                              ++shutdowns;
-                                          },
-                                          [&] {
-                                              ++timeouts;
-                                          },
-                                          [&](int) {
-                                              ++errors;
-                                          },
-                                          utils::Timeval(1));
+    result.expectTrue(successes + timeouts + errors == 0, "handshake returns before its completion callback");
+    if (mode == "stopping") {
+        TLSShutdown::doShutdown(
+            "stopping-shutdown",
+            server,
+            [&] {
+                ++shutdowns;
+            },
+            [&] {
+                ++timeouts;
+            },
+            [&](int) {
+                ++errors;
+            },
+            utils::Timeval(1));
+        result.expectEqual(0, shutdowns + timeouts + errors, "shutdown returns before reporting an immediate error");
+        core::SNodeC::stop();
+        tests::support::dispatchTick();
+        result.expectEqual(0, successes + shutdowns + timeouts + errors, "stopping suppresses public TLS callbacks");
+    } else {
+        result.expectTrue(runUntil(
+                              [&] {
+                                  return mode == "shutdown" ? shutdowns == 1 : successes + timeouts + errors == 1;
+                              },
+                              [&] {
+                                  if (mode == "success" || mode == "shutdown")
+                                      peer.handshake();
+                                  if (mode == "shutdown" && successes && peer.ready) {
+                                      if (!shutdownStarted) {
+                                          shutdownStarted = true;
+                                          TLSShutdown::doShutdown(
+                                              "public-shutdown",
+                                              server,
+                                              [&] {
+                                                  ++shutdowns;
+                                              },
+                                              [&] {
+                                                  ++timeouts;
+                                              },
+                                              [&](int) {
+                                                  ++errors;
+                                              },
+                                              utils::Timeval(1));
+                                          result.expectEqual(0, shutdowns, "shutdown returns before completion");
+                                      }
+                                      SSL_shutdown(peer.ssl);
                                   }
-                                  SSL_shutdown(peer.ssl);
-                              }
-                          }),
-                      "public TLS helper reaches one terminal callback");
-    result.expectEqual(mode == "timeout" ? 1 : 0, timeouts, "timeout callback count");
-    result.expectEqual(mode == "invalid" ? 1 : 0, errors, "error callback count");
-    result.expectEqual(mode == "success" || mode == "shutdown" ? 1 : 0, successes, "success callback count");
-    if (mode == "shutdown")
-        result.expectEqual(1, shutdowns, "shutdown callback occurs once");
+                              }),
+                          "public TLS helper reaches one terminal callback");
+        result.expectEqual(mode == "timeout" ? 1 : 0, timeouts, "timeout callback count");
+        result.expectEqual(mode == "invalid" ? 1 : 0, errors, "error callback count");
+        result.expectEqual(mode == "success" || mode == "shutdown" ? 1 : 0, successes, "success callback count");
+        if (mode == "shutdown")
+            result.expectEqual(1, shutdowns, "shutdown callback occurs once");
+    }
     SSL_free(server);
     SSL_CTX_free(serverCtx);
     ::close(sockets[0]);

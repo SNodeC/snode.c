@@ -45,10 +45,10 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include "core/system/netdb.h"
 #include "utils/PreserveErrno.h"
 
 #include <fstream>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 

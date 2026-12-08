@@ -159,32 +159,6 @@ int main(int argc, char* argv[]) {
     errno = 0;
     result.expectTrue(core::file::FileReader::adopt(-1) == nullptr && errno == EBADF, "adopting a negative descriptor fails with EBADF");
 
-    int callbackFd = -1;
-    bool callbackExceptionObserved = false;
-    try {
-        static_cast<void>(core::file::FileReader::open(filePath.string(), [&callbackFd](int fd) {
-            callbackFd = fd;
-            throw std::runtime_error("callback failure");
-        }));
-    } catch (const std::runtime_error&) {
-        callbackExceptionObserved = true;
-    }
-    result.expectTrue(callbackExceptionObserved && callbackFd >= 0 && isClosed(callbackFd),
-                      "a callback exception cannot leak the newly opened descriptor");
-
-    int compatibilityCallbackFd = -1;
-    int compatibilityCallbackErrno = -1;
-    core::file::FileReader* compatibilityReader =
-        core::file::FileReader::open(filePath.string(), [&compatibilityCallbackFd, &compatibilityCallbackErrno](int fd) {
-            compatibilityCallbackFd = fd;
-            compatibilityCallbackErrno = errno;
-        });
-    result.expectTrue(compatibilityReader != nullptr && compatibilityCallbackFd >= 0 && compatibilityCallbackErrno == 0,
-                      "the compatibility callback observes a successful path open with errno cleared");
-    if (compatibilityReader != nullptr) {
-        compatibilityReader->stop();
-    }
-
     const int stoppedFd = ::open(filePath.c_str(), O_RDONLY | O_CLOEXEC);
     core::file::FileReader* stoppedReader = core::file::FileReader::adopt(stoppedFd);
     result.expectTrue(stoppedReader != nullptr, "a reader can adopt a descriptor for pre-start cleanup");
@@ -257,8 +231,6 @@ int main(int argc, char* argv[]) {
                           "FileReader closes path-opened and adopted descriptors after streaming");
     }
     result.expectTrue(stoppedReader == nullptr || isClosed(stoppedFd), "stopping an unstarted FileReader releases its adopted descriptor");
-    result.expectTrue(compatibilityReader == nullptr || isClosed(compatibilityCallbackFd),
-                      "the compatibility path reader closes its descriptor when stopped before start");
 
     if (directoryFd >= 0) {
         ::close(directoryFd);

@@ -183,10 +183,19 @@ namespace {
             ++completions;
         });
         cancelled->cancel();
-        cancelled->setOnCompleted([](const Completion&) {
-            test.expectTrue(false, "completed flow cannot deliver twice");
+        int lateCalls = 0;
+        cancelled->setOnCompleted([&lateCalls](const Completion&) {
+            ++lateCalls;
         });
+        test.expectTrue(completions == 0 && lateCalls == 0, "late registrations return before notification");
 
+        {
+            core::socket::stream::stdio::FlowController released("released-flow");
+            released.cancel();
+            released.setOnCompleted([&](const Completion&) {
+                ++lateCalls;
+            });
+        }
         const auto expectReleased = [&](const Completion& completion, int fd) {
             const auto* outcome = std::get_if<NoChild>(&completion.child);
             test.expectTrue(outcome && outcome->reason == NoChild::Reason::DescriptorOnly, "descriptor-only completion");
@@ -198,11 +207,15 @@ namespace {
             expectReleased(completion, first[0]);
             endpoint.attach(net::stdio::SocketAddress(second[0], second[0]), status)->setOnCompleted([&](const Completion& next) {
                 expectReleased(next, second[0]);
+                cancelled->setOnCompleted([&](const Completion&) {
+                    ++lateCalls;
+                });
                 core::SNodeC::stop();
             });
         });
         test.expectEqual(0, core::SNodeC::start(), "restart from completion with discarded handles");
         test.expectEqual(2, statuses, "cancel reports no status and each executed attempt reports once");
+        test.expectEqual(1, lateCalls, "each late registration receives the stored completion once");
         test.expectEqual(3, completions, "cancel and both streams each complete once");
         ::close(first[1]);
         ::close(second[1]);

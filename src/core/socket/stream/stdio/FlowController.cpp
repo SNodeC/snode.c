@@ -41,6 +41,7 @@
 
 #include "core/socket/stream/stdio/FlowController.h"
 
+#include "core/EventReceiver.h"
 #include "core/State.h"
 #include "core/socket/stream/FlowController.hpp"
 #include "core/socket/stream/stdio/Launcher.h"
@@ -81,25 +82,32 @@ namespace core::socket::stream::stdio {
     }
 
     void FlowController::setOnCompleted(const CompletionCallback& callback) {
-        if (completion && core::eventLoopState() != core::State::STOPPING) {
-            onCompleted = callback;
-            complete();
+        if (core::eventLoopState() != core::State::STOPPING) {
+            if (isComplete() && callback) {
+                core::EventReceiver::atNextTick([callback, result = completion, owner = std::weak_ptr(alive)] {
+                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                        callback(result);
+                    }
+                });
+            } else {
+                onCompleted = callback;
+            }
         }
     }
 
     void FlowController::report(NoChild outcome) {
-        completion->child = outcome;
+        completion.child = outcome;
         reportEstablishment(outcome.error);
     }
 
     void FlowController::reportEstablishment(int error) {
         establishmentReported = true;
-        completion->establishmentError = error;
+        completion.establishmentError = error;
         if (error != 0) {
             if (childAwaitingReap != nullptr) {
                 childAwaitingReap->stop();
-            } else if (std::holds_alternative<NoChild>(completion->child)) {
-                completion->child = NoChild{NoChild::Reason::SetupError, error};
+            } else if (std::holds_alternative<NoChild>(completion.child)) {
+                completion.child = NoChild{NoChild::Reason::SetupError, error};
             }
         }
         complete();
@@ -114,16 +122,16 @@ namespace core::socket::stream::stdio {
         complete();
     }
 
+    bool FlowController::isComplete() const {
+        return establishmentReported && !awaitingConnectionRelease && childAwaitingReap == nullptr;
+    }
+
     void FlowController::complete() {
-        if (establishmentReported && !awaitingConnectionRelease && childAwaitingReap == nullptr) {
+        if (isComplete()) {
             terminateFlow();
-            if (core::eventLoopState() == core::State::STOPPING) {
-                completion.reset();
-                onCompleted = {};
-            } else if (completion && onCompleted) {
-                const auto result = *completion;
-                completion.reset();
-                auto callback = std::move(onCompleted);
+            auto callback = std::exchange(onCompleted, {});
+            if (callback && core::eventLoopState() != core::State::STOPPING) {
+                const auto result = completion;
                 callback(result);
             }
         }

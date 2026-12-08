@@ -195,13 +195,11 @@ namespace {
         const Server server(testName + std::string("-server"), [&state](const auto& request, const auto& response) {
             ++state.serverRequestCount;
             if (request->url == path && request->get("upgrade") == "websocket") {
-                response->upgrade(request, [&state, response](const std::string& selectedProtocol) {
+                response->upgrade(request, [&state](const std::string& selectedProtocol) {
                     if (selectedProtocol == "websocket") {
                         ++state.serverUpgradeOkCount;
-                        response->end();
                     } else {
                         ++state.unexpectedStateCount;
-                        response->sendStatus(400);
                         core::SNodeC::stop();
                     }
                 });

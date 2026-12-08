@@ -41,6 +41,8 @@
 
 #include "core/socket/stream/SocketConnection.h"
 
+#include "core/EventReceiver.h"
+#include "core/State.h"
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/SocketContextFactory.h"
 #include "net/config/ConfigInstance.h"
@@ -102,6 +104,38 @@ namespace core::socket::stream {
             log().debug("SocketContext: switch");
 
             newSocketContext = socketContext;
+        }
+    }
+
+    void SocketConnection::setSocketContext(SocketContext* selected, const std::function<void()>& onComplete) {
+        if (selected != nullptr) {
+            setSocketContext(selected);
+        }
+        if (core::eventLoopState() != core::State::STOPPING) {
+            if (!alive) {
+                alive = std::make_shared<bool>(true);
+            }
+            core::EventReceiver::atNextTick([this, owner = std::weak_ptr(alive), selected, onComplete] {
+                if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
+                    // A route may finish outside a read callback, with no more bytes forthcoming.
+                    if (selected != nullptr && newSocketContext == selected) {
+                        finishContextSwitch();
+                    }
+                    if (!owner.expired() && (selected == nullptr || socketContext == selected) &&
+                        core::eventLoopState() != core::State::STOPPING) {
+                        onComplete();
+                    }
+                }
+            });
+        }
+    }
+
+    void SocketConnection::finishContextSwitch() {
+        if (newSocketContext != nullptr) {
+            socketContext->detach(SocketContext::DetachReason::ContextSwitch);
+            socketContext = std::exchange(newSocketContext, nullptr);
+            socketContext->attach();
+            log().debug("SocketConnection: switch completed");
         }
     }
 

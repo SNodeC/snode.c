@@ -259,10 +259,10 @@ namespace core::socket::stream::stdio {
 
         if (waited == pid || (waited < 0 && errno == ECHILD)) {
             if (waited == pid) {
-                flow->completion->child = Exited{status};
+                flow->completion.child = Exited{status};
                 log().debug("Child {} exited with wait status {}", pid, status);
             } else {
-                flow->completion->child = StatusUnavailable{ECHILD};
+                flow->completion.child = StatusUnavailable{ECHILD};
                 log().warn("Child {} wait status unavailable", pid);
             }
             pid = -1;

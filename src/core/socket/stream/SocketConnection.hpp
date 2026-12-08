@@ -390,6 +390,7 @@ namespace core::socket::stream {
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::onReceivedFromPeer(std::size_t available) {
+        finishContextSwitch();
         std::size_t consumed = socketContext->readFromPeer();
 
         if (available != 0 && consumed == 0) {
@@ -399,16 +400,8 @@ namespace core::socket::stream {
 
             delete newSocketContext;
             newSocketContext = nullptr;
-        } else if (newSocketContext != nullptr) {
-            // Perform a pending SocketContextSwitch
-            socketContext->detach(SocketContext::DetachReason::ContextSwitch);
-
-            socketContext = newSocketContext;
-            newSocketContext = nullptr;
-
-            socketContext->attach();
-
-            this->log().debug("SocketConnection: switch completed");
+        } else {
+            finishContextSwitch();
         }
     }
 

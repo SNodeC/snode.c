@@ -77,6 +77,14 @@ namespace core::socket::stream::tls {
             timeout,
             {},
             SSL_get_fd(ssl));
+        try {
+            helper->onSuccess = detail::publicCompletion(helper->everObserved, helper->onSuccess);
+            helper->onTimeout = detail::publicCompletion(helper->everObserved, onTimeout);
+            helper->onStatus = detail::publicCompletion(helper->everObserved, onStatus);
+        } catch (...) {
+            delete helper;
+            throw;
+        }
         helper->start();
     }
 

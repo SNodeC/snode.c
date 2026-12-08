@@ -203,7 +203,7 @@ namespace web::http::client {
         friend class commands::UpgradeCommand;
         friend class commands::EndCommand;
 
-        bool executeSendFile(const std::string& file, const std::function<void(int)>& onStatus);
+        bool executeSendFile(const std::string& file, const std::function<void(int)>& onStatus, bool& error);
         bool executeUpgrade(const std::string& url, const std::string& protocols, const std::function<void(bool)>& onStatus);
         bool executeSendHeader();
         bool executeSendFragment(const char* chunk, std::size_t chunkLen);

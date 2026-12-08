@@ -81,6 +81,10 @@ namespace core::socket::stream::stdio {
         }
 
     private:
+        template <typename Facade, typename Socket, typename ConfigT, typename Factory, typename... Args>
+            requires std::is_base_of_v<core::socket::stream::SocketContextFactory, Factory>
+        friend class Endpoint;
+
         void destruct() final;
 
         std::shared_ptr<FlowController> flow;

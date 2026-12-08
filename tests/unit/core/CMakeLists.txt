@@ -240,7 +240,7 @@ foreach(test IN ITEMS TLSLifecycleHelperOwnershipTest
         ${test} PRIVATE snodec-test-support snodec::net-in-stream-tls
     )
 endforeach()
-foreach(scenario IN ITEMS success timeout invalid shutdown)
+foreach(scenario IN ITEMS success timeout invalid shutdown stopping)
     add_test(NAME TLSLifecycleHelperOwnershipTest-${scenario}
              COMMAND TLSLifecycleHelperOwnershipTest ${scenario}
     )

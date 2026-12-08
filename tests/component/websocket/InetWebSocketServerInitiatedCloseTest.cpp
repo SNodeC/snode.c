@@ -190,14 +190,17 @@ namespace {
         const Server server(testName + std::string("-server"), [&state](const auto& request, const auto& response) {
             ++state.serverRequestCount;
             if (request->url == path && request->get("upgrade") == "websocket") {
-                response->upgrade(request, [&state, response](const std::string& selectedProtocol) {
-                    if (selectedProtocol == "websocket") {
-                        ++state.serverUpgradeOkCount;
-                        response->end();
-                    } else {
+                core::EventReceiver::atNextTick([request, response, &state] {
+                    response->upgrade(request, [&state](const std::string& selectedProtocol) {
+                        if (selectedProtocol == "websocket" && state.serverWsConnectedCount == 1) {
+                            ++state.serverUpgradeOkCount;
+                        } else {
+                            ++state.unexpectedStateCount;
+                            core::SNodeC::stop();
+                        }
+                    });
+                    if (state.serverUpgradeOkCount != 0) {
                         ++state.unexpectedStateCount;
-                        response->sendStatus(400);
-                        core::SNodeC::stop();
                     }
                 });
             } else {
@@ -223,9 +226,9 @@ namespace {
                         }
                     },
                     [&state](const auto&, const auto& response, bool success) {
-                        if (success && response->get("upgrade") == "websocket")
+                        if (success && response->statusCode == "101" && response->get("upgrade") == "websocket") {
                             ++state.clientUpgradeResponseCount;
-                        else {
+                        } else {
                             ++state.unexpectedStateCount;
                             core::SNodeC::stop();
                         }

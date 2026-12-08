@@ -49,6 +49,7 @@
 #include "mcp/server/Results.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
+#include "tests/support/DispatchTick.h"
 #include "tests/support/TestResult.h"
 #include "utils/Timeval.h"
 
@@ -161,8 +162,16 @@ int main(int argc, char* argv[]) {
         state->cancel(reason);
         state->cancel(reason);
         test.expectTrue(cancelled.size() == before + 1 && cancelled.back() == reason, "one cancellation despite repeated teardown");
+        int delivered = 0;
         context->onCancel([&](CancelReason late) {
-            test.expectTrue(late == reason, "late observer receives original reason synchronously");
+            ++delivered;
+            test.expectTrue(late == reason, "late observer receives original reason");
+        });
+        test.expectEqual(0, delivered, "late observer waits for registration to return");
+        tests::support::dispatchTick();
+        test.expectEqual(1, delivered, "late observer runs once");
+        context->onCancel([&](CancelReason) {
+            ++delivered;
         });
         test.expectTrue(messages.size() == 1 && messages[0].is_null(), "transport cancellation has no protocol error frame");
         test.expectTrue(pending->error(ErrorCode::InternalError, "late") == Completion::Inactive, "late error rejected");
@@ -170,6 +179,8 @@ int main(int argc, char* argv[]) {
         pending.reset();
         context.reset();
         state.reset();
+        tests::support::dispatchTick();
+        test.expectEqual(1, delivered, "released request suppresses queued observer");
         test.expectTrue(weak.expired(), "timer and observers do not keep request state alive");
     }
 
@@ -186,5 +197,11 @@ int main(int argc, char* argv[]) {
     test.expectTrue(messages.size() == 2 && messages.back()["result"]["isError"] == true, "deadline emits one tool error");
     test.expectTrue(pending->result(ToolResult::text("late")) == Completion::Inactive, "deadline prevents late success");
 
+    int stoppingCalls = 0;
+    context->onCancel([&](CancelReason) {
+        ++stoppingCalls;
+    });
+    tests::support::dispatchTick();
+    test.expectEqual(0, stoppingCalls, "stopping suppresses a late cancellation observer");
     return test.processResult();
 }
