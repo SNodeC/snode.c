@@ -41,7 +41,7 @@ int main() {
     net::un::SocketAddress longestValidSocketAddress(longestValidPath);
     longestValidSocketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        longestValidSocketAddress = resolved;
+        longestValidSocketAddress = resolved.front();
     });
     tests::support::dispatchTick();
 

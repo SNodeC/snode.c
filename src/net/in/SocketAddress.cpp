@@ -83,16 +83,16 @@ namespace net::in {
         port = ntohs(native.sin_port);
     }
 
-    void SocketAddress::resolve(Callback callback, Hints hints) const {
+    void SocketAddress::resolve(ForwardCallback callback, Hints hints) const {
         net::in::SocketAddrInfo::forward(
-            host, port, AF_INET, hints, [address = *this, callback = std::move(callback)](net::in::SocketAddrInfo::Result result) mutable {
-                if (!result.error) {
-                    address.candidates = std::make_shared<const std::vector<sockaddr_storage>>(std::move(result.addresses));
-                    address.candidateIndex = 0;
-                    std::memcpy(&address.sockAddr, &address.candidates->front(), sizeof(address.sockAddr));
-                    address.canonName = std::move(result.name);
+            host, port, AF_INET, hints, [address = *this, callback = std::move(callback)](net::in::SocketAddrInfo::Result result) {
+                std::vector<SocketAddress> addresses(result.error ? 0 : result.addresses.size(), address);
+                for (std::size_t i = 0; i < addresses.size(); ++i) {
+                    auto& resolved = addresses[i];
+                    std::memcpy(&resolved.sockAddr, &result.addresses[i], sizeof(resolved.sockAddr));
+                    resolved.canonName = result.name;
                 }
-                callback(address, result.state(result.error ? address.toString(false) + ": " : std::string{}));
+                callback(addresses, result.state(result.error ? address.toString(false) + ": " : std::string{}));
             });
     }
 
@@ -149,14 +149,6 @@ namespace net::in {
                (expanded && !canonName.empty() ? " (" + SocketAddress(sockAddr, sockAddrLen).toString(false) + ")" : "");
     }
 
-    bool SocketAddress::useNext() {
-        const bool available = candidates && candidateIndex + 1 < candidates->size();
-        if (available) {
-            ++candidateIndex;
-            std::memcpy(&sockAddr, &(*candidates)[candidateIndex], sizeof(sockAddr));
-        }
-        return available;
-    }
 
 } // namespace net::in
 

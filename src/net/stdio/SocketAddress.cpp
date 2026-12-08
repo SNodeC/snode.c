@@ -74,13 +74,13 @@ namespace net::stdio {
         sockAddr = value;
     }
 
-    void SocketAddress::resolve(Callback callback) const {
+    void SocketAddress::resolve(ForwardCallback callback) const {
         SocketAddress address = *this;
         core::socket::State state = core::socket::STATE_OK;
         if (address.sockAddr.inputFd < 0 || address.sockAddr.outputFd < 0) {
             state = core::socket::STATE(core::socket::State::FATAL, EINVAL, "Unspecified stdio descriptors");
         }
-        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
+        net::detail::deliverResolved(std::vector{address}, std::move(state), std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {

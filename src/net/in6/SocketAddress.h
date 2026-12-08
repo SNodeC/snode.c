@@ -50,9 +50,10 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
-#include <memory>
+#include <functional>
 #include <netinet/in.h>
 #include <string>
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -64,6 +65,7 @@ namespace net::in6 {
 
     public:
         using Hints = net::in::SocketAddrInfo::Hints;
+        using ForwardCallback = std::function<void(const std::vector<SocketAddress>&, const core::socket::State&)>;
         using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
 
         SocketAddress();
@@ -72,10 +74,8 @@ namespace net::in6 {
         SocketAddress(const std::string& ipOrHostname, uint16_t port);
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
-        void resolve(Callback callback, Hints hints = {}) const;
+        void resolve(ForwardCallback callback, Hints hints = {}) const;
         static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
-
-        bool useNext() override;
 
         SocketAddress& setHost(const std::string& ipOrHostname);
         std::string getHost() const;
@@ -93,8 +93,6 @@ namespace net::in6 {
 
         std::string canonName;
 
-        std::shared_ptr<const std::vector<sockaddr_storage>> candidates;
-        std::size_t candidateIndex = 0;
     };
 
 } // namespace net::in6

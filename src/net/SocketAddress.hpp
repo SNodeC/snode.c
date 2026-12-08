@@ -51,8 +51,8 @@
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace net::detail {
-    template <typename Address>
-    void deliverResolved(Address address, core::socket::State state, typename Address::Callback callback) {
+    template <typename Result, typename Callback>
+    void deliverResolved(Result address, core::socket::State state, Callback callback) {
         core::EventReceiver::atNextTick([address = std::move(address), state = std::move(state), callback = std::move(callback)] {
             callback(address, state);
         });
@@ -69,10 +69,7 @@ namespace net {
     }
 
     template <typename SockAddr>
-    SocketAddress<SockAddr>::SocketAddress(const SocketAddress& socketAddress)
-        : sockAddr(socketAddress.sockAddr)
-        , sockAddrLen(socketAddress.sockAddrLen) {
-    }
+    SocketAddress<SockAddr>::SocketAddress(const SocketAddress&) = default;
 
     template <typename SockAddr>
     SocketAddress<SockAddr>::SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen)
@@ -81,14 +78,7 @@ namespace net {
     }
 
     template <typename SockAddr>
-    SocketAddress<SockAddr>& SocketAddress<SockAddr>::operator=(const SocketAddress& socketAddress) {
-        if (this != &socketAddress) {
-            this->sockAddr = socketAddress.sockAddr;
-            this->sockAddrLen = socketAddress.sockAddrLen;
-        }
-
-        return *this;
-    }
+    SocketAddress<SockAddr>& SocketAddress<SockAddr>::operator=(const SocketAddress&) = default;
 
     template <typename SockAddr>
     const sockaddr& SocketAddress<SockAddr>::getSockAddr() {

@@ -283,8 +283,9 @@ namespace legacy {
             });
 
         const SocketAddress remoteAddress("localhost", 8080);
-        remoteAddress.resolve([legacyClient](const SocketAddress& resolved, const core::socket::State& lookupState) {
+        remoteAddress.resolve([legacyClient](const auto& addresses, const core::socket::State& lookupState) {
             if (lookupState == core::socket::State::OK) {
+                const auto& resolved = addresses.front();
                 snode::log::application().debug() << "###############': " << resolved.getCanonName();
                 snode::log::application().debug() << "###############': " << resolved.toString();
 

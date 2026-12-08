@@ -8,6 +8,7 @@ Breaking: completion callbacks are never invoked before the call returns. Rebuil
 - MCP client submission errors, including unsupported revision-specific commands and HTTP transport rejection, arrive after the call returns. MCP client and server late cancellation observers and stdio late completion observers receive the recorded event asynchronously once per registration. Previously registered observers can still run during cancellation or teardown.
 - A queued stdio attachment that reaches shutdown before starting receives no status callback. The caller retains its descriptors.
 - Both `core::EventReceiver::atNextTick` overloads default to `DuringStopping::Drop`. They check for STOPPING at submission and delivery. Pass `core::EventReceiver::DuringStopping::Run` for work that must execute as the loop drains. The weak-owner overload also requires a live owner with either policy.
+- Forward `resolve` and the Local/Remote configuration callbacks deliver an ordered vector of socket addresses. Take `front()` on success where one address suffices, or iterate the vector in place of `useNext()`. Reverse resolution still delivers one address.
 - Public TLS handshake and shutdown helpers deliver immediate outcomes on the next tick. The borrowed SSL object must remain alive through completion.
 
 # SNode.C v4.2.2

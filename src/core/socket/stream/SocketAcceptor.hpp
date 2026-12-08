@@ -86,7 +86,8 @@ namespace core::socket::stream {
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
     SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::SocketAcceptor(const SocketAcceptor& socketAcceptor)
         : core::eventreceiver::AcceptEventReceiver(socketAcceptor.config->getInstanceName() + " SocketAcceptor", 0)
-        , configuredAddress(socketAcceptor.configuredAddress)
+        , localAddresses(socketAcceptor.localAddresses)
+        , addressIndex(socketAcceptor.addressIndex)
         , onConnect(socketAcceptor.onConnect)
         , onConnected(socketAcceptor.onConnected)
         , onDisconnect(socketAcceptor.onDisconnect)
@@ -115,17 +116,20 @@ namespace core::socket::stream {
         } else {
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
                 << config->getInstanceName() << " Listen: starting";
-            const auto listen = [this, owner, alive = std::weak_ptr(acceptedSockets)](const SocketAddress& local,
+            const auto listen = [this, owner, alive = std::weak_ptr(acceptedSockets)](const std::vector<SocketAddress>& addresses,
                                                                                       core::socket::State state) {
                 if (!alive.expired() && !isFlowTerminated() && core::eventLoopState() != core::State::STOPPING) {
                     if (state == core::socket::State::OK) {
-                        configuredAddress = local;
+                        if (!localAddresses) {
+                            localAddresses = std::make_shared<const std::vector<SocketAddress>>(addresses);
+                        }
+                        auto local = (*localAddresses)[addressIndex];
                         bool bindSucceeded = false;
                         if (physicalServerSocket.open(config->getSocketOptions(), PhysicalServerSocket::Flags::NONBLOCK) < 0) {
                             const int errnum = errno;
                             snode::log::framework("core.socket", snode::log::Boundary::Connection)
                                     .systemError(snode::log::Level::Error, errnum)
-                                << config->getInstanceName() << " open " << configuredAddress->toString();
+                                << config->getInstanceName() << " open " << local.toString();
 
                             switch (errnum) {
                                 case EMFILE:
@@ -140,13 +144,13 @@ namespace core::socket::stream {
                             }
                         } else {
                             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                << config->getInstanceName() << " open " << configuredAddress->toString() << ": success";
+                                << config->getInstanceName() << " open " << local.toString() << ": success";
 
-                            if (physicalServerSocket.bind(*configuredAddress) < 0) {
+                            if (physicalServerSocket.bind(local) < 0) {
                                 const int errnum = errno;
                                 snode::log::framework("core.socket", snode::log::Boundary::Connection)
                                         .systemError(snode::log::Level::Error, errnum)
-                                    << config->getInstanceName() << " bind " << configuredAddress->toString();
+                                    << config->getInstanceName() << " bind " << local.toString();
 
                                 switch (errnum) {
                                     case EADDRINUSE:
@@ -161,7 +165,7 @@ namespace core::socket::stream {
                             } else {
                                 bindSucceeded = true;
 
-                                const std::string configuredAddressString = configuredAddress->toString();
+                                const std::string configuredAddressString = local.toString();
                                 const std::string effectiveBindAddressString = physicalServerSocket.getBindAddress().toString();
 
                                 snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
@@ -210,12 +214,14 @@ namespace core::socket::stream {
                             log().debug("listener start failed");
                         }
 
-                        SocketAddress currentLocalAddress = bindSucceeded ? physicalServerSocket.getBindAddress() : *configuredAddress;
-                        if (configuredAddress->useNext()) {
+                        SocketAddress currentLocalAddress = bindSucceeded ? physicalServerSocket.getBindAddress() : local;
+                        if (addressIndex + 1 < localAddresses->size()) {
+                            ++addressIndex;
                             onStatus(currentLocalAddress, (state | core::socket::State::NO_RETRY));
 
                             snode::log::framework("core.socket", snode::log::Boundary::Connection).info()
-                                << config->getInstanceName() << ": Using next SocketAddress: " << configuredAddress->toString();
+                                << config->getInstanceName()
+                                << ": Using next SocketAddress: " << (*localAddresses)[addressIndex].toString();
 
                             useNextSocketAddress();
                         } else {
@@ -232,8 +238,8 @@ namespace core::socket::stream {
                     }
                 }
             };
-            if (configuredAddress) {
-                listen(*configuredAddress, core::socket::STATE_OK);
+            if (localAddresses) {
+                listen(*localAddresses, core::socket::STATE_OK);
             } else {
                 config->Local::getSocketAddress(listen);
             }

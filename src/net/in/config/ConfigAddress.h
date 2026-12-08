@@ -98,7 +98,7 @@ namespace net::in::config {
 
     private:
         SocketAddress configuredAddress() const final;
-        void resolve(SocketAddress::Callback callback) final;
+        void resolve(SocketAddress::ForwardCallback callback) final;
 
     public:
         using Super::getSocketAddress;

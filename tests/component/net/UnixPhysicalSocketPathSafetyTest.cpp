@@ -78,7 +78,7 @@ namespace {
             if (state != core::socket::State::OK) {
                 throw std::runtime_error(state.what());
             }
-            address = resolved;
+            address = resolved.front();
         });
         tests::support::dispatchTick();
         const bool bound = ::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) == 0;
@@ -98,7 +98,7 @@ namespace {
             if (state != core::socket::State::OK) {
                 throw std::runtime_error(state.what());
             }
-            address = resolved;
+            address = resolved.front();
         });
         tests::support::dispatchTick();
         if (::bind(fd, &address.getSockAddr(), address.getSockAddrLen()) != 0 || (listen && ::listen(fd, 4) != 0)) {
@@ -122,7 +122,7 @@ namespace {
             if (state != core::socket::State::OK) {
                 throw std::runtime_error(state.what());
             }
-            address = resolved;
+            address = resolved.front();
         });
         tests::support::dispatchTick();
 

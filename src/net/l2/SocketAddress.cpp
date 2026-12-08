@@ -80,12 +80,11 @@ namespace net::l2 {
         btAddress = btAddressC.data();
     }
 
-    void SocketAddress::resolve(Callback callback) const {
+    void SocketAddress::resolve(ForwardCallback callback) const {
         SocketAddress address = *this;
-        core::socket::State state = core::socket::STATE_OK;
         address.sockAddr.l2_psm = htobs(psm);
         str2ba(btAddress.c_str(), &address.sockAddr.l2_bdaddr);
-        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
+        net::detail::deliverResolved(std::vector{address}, core::socket::STATE_OK, std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {

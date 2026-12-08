@@ -124,9 +124,9 @@ int main(int argc, char* argv[]) {
                     failure = 0;
                 } else {
                     client.setPath(config->getPath());
-                    client.getConfig()->Remote::getSocketAddress([&client, onError](const auto& address, const auto& state) {
+                    client.getConfig()->Remote::getSocketAddress([&client, onError](const auto& addresses, const auto& state) {
                         if (state == core::socket::State::OK) {
-                            client.start(address);
+                            client.start(addresses.front());
                         } else {
                             onError(state.what());
                             core::SNodeC::stop();

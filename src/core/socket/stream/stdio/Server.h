@@ -90,7 +90,8 @@ namespace core::socket::stream::stdio {
                      !address](const Server& endpoint, const FlowHandle& flow, SocketAddress& binding, const StatusCallback& status) {
                     const auto resolved = detail::whileEstablishing(
                         flow,
-                        [endpoint, flow, status](const SocketAddress& address, const core::socket::State& state) {
+                        [endpoint, flow, status](const auto& addresses, const core::socket::State& state) {
+                            const auto& address = addresses.front();
                             if (state == core::socket::State::OK) {
                                 endpoint.establish(
                                     flow, address, PhysicalSocket(address, endpoint.config->Local::getDescriptorOwnership()), status);

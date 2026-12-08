@@ -115,7 +115,7 @@ namespace {
         address = Address(raw, sizeof(raw));
         address.resolve([&](const auto& resolved, const auto& state) {
             result.expectTrue(state == core::socket::State::OK, "stdio descriptors resolve on the next tick");
-            address = resolved;
+            address = resolved.front();
         });
         tests::support::dispatchTick();
         result.expectTrue(address.toString(false) == "stdio:input=7,output=8", "raw binding round trip");

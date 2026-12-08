@@ -594,6 +594,8 @@ namespace net::in {
                                     v6.diagnostic.clear();
                                     if (v6.name.empty()) {
                                         v6.name = std::move(v4.name);
+                                    } else if (v4.name != v6.name) {
+                                        v6.mappedName.emplace(v6.addresses.size(), std::move(v4.name));
                                     }
                                     for (const auto& address : v4.addresses) {
                                         sockaddr_in ipv4{};

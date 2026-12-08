@@ -36,9 +36,13 @@ namespace {
         check(family + " cache hit", State::OK, [&](auto callback) {
             remote.getSocketAddress(callback);
         });
-        check(family + " numeric error", State::FATAL, [](auto callback) {
-            Address("invalid").resolve(callback, {.aiFlags = AI_NUMERICHOST});
-        });
+        check(
+            family + " numeric error",
+            State::FATAL,
+            [](auto callback) {
+                Address("invalid").resolve(callback, {.aiFlags = AI_NUMERICHOST});
+            },
+            0);
         check(family + " invalid native address", State::FATAL, [](auto callback) {
             typename Address::SockAddr invalid{};
             Address::resolve(invalid, sizeof(invalid), true, callback);
@@ -65,12 +69,15 @@ int main(int argc, char* argv[]) {
     result.expectEqual(2, primed, "both caches primed");
 
     std::vector<std::pair<std::string, int>> deliveries;
-    const auto check = [&](const std::string& name, int expected, auto submit) {
+    const auto check = [&](const std::string& name, int expected, auto submit, std::size_t addressCount = 1) {
         const auto index = deliveries.size();
         deliveries.emplace_back(name, 0);
-        submit([&, index, expected](const auto&, const State& state) {
+        submit([&, index, expected, addressCount](const auto& value, const State& state) {
             auto& [label, count] = deliveries.at(index);
             ++count;
+            if constexpr (requires { value.size(); }) {
+                result.expectTrue(value.size() == addressCount, label + " returns the expected address count");
+            }
             result.expectTrue(state == expected, label + " reports the expected state");
         });
         result.expectEqual(0, deliveries[index].second, name + " returned before callback");

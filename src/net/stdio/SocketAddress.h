@@ -45,6 +45,7 @@
 #include "net/SocketAddress.h" // IWYU pragma: export
 
 #include <functional>
+#include <vector>
 
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
@@ -86,8 +87,9 @@ namespace net::stdio {
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
         /// Reject unspecified or negative descriptor bindings; performs no descriptor I/O.
+        using ForwardCallback = std::function<void(const std::vector<SocketAddress>&, const core::socket::State&)>;
         using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
-        void resolve(Callback callback) const;
+        void resolve(ForwardCallback callback) const;
         static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
         /// Update the non-owning input binding.
         SocketAddress& setInputFd(int inputFd);

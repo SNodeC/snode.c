@@ -58,6 +58,7 @@ namespace core::socket::stream {
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -140,7 +141,8 @@ namespace core::socket::stream {
 
     private:
         PhysicalClientSocket physicalClientSocket;
-        std::optional<SocketAddress> remoteAddress;
+        std::shared_ptr<const std::vector<SocketAddress>> remoteAddresses;
+        std::size_t addressIndex = 0;
 
     protected:
         std::function<void(SocketConnection*)> onConnect;

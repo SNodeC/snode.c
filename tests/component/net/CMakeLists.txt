@@ -712,6 +712,15 @@ foreach(
     scenario
     client
     client6
+    server6
+    server-stop
+    config-list
+    refused-list4
+    refused-list6
+    timer-list4
+    timer-list6
+    stop-list4
+    stop-list6
     client-tls
     dns-timeout
     tls-config-error

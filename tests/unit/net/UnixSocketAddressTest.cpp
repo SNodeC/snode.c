@@ -66,7 +66,7 @@ int main() {
     testResult.expectTrue(pathSocketAddress.getSunPath() == path, "Unix-domain path constructor stores path");
     pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        pathSocketAddress = resolved;
+        pathSocketAddress = resolved.front();
     });
     tests::support::dispatchTick();
     testResult.expectTrue(pathSocketAddress.toString() == path, "initialized Unix-domain string includes path");
@@ -76,7 +76,7 @@ int main() {
     testResult.expectTrue(pathSocketAddress.getSunPath() == alternatePath, "Unix-domain setSunPath updates path");
     pathSocketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        pathSocketAddress = resolved;
+        pathSocketAddress = resolved.front();
     });
     tests::support::dispatchTick();
     testResult.expectTrue(pathSocketAddress.toString() == alternatePath, "reinitialized Unix-domain string includes updated path");
