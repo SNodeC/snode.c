@@ -47,6 +47,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <functional>
+#include <memory>
 
 namespace utils {
     class Timeval;
@@ -74,7 +75,15 @@ namespace core {
         virtual ~EventReceiver() = default;
 
     public:
-        static void atNextTick(const std::function<void(void)>& callBack);
+        enum class DuringStopping { Drop, Run };
+
+        /// Queue a callback for the next event-loop tick. Drop implements the README completion contract:
+        /// skip submission and delivery while STOPPING. Run permits both for shutdown work.
+        static void atNextTick(const std::function<void()>& callback, DuringStopping duringStopping = DuringStopping::Drop);
+        /// Apply the same policy and require a live owner at submission and delivery, without retaining it.
+        static void atNextTick(std::weak_ptr<const void> owner,
+                               const std::function<void()>& callback,
+                               DuringStopping duringStopping = DuringStopping::Drop);
 
         void span();
         void relax();

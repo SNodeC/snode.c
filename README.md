@@ -293,6 +293,8 @@ Synchronous operations such as `FileReader::open` and `Pipe::create` return thei
 
 A completion callback is never invoked before the call that received it returns. An observer registered after its event has already happened is delivered asynchronously, exactly once. An observer registered earlier and triggered by a later call such as `cancel()`, `disconnect()`, `stop()`, `terminateFlow()` or destruction is a notification of that call and may run within it. Pending completion notifications are suppressed while the loop is stopping or when their owner goes away. Capture values or guard application objects that can expire before delivery.
 
+The framework implements deferred completion with `core::EventReceiver::atNextTick(callback)` and `atNextTick(weakOwner, callback)`. Both default to `DuringStopping::Drop` and check for STOPPING at submission and delivery. The owner overload also checks that the owner is alive at both points. Shutdown work that must run as the loop drains can explicitly pass `core::EventReceiver::DuringStopping::Run`.
+
 This contract excludes loop events such as connection, data and timer notifications, Express `next()` and middleware continuation, internal layer-to-layer callbacks, client and server configuration hooks, accessors such as `getAttribute`, visitors such as `forEachClient`, and the synchronous MariaDB API.
 
 <picture>

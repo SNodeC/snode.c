@@ -173,21 +173,17 @@ namespace web::http::client {
                 frameworkLog().warn() << "HTTP: Request (" << request->count << ") delivering failed: " << requestLine;
                 requestTerminal(request, "failed");
 
-                core::EventReceiver::atNextTick([masterRequest = std::weak_ptr(masterRequest)]() {
-                    if (!masterRequest.expired()) {
-                        SocketContext* socketContext = masterRequest.lock()->getSocketContext();
+                core::EventReceiver::atNextTick(masterRequest, [master = masterRequest.get()] {
+                    if (auto* socketContext = master->getSocketContext()) {
+                        socketContext->pendingRequests.pop_front();
+                        if (!socketContext->pendingRequests.empty()) {
+                            const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
 
-                        if (socketContext != nullptr) {
-                            socketContext->pendingRequests.pop_front();
-                            if (!socketContext->pendingRequests.empty()) {
-                                const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
+                            socketContext->frameworkLog().debug()
+                                << "HTTP: Request (" << request->count << ") dequeued: " << request->method << " " << request->url
+                                << " HTTP/" << request->httpMajor << "." << request->httpMinor;
 
-                                socketContext->frameworkLog().debug()
-                                    << "HTTP: Request (" << request->count << ") dequeued: " << request->method << " " << request->url
-                                    << " HTTP/" << request->httpMajor << "." << request->httpMinor;
-
-                                socketContext->initiateRequest();
-                            }
+                            socketContext->initiateRequest();
                         }
                     }
                 });
@@ -214,19 +210,15 @@ namespace web::http::client {
             deliveredRequests.push_back(currentRequest);
 
             if (pipelinedRequests && !pendingRequests.empty()) {
-                core::EventReceiver::atNextTick([masterRequest = std::weak_ptr(masterRequest)]() {
-                    if (!masterRequest.expired()) {
-                        SocketContext* socketContext = masterRequest.lock()->getSocketContext();
+                core::EventReceiver::atNextTick(masterRequest, [master = masterRequest.get()] {
+                    if (auto* socketContext = master->getSocketContext()) {
+                        const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
 
-                        if (socketContext != nullptr) {
-                            const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
+                        socketContext->frameworkLog().debug()
+                            << "HTTP: Request (" << request->count << ") dequeued: " << request->method << " " << request->url << " HTTP/"
+                            << request->httpMajor << "." << request->httpMinor;
 
-                            socketContext->frameworkLog().debug()
-                                << "HTTP: Request (" << request->count << ") dequeued: " << request->method << " " << request->url
-                                << " HTTP/" << request->httpMajor << "." << request->httpMinor;
-
-                            socketContext->initiateRequest();
-                        }
+                        socketContext->initiateRequest();
                     }
                 });
             }
@@ -321,19 +313,15 @@ namespace web::http::client {
             frameworkLog().debug() << "HTTP: Connection = Keep-Alive";
 
             if (!pipelinedRequests && !pendingRequests.empty()) {
-                core::EventReceiver::atNextTick([masterRequest = std::weak_ptr(masterRequest)]() {
-                    if (!masterRequest.expired()) {
-                        SocketContext* socketContext = masterRequest.lock()->getSocketContext();
+                core::EventReceiver::atNextTick(masterRequest, [master = masterRequest.get()] {
+                    if (auto* socketContext = master->getSocketContext()) {
+                        const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
 
-                        if (socketContext != nullptr) {
-                            const std::shared_ptr<Request>& request = socketContext->pendingRequests.front();
+                        socketContext->frameworkLog().debug()
+                            << "HTTP: Initiating request (" << request->count << "): " << request->method << " " << request->url << " HTTP/"
+                            << request->httpMajor << "." << request->httpMinor;
 
-                            socketContext->frameworkLog().debug()
-                                << "HTTP: Initiating request (" << request->count << "): " << request->method << " " << request->url
-                                << " HTTP/" << request->httpMajor << "." << request->httpMinor;
-
-                            socketContext->initiateRequest();
-                        }
+                        socketContext->initiateRequest();
                     }
                 });
             }

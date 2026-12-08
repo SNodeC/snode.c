@@ -60,7 +60,6 @@
 #include "commands/SendHeaderCommand.h"
 #include "commands/UpgradeCommand.h"
 #include "core/EventReceiver.h"
-#include "core/State.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -599,14 +598,11 @@ namespace web::http::client {
             }
         }
         error = status != 0;
-        if (core::eventLoopState() != core::State::STOPPING) {
-            core::EventReceiver::atNextTick([owner = masterRequest, onStatus, status] {
-                if (const auto request = owner.lock();
-                    request && request->isConnected() && core::eventLoopState() != core::State::STOPPING) {
-                    onStatus(status);
-                }
-            });
-        }
+        core::EventReceiver::atNextTick([owner = masterRequest, onStatus, status] {
+            if (const auto request = owner.lock(); request && request->isConnected()) {
+                onStatus(status);
+            }
+        });
         const bool atomar = !reader || httpMajor != 1;
         if (reader) {
             if (!atomar) {
@@ -660,14 +656,11 @@ namespace web::http::client {
                      logger::PresentedMessage{.plain = prefix + formatted.plain, .terminal = prefix + formatted.terminal});
         }
 
-        if (core::eventLoopState() != core::State::STOPPING) {
-            core::EventReceiver::atNextTick([owner = masterRequest, onStatus, selected = socketContextUpgradeFactory != nullptr] {
-                if (const auto request = owner.lock();
-                    request && request->isConnected() && core::eventLoopState() != core::State::STOPPING) {
-                    onStatus(selected);
-                }
-            });
-        }
+        core::EventReceiver::atNextTick([owner = masterRequest, onStatus, selected = socketContextUpgradeFactory != nullptr] {
+            if (const auto request = owner.lock(); request && request->isConnected()) {
+                onStatus(selected);
+            }
+        });
 
         if (socketContextUpgradeFactory != nullptr) {
             executeSendHeader();

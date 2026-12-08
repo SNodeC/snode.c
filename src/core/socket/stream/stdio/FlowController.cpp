@@ -82,16 +82,12 @@ namespace core::socket::stream::stdio {
     }
 
     void FlowController::setOnCompleted(const CompletionCallback& callback) {
-        if (core::eventLoopState() != core::State::STOPPING) {
-            if (isComplete() && callback) {
-                core::EventReceiver::atNextTick([callback, result = completion, owner = std::weak_ptr(alive)] {
-                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                        callback(result);
-                    }
-                });
-            } else {
-                onCompleted = callback;
-            }
+        if (isComplete() && callback) {
+            core::EventReceiver::atNextTick(alive, [callback, result = completion] {
+                callback(result);
+            });
+        } else if (core::eventLoopState() != core::State::STOPPING) {
+            onCompleted = callback;
         }
     }
 

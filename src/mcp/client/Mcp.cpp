@@ -42,7 +42,6 @@
 #include "mcp/client/Mcp.h"
 
 #include "core/EventReceiver.h"
-#include "core/State.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
@@ -91,13 +90,11 @@ namespace mcp::client {
         void observe(std::function<void()> observer) {
             if (!done) {
                 cancelled = std::move(observer);
-            } else if (cancellationOccurred && observer && core::eventLoopState() != core::State::STOPPING) {
-                core::EventReceiver::atNextTick([owner = replyOwner, observer = std::move(observer)] {
-                    if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                        try {
-                            observer();
-                        } catch (...) {
-                        }
+            } else if (cancellationOccurred && observer) {
+                core::EventReceiver::atNextTick(replyOwner, [observer = std::move(observer)] {
+                    try {
+                        observer();
+                    } catch (...) {
                     }
                 });
             }
@@ -596,13 +593,9 @@ namespace mcp::client {
         if (error.code == -32603) {
             log().warn() << error.message;
         }
-        if (core::eventLoopState() != core::State::STOPPING) {
-            core::EventReceiver::atNextTick([this, owner = std::weak_ptr(state->alive), error = std::move(error)] {
-                if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                    onRemoteError(error);
-                }
-            });
-        }
+        core::EventReceiver::atNextTick(state->alive, [this, error = std::move(error)] {
+            onRemoteError(error);
+        });
     }
 
     void Mcp::invalid(const Id& id, const std::string& message) {

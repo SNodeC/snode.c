@@ -253,13 +253,9 @@ namespace web::http::server {
             frameworkLog().debug() << "HTTP: Connection = Keep-Alive";
 
             if (!pendingRequests.empty()) {
-                core::EventReceiver::atNextTick([response = std::weak_ptr<Response>(masterResponse)]() {
-                    if (!response.expired()) {
-                        SocketContext* socketContext = response.lock()->getSocketContext();
-
-                        if (socketContext != nullptr) {
-                            socketContext->deliverRequest();
-                        }
+                core::EventReceiver::atNextTick(masterResponse, [response = masterResponse.get()] {
+                    if (auto* socketContext = response->getSocketContext()) {
+                        socketContext->deliverRequest();
                     }
                 });
             }

@@ -111,23 +111,20 @@ namespace core::socket::stream {
         if (selected != nullptr) {
             setSocketContext(selected);
         }
-        if (core::eventLoopState() != core::State::STOPPING) {
-            if (!alive) {
-                alive = std::make_shared<bool>(true);
-            }
-            core::EventReceiver::atNextTick([this, owner = std::weak_ptr(alive), selected, onComplete] {
-                if (!owner.expired() && core::eventLoopState() != core::State::STOPPING) {
-                    // A route may finish outside a read callback, with no more bytes forthcoming.
-                    if (selected != nullptr && newSocketContext == selected) {
-                        finishContextSwitch();
-                    }
-                    if (!owner.expired() && (selected == nullptr || socketContext == selected) &&
-                        core::eventLoopState() != core::State::STOPPING) {
-                        onComplete();
-                    }
-                }
-            });
+        if (!alive) {
+            alive = std::make_shared<bool>(true);
         }
+        const std::weak_ptr owner(alive);
+        core::EventReceiver::atNextTick(owner, [this, owner, selected, onComplete] {
+            // A route may finish outside a read callback, with no more bytes forthcoming.
+            if (selected != nullptr && newSocketContext == selected) {
+                finishContextSwitch();
+            }
+            // Attaching the new context can invoke application code that stops the loop or releases the connection.
+            if (!owner.expired() && (selected == nullptr || socketContext == selected) && core::eventLoopState() != core::State::STOPPING) {
+                onComplete();
+            }
+        });
     }
 
     void SocketConnection::finishContextSwitch() {

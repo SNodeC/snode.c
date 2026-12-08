@@ -47,6 +47,14 @@ set_tests_properties(
     SNodeCInitFreeSmokeTest PROPERTIES LABELS "unit;core;smoke"
 )
 
+snodec_add_test(NextTickShutdownTest NextTickShutdownTest.cpp)
+target_link_libraries(
+    NextTickShutdownTest PRIVATE snodec-test-support snodec::core
+)
+set_tests_properties(
+    NextTickShutdownTest PROPERTIES LABELS "unit;core;lifecycle" TIMEOUT 5
+)
+
 snodec_add_test(EventLoopHooksTest EventLoopHooksTest.cpp)
 target_link_libraries(
     EventLoopHooksTest PRIVATE snodec-test-support snodec::core
