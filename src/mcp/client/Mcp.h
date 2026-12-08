@@ -214,7 +214,7 @@ namespace mcp::client {
     private:
         struct Operation;
         struct State;
-        std::unique_ptr<State> state;
+        std::shared_ptr<State> state;
         void onRequest(const jsonrpc::messages::Request& request) final;
         void onNotification(const jsonrpc::messages::Notification& notification) final;
         void onResult(const jsonrpc::messages::Result& result) final;

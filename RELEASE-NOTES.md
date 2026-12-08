@@ -6,6 +6,8 @@ Breaking: completion callbacks are never invoked before the call returns. Rebuil
 - HTTP client file and upgrade initiation notifications and HTTP server and Express `sendFile` / `download` status notifications run later. Capture values or guard objects used by these callbacks.
 - Server and Express `upgrade` send the 101 response before switching protocols and send the selected error response on failure. The status callback reports the selected protocol or an empty string. Remove `res->end()` and `sendStatus()` from it.
 - MCP client submission errors, including unsupported revision-specific commands and HTTP transport rejection, arrive after the call returns. MCP client and server late cancellation observers and stdio late completion observers receive the recorded event asynchronously once per registration. Previously registered observers can still run during cancellation or teardown.
+- A queued stdio attachment that reaches shutdown before starting receives no status callback. The caller retains its descriptors.
+- Both `core::EventReceiver::atNextTick` overloads default to `DuringStopping::Drop`. They check for STOPPING at submission and delivery. Pass `core::EventReceiver::DuringStopping::Run` for work that must execute as the loop drains. The weak-owner overload also requires a live owner with either policy.
 - Public TLS handshake and shutdown helpers deliver immediate outcomes on the next tick. The borrowed SSL object must remain alive through completion.
 
 # SNode.C v4.2.2

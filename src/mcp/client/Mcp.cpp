@@ -41,6 +41,7 @@
 
 #include "mcp/client/Mcp.h"
 
+#include "Log.h"
 #include "core/EventReceiver.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
@@ -81,6 +82,16 @@
 namespace mcp::client {
     using jsonrpc::messages::Id;
 
+    static void deliverCancellation(const std::function<void()>& observer) {
+        if (observer) {
+            try {
+                observer();
+            } catch (...) {
+                snode::log::framework("mcp.client", snode::log::Boundary::Application).error() << "cancel observer failed";
+            }
+        }
+    }
+
     struct detail::InputState final : mcp::detail::TaskExecution {
         std::function<void(Json)> callback;
         std::function<void()> cancelled;
@@ -92,10 +103,7 @@ namespace mcp::client {
                 cancelled = std::move(observer);
             } else if (cancellationOccurred && observer) {
                 core::EventReceiver::atNextTick(replyOwner, [observer = std::move(observer)] {
-                    try {
-                        observer();
-                    } catch (...) {
-                    }
+                    deliverCancellation(observer);
                 });
             }
         }
@@ -163,12 +171,7 @@ namespace mcp::client {
                 done = true;
                 cancellationOccurred = true;
                 output(nullptr, true);
-                if (observer) {
-                    try {
-                        observer();
-                    } catch (...) {
-                    }
-                }
+                deliverCancellation(observer);
             } else if (!done) {
                 error(-32603, reason == CancelReason::Deadline ? "Client input timed out" : "Client input cancelled");
             }
@@ -190,11 +193,8 @@ namespace mcp::client {
                 }
                 done = true;
                 cancellationOccurred = response.contains("error");
-                if (cancellationOccurred && observer) {
-                    try {
-                        observer();
-                    } catch (...) {
-                    }
+                if (cancellationOccurred) {
+                    deliverCancellation(observer);
                 }
                 accepted = Completion::Accepted;
                 if (record) {
@@ -331,7 +331,6 @@ namespace mcp::client {
             std::set<std::string> inputs;
         };
 
-        std::shared_ptr<bool> alive = std::make_shared<bool>(true);
         Options options;
         ProtocolEra era = ProtocolEra::PerRequest20260728;
         bool ready = false;
@@ -353,7 +352,7 @@ namespace mcp::client {
 
     Mcp::Mcp(Options options, const std::string& connectionName)
         : Super(connectionName)
-        , state(std::make_unique<State>(std::move(options))) {
+        , state(std::make_shared<State>(std::move(options))) {
         setBatchesEnabled(false);
     }
 
@@ -590,10 +589,8 @@ namespace mcp::client {
     }
 
     void Mcp::submissionError(jsonrpc::messages::Error error) {
-        if (error.code == -32603) {
-            log().warn() << error.message;
-        }
-        core::EventReceiver::atNextTick(state->alive, [this, error = std::move(error)] {
+        log().warn() << error.message;
+        core::EventReceiver::atNextTick(state, [this, error = std::move(error)] {
             onRemoteError(error);
         });
     }
@@ -615,13 +612,7 @@ namespace mcp::client {
                 input->done = true;
                 input->cancellationOccurred = true;
                 cancelled = true;
-                if (auto observer = std::exchange(input->cancelled, {})) {
-                    try {
-                        observer();
-                    } catch (...) {
-                        log().warn() << "Client input cancellation observer failed";
-                    }
-                }
+                deliverCancellation(std::exchange(input->cancelled, {}));
             }
         }
         if (cancelled && origin && incoming) {
