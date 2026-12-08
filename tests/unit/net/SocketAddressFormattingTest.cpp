@@ -51,7 +51,7 @@ int main() {
     net::un::SocketAddress unixSocketAddress("/tmp/snodec-format-test.sock");
     unixSocketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        unixSocketAddress = resolved;
+        unixSocketAddress = resolved.front();
     });
     tests::support::dispatchTick();
     testResult.expectTrue(unixSocketAddress.toString() == "/tmp/snodec-format-test.sock", "Unix-domain address formats as path");

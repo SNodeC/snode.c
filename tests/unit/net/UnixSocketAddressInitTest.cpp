@@ -67,7 +67,7 @@ int main() {
     net::un::SocketAddress socketAddress(path);
     socketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        socketAddress = resolved;
+        socketAddress = resolved.front();
     });
     tests::support::dispatchTick();
 
@@ -84,7 +84,7 @@ int main() {
     socketAddress.setSunPath(alternatePath);
     socketAddress.resolve([&](const auto& resolved, const auto& state) {
         testResult.expectTrue(state == core::socket::State::OK, "Unix-domain address resolves on the next tick");
-        socketAddress = resolved;
+        socketAddress = resolved.front();
     });
     tests::support::dispatchTick();
 

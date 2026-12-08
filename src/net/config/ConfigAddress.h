@@ -45,7 +45,6 @@
 #include "net/config/ConfigAddressBase.h" // IWYU pragma: export
 
 #include <memory>
-#include <optional>
 #include <vector>
 
 namespace net::config {
@@ -83,16 +82,16 @@ namespace net::config {
 
         using Super::getSocketAddress;
         SocketAddress getSocketAddress() const;
-        void getSocketAddress(typename SocketAddress::Callback callback);
+        void getSocketAddress(typename SocketAddress::ForwardCallback callback);
         void renew();
 
     private:
         virtual SocketAddress configuredAddress() const = 0;
-        virtual void resolve(typename SocketAddress::Callback callback);
+        virtual void resolve(typename SocketAddress::ForwardCallback callback);
 
-        using Callbacks = std::vector<typename SocketAddress::Callback>;
+        using Callbacks = std::vector<typename SocketAddress::ForwardCallback>;
         struct Cache {
-            std::optional<SocketAddress> resolved;
+            std::vector<SocketAddress> resolved;
             std::weak_ptr<Callbacks> pending;
         };
         std::shared_ptr<Cache> cache = std::make_shared<Cache>();

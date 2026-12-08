@@ -9,11 +9,13 @@
 #include "net/in/stream/tls/SocketClient.h"
 #include "net/in/stream/tls/SocketServer.h"
 #include "net/in6/stream/legacy/SocketClient.h"
+#include "net/in6/stream/legacy/SocketServer.h"
 #include "support/TestResult.h"
 
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cerrno>
+#include <cstdint>
 #include <cstdlib>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -42,7 +44,7 @@ namespace {
     int failRegistration = 0;
     int pendingFd = -1;
     int pendingPeer = -1;
-    int testPort = 0;
+    std::uint16_t testPort = 0;
     int injectedError = 0;
     int forcedFailures = 0;
 
@@ -83,9 +85,9 @@ extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
         attempts.push_back(numericHost(address));
         if (forcedFailures > 0) {
             --forcedFailures;
-            if (mode.starts_with("async") || mode == "timer") {
+            if (mode.starts_with("async") || mode.starts_with("timer")) {
                 pendingFd = fd;
-                if (mode == "timer") {
+                if (mode.starts_with("timer")) {
                     // A full socket-pair send buffer stays non-writable until
                     // the framework timeout, without contacting any network.
                     int pair[2];
@@ -116,7 +118,7 @@ extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
 extern "C" int getsockopt(int fd, int level, int option, void* value, socklen_t* length) noexcept {
     static const auto real = reinterpret_cast<decltype(&getsockopt)>(dlsym(RTLD_NEXT, "getsockopt"));
     if (fd == pendingFd && level == SOL_SOCKET && option == SO_ERROR) {
-        *static_cast<int*>(value) = mode == "timer" ? EINPROGRESS : injectedError;
+        *static_cast<int*>(value) = mode.starts_with("timer") ? EINPROGRESS : injectedError;
         *length = sizeof(int);
         if (mode != "timer")
             pendingFd = -1;
@@ -171,32 +173,34 @@ namespace {
             Address address(literal, 8080);
             address.resolve(
                 [&result, literal](auto answer, auto state) {
-                    result.expectTrue(state == core::socket::State::OK &&
-                                          numericHost(&answer.getSockAddr()) == (literal == "0:0:0:0:0:0:0:1" ? "::1" : literal),
+                    result.expectTrue(state == core::socket::State::OK && answer.size() == 1 &&
+                                          numericHost(&answer.front().getSockAddr()) == (literal == "0:0:0:0:0:0:0:1" ? "::1" : literal),
                                       "numeric literal resolves to expected address: " + literal);
                     ++completions;
                 },
                 {.aiFlags = AI_NUMERICHOST, .aiSockType = SOCK_STREAM});
         }
-        Address("multi.test", 8080).resolve([&result, literal = literals.front()](auto original, auto state) {
-            result.expectTrue(state == core::socket::State::OK, "multi-answer lookup succeeds");
-            const auto first = numericHost(&original.getSockAddr());
-            Address a = original;
-            Address b = original;
-            a.setPort(99);
-            result.expectTrue(a.useNext() && b.useNext(), "two copies independently select a second candidate");
-            result.expectTrue(numericHost(&a.getSockAddr()) == numericHost(&b.getSockAddr()), "copies select the same address");
-            result.expectTrue(a.getPort() == 99 && b.getPort() == 8080, "copies retain independent ports");
-            result.expectTrue(numericHost(&original.getSockAddr()) == first && !a.useNext(), "advancing a copy preserves original");
-            b.setHost(literal);
-            b.resolve([&result, original, first](auto replacement, auto replacementState) mutable {
-                result.expectTrue(replacementState == core::socket::State::OK &&
-                                      numericHost(&replacement.getSockAddr()) == replacement.getHost(),
-                                  "copy resolves its new host");
-                result.expectTrue(original.useNext() && numericHost(&original.getSockAddr()) != first,
-                                  "original still owns both candidates");
-                ++completions;
-            });
+        Address("multi.test", 8080).resolve([&result, literal = literals.front()](auto addresses, auto state) {
+            const std::vector<std::string> expected =
+                literal == "::1" ? std::vector<std::string>{"::1", "::ffff:127.0.0.1"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"};
+            std::vector<std::string> hosts;
+            for (auto& address : addresses) {
+                hosts.push_back(numericHost(&address.getSockAddr()));
+                result.expectTrue(address.getCanonName() == "multi.test" && address.getHost() == "multi.test" && address.getPort() == 8080,
+                                  "each result retains the canonical name and configured endpoint");
+            }
+            result.expectTrue(state == core::socket::State::OK && hosts == expected, "complete list follows resolver order");
+            if (!addresses.empty()) {
+                Address copy = addresses.front();
+                copy.setHost(literal).setPort(99).resolve([&result, original = addresses.front()](auto replacement, auto replacementState) {
+                    result.expectTrue(replacementState == core::socket::State::OK && replacement.size() == 1 &&
+                                          numericHost(&replacement.front().getSockAddr()) == replacement.front().getHost() &&
+                                          replacement.front().getPort() == 99 && original.getHost() == "multi.test" &&
+                                          original.getPort() == 8080,
+                                      "resolving a modified copy leaves the original address intact");
+                    ++completions;
+                });
+            }
         });
     }
 
@@ -272,6 +276,48 @@ namespace {
         close(blocker);
     }
 
+    template <typename Client>
+    void listFallback(tests::support::TestResult& result, const std::vector<std::string>& expected) {
+        const bool timeout = mode.starts_with("timer");
+        const bool stopping = mode.starts_with("stop");
+        const int listener = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in local{};
+        local.sin_family = AF_INET;
+        local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t length = sizeof(local);
+        result.expectEqual(0, bind(listener, reinterpret_cast<sockaddr*>(&local), length), "reserve the final candidate's port");
+        getsockname(listener, reinterpret_cast<sockaddr*>(&local), &length);
+        testPort = ntohs(local.sin_port);
+        if (timeout) {
+            result.expectEqual(0, listen(listener, 1), "final candidate accepts after fallback");
+            forcedFailures = 1;
+        }
+        Client client("policy-client");
+        client.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->setRetry(false);
+        std::vector<std::string> reported;
+        std::vector<int> states;
+        client.connect({"multi.test", testPort}, [&](auto address, core::socket::State state) {
+            reported.push_back(numericHost(&address.getSockAddr()));
+            states.push_back(state);
+            if (stopping || attempts.size() == expected.size()) {
+                core::SNodeC::stop();
+            }
+        });
+        core::SNodeC::start();
+        result.expectTrue(attempts == expected, "only the expected addresses were attempted, in order");
+        if (timeout) {
+            std::vector<int> expectedStates(expected.size() - 1, core::socket::State::ERROR);
+            expectedStates.back() = core::socket::State::OK;
+            result.expectTrue(states == expectedStates && reported == std::vector<std::string>(expected.begin() + 1, expected.end()),
+                              "the timeout advances silently, subsequent attempts report their own status");
+        } else {
+            result.expectTrue(reported == expected && states == std::vector<int>(expected.size(), core::socket::State::ERROR),
+                              "each refusal reports its own address, through the final attempted candidate");
+        }
+        close(listener);
+    }
+
     template <typename Client, typename Address>
     void clientTest(tests::support::TestResult& result, int count) {
         const int listener = socket(AF_INET, SOCK_STREAM, 0);
@@ -332,12 +378,14 @@ int main(int argc, char* argv[]) {
     char clientName[] = "policy-client";
     char socketSection[] = "socket";
     char timeoutOption[] = "--connect-timeout=0.03";
-    char* arguments[] = {argv[0], clientName, socketSection, timeoutOption};
-    core::SNodeC::init(mode == "server" || mode == "server-tls" || mode == "idle-channel" || mode == "ptr-burst" || mode == "addrconfig" ||
+    char traceOption[] = "--log-level=6";
+    char* arguments[] = {argv[0], clientName, socketSection, timeoutOption, traceOption, nullptr};
+    const int clientArgc = mode == "timer-list4" ? 5 : 4;
+    core::SNodeC::init(mode.starts_with("server") || mode == "idle-channel" || mode == "ptr-burst" || mode == "addrconfig" ||
                                mode == "tls-config-error" || mode == "mapped" || mode.ends_with("registration") || mode == "dns-timeout" ||
-                               mode == "resolution"
+                               mode == "resolution" || mode == "config-list"
                            ? 1
-                           : 4,
+                           : clientArgc,
                        arguments);
     if (mode == "ptr-burst") {
         sockaddr_in native{};
@@ -361,14 +409,16 @@ int main(int argc, char* argv[]) {
         std::ofstream(path) << "search first.test\n";
         std::vector<int> pendingSockets;
         net::in::SocketAddress("refresh").resolve([&](auto first, auto state) {
-            result.expectTrue(state == core::socket::State::OK && numericHost(&first.getSockAddr()) == "127.0.0.1",
+            result.expectTrue(state == core::socket::State::OK && first.size() == 1 &&
+                                  numericHost(&first.front().getSockAddr()) == "127.0.0.1",
                               "first search domain was loaded");
             result.expectEqual(1, destroyedResolverChannels(), "last completion retired first channel at next tick");
             result.expectTrue(pendingSockets.size() == 1 && fcntl(pendingSockets.front(), F_GETFD) == -1 && errno == EBADF,
                               "idle channel released its DNS fd");
             std::ofstream(path) << "search second.test\n";
             net::in::SocketAddress("refresh").resolve([&](auto second, auto secondState) {
-                result.expectTrue(secondState == core::socket::State::OK && numericHost(&second.getSockAddr()) == "127.0.0.2",
+                result.expectTrue(secondState == core::socket::State::OK && second.size() == 1 &&
+                                      numericHost(&second.front().getSockAddr()) == "127.0.0.2",
                                   "next lookup reads changed resolver configuration");
                 ++completions;
             });
@@ -428,17 +478,49 @@ int main(int argc, char* argv[]) {
         });
         core::SNodeC::start();
         result.expectEqual(2, completions, "both TLS failures reported");
+    } else if (mode == "config-list") {
+        net::in::stream::legacy::config::ConfigSocketClient config("list-client");
+        config.Instance::forceUnrequired();
+        config.Remote::setHost("multi.test")->setPort(8080);
+        const auto check = [&](auto addresses, const auto& state) {
+            std::vector<std::string> hosts;
+            for (auto& address : addresses) {
+                hosts.push_back(numericHost(&address.getSockAddr()));
+            }
+            result.expectTrue(state == core::socket::State::OK && hosts == std::vector<std::string>{"127.0.0.2", "127.0.0.1"},
+                              "every config observer receives the complete ordered list");
+            ++completions;
+        };
+        config.Remote::getSocketAddress([&](const auto& addresses, const auto& state) {
+            check(addresses, state);
+            config.Remote::getSocketAddress(check);
+            result.expectEqual(1, completions, "the cache hit waits until the next tick");
+        });
+        config.Remote::getSocketAddress(check);
+        core::SNodeC::start();
+        result.expectEqual(3, completions, "two pending observers and one cache hit share one lookup");
     } else if (mode == "resolution") {
         resolution<net::in::SocketAddress>(result, {"127.0.0.1", "0.0.0.0"});
         resolution<net::in6::SocketAddress>(result, {"::1", "0:0:0:0:0:0:0:1", "::", "::ffff:127.0.0.1"});
         net::in::SocketAddress("alias.test", 42).resolve([&](auto answer, auto state) {
-            result.expectTrue(state == core::socket::State::OK && answer.getCanonName() == "terminal.test",
+            result.expectTrue(state == core::socket::State::OK && answer.size() == 1 && answer.front().getCanonName() == "terminal.test",
                               "CNAME chain ends at terminal name");
             ++completions;
         });
+        net::in6::SocketAddress("renamed.test", 42)
+            .resolve(
+                [&](auto addresses, const auto& state) {
+                    result.expectTrue(state == core::socket::State::OK && addresses.size() == 2 &&
+                                          numericHost(&addresses[0].getSockAddr()) == "::1" && addresses[0].getCanonName() == "old.test" &&
+                                          numericHost(&addresses[1].getSockAddr()) == "::ffff:127.0.0.1" &&
+                                          addresses[1].getCanonName() == "new.test",
+                                      "each address keeps the canonical name from its own DNS answer");
+                    ++completions;
+                },
+                {.aiFlags = AI_V4MAPPED | AI_ALL, .aiSockType = SOCK_STREAM});
         result.expectEqual(0, completions, "numeric and DNS lookups all return before delivery");
         core::SNodeC::start();
-        result.expectEqual(9, completions, "all resolution results delivered");
+        result.expectEqual(10, completions, "all resolution results delivered");
     } else if (mode.ends_with("registration")) {
         failRegistration = mode == "first-registration" ? 1 : 2;
         net::in::SocketAddress("mapped.test", 80).resolve([&](auto, auto state) {
@@ -458,9 +540,43 @@ int main(int argc, char* argv[]) {
         });
         core::SNodeC::start();
         result.expectEqual(1, completions, "c-ares timeout drove one completion");
+    } else if (mode.ends_with("-list4") || mode.ends_with("-list6")) {
+        if (mode == "timer-list4") {
+            listFallback<net::in::stream::legacy::SocketClient<Factory>>(result, {"127.0.0.2", "127.0.0.3", "127.0.0.1"});
+        } else if (mode.ends_with("4")) {
+            listFallback<net::in::stream::legacy::SocketClient<Factory>>(
+                result,
+                mode.starts_with("stop") ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"});
+        } else {
+            listFallback<net::in6::stream::legacy::SocketClient<Factory>>(
+                result, mode.starts_with("stop") ? std::vector<std::string>{"::1"} : std::vector<std::string>{"::1", "::ffff:127.0.0.1"});
+        }
     } else if (mode == "server-tls") {
         tlsServerFallback(result);
-    } else if (mode == "server") {
+    } else if (mode == "server6") {
+        const int blocker = socket(AF_INET6, SOCK_STREAM, 0);
+        sockaddr_in6 busy{};
+        busy.sin6_family = AF_INET6;
+        busy.sin6_addr = in6addr_loopback;
+        socklen_t length = sizeof(busy);
+        result.expectEqual(0, bind(blocker, reinterpret_cast<sockaddr*>(&busy), length), "reserve the first IPv6 listener address");
+        result.expectEqual(0, listen(blocker, 1), "occupy the first IPv6 listener address");
+        getsockname(blocker, reinterpret_cast<sockaddr*>(&busy), &length);
+        net::in6::stream::legacy::SocketServer<Factory> server("policy-server");
+        server.getConfig()->Instance::forceUnrequired();
+        std::vector<std::pair<std::string, int>> statuses;
+        server.listen({"multi.test", ntohs(busy.sin6_port)}, [&](auto address, core::socket::State state) {
+            statuses.emplace_back(numericHost(&address.getSockAddr()), state);
+            if (statuses.size() == 2) {
+                core::SNodeC::stop();
+            }
+        });
+        core::SNodeC::start();
+        result.expectTrue(statuses ==
+                              decltype(statuses){{"::1", core::socket::State::ERROR}, {"::ffff:127.0.0.1", core::socket::State::OK}},
+                          "IPv6 bind failure advances to the second listener address");
+        close(blocker);
+    } else if (mode == "server" || mode == "server-stop") {
         net::in::stream::legacy::SocketServer<Factory> server("policy-server");
         server.getConfig()->Instance::forceUnrequired();
         std::vector<std::string> bound;
@@ -469,18 +585,22 @@ int main(int argc, char* argv[]) {
                 auto copy = address;
                 bound.push_back(numericHost(&copy.getSockAddr()));
             }
-            if (bound.size() == 2 || state == core::socket::State::FATAL)
+            if (mode == "server-stop" || bound.size() == 2 || state == core::socket::State::FATAL) {
                 core::SNodeC::stop();
+            }
         });
         core::SNodeC::start();
-        result.expectTrue(bound == std::vector<std::string>{"127.0.0.2", "127.0.0.1"}, "server binds both distinct candidates");
+        const std::vector<std::string> expected =
+            mode == "server-stop" ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"};
+        result.expectTrue(bound == expected, "listener visits the configured addresses until shutdown");
     } else if (mode == "mapped") {
         for (bool enabled : {false, true}) {
             auto client = std::make_shared<net::in6::stream::legacy::SocketClient<Factory>>(enabled ? "mapped-on" : "mapped-off");
             client->getConfig()->Remote::setHost("mapped.test")->setPort(8080);
             client->getConfig()->Remote::getOption("--ipv4-mapped")->add_result(enabled ? "true" : "false");
             client->getConfig()->Remote::getSocketAddress([&, enabled, client](auto address, auto state) {
-                const bool resolved = state == core::socket::State::OK && numericHost(&address.getSockAddr()) == "::ffff:127.0.0.1";
+                const bool resolved = state == core::socket::State::OK && address.size() == 1 &&
+                                      numericHost(&address.front().getSockAddr()) == "::ffff:127.0.0.1";
                 result.expectTrue(resolved == enabled, "IPv4-only host resolves only with mapping enabled");
                 ++completions;
             });

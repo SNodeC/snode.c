@@ -70,9 +70,10 @@ namespace core::socket {
             int errnum;
         };
 
+        SocketAddress() = default;
+        SocketAddress(const SocketAddress&) = default;
+        SocketAddress& operator=(const SocketAddress&) = default;
         virtual ~SocketAddress();
-
-        virtual bool useNext();
 
         virtual std::string toString(bool expanded = true) const = 0;
     };

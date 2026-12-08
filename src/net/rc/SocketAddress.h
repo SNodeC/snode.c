@@ -45,6 +45,7 @@
 #include "net/SocketAddress.h" // IWYU pragma: export
 
 #include <functional>
+#include <vector>
 
 // IWYU pragma: no_include "net/SocketAddress.hpp"
 
@@ -70,8 +71,9 @@ namespace net::rc {
         SocketAddress(const std::string& btAddress, uint8_t channel);
         SocketAddress(const SockAddr& sockAddr, SockLen sockAddrLen);
 
+        using ForwardCallback = std::function<void(const std::vector<SocketAddress>&, const core::socket::State&)>;
         using Callback = std::function<void(const SocketAddress&, const core::socket::State&)>;
-        void resolve(Callback callback) const;
+        void resolve(ForwardCallback callback) const;
         static void resolve(const SockAddr& native, SockLen length, bool reverseLookup, Callback callback);
 
         SocketAddress& setBtAddress(const std::string& btAddress);

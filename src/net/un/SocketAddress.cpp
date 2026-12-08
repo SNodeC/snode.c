@@ -68,7 +68,7 @@ namespace net::un {
         , sunPath(sockAddr.sun_path) {
     }
 
-    void SocketAddress::resolve(Callback callback) const {
+    void SocketAddress::resolve(ForwardCallback callback) const {
         SocketAddress address = *this;
         core::socket::State state = core::socket::STATE_OK;
         if (sunPath.length() < sizeof(address.sockAddr.sun_path)) {
@@ -82,7 +82,7 @@ namespace net::un {
                                         "Unix-Domain error sun-path to long: Lenght is = " + std::to_string(sunPath.length()) +
                                             ", should be: " + std::to_string(sizeof(address.sockAddr.sun_path) - 1));
         }
-        net::detail::deliverResolved(std::move(address), std::move(state), std::move(callback));
+        net::detail::deliverResolved(std::vector{address}, std::move(state), std::move(callback));
     }
 
     void SocketAddress::resolve(const SockAddr& native, SockLen length, [[maybe_unused]] bool reverseLookup, Callback callback) {

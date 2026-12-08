@@ -86,7 +86,8 @@ namespace core::socket::stream {
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
     SocketConnector<PhysicalSocketServer, Config, SocketConnection>::SocketConnector(const SocketConnector& socketConnector)
         : core::eventreceiver::ConnectEventReceiver(socketConnector.config->getInstanceName() + " SocketConnector", 0)
-        , remoteAddress(socketConnector.remoteAddress)
+        , remoteAddresses(socketConnector.remoteAddresses)
+        , addressIndex(socketConnector.addressIndex)
         , onConnect(socketConnector.onConnect)
         , onConnected(socketConnector.onConnected)
         , onDisconnect(socketConnector.onDisconnect)
@@ -117,15 +118,18 @@ namespace core::socket::stream {
             startAttempt();
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
                 << config->getInstanceName() << " Connect: starting";
-            config->Local::getSocketAddress([this, owner, alive = std::weak_ptr(resolvingPeer)](const SocketAddress& configuredLocalAddress,
-                                                                                                core::socket::State localState) {
+            config->Local::getSocketAddress([this, owner, alive = std::weak_ptr(resolvingPeer)](
+                                                const std::vector<SocketAddress>& localAddresses, core::socket::State localState) {
                 if (!alive.expired() && !isFlowTerminated() && core::eventLoopState() != core::State::STOPPING) {
                     if (localState == core::socket::State::OK) {
-                        auto connect = [this, owner, alive, configuredLocalAddress = SocketAddress(configuredLocalAddress)](
-                                           const SocketAddress& remote, core::socket::State state) mutable {
+                        auto connect = [this, owner, alive, configuredLocalAddress = localAddresses.front()](
+                                           const std::vector<SocketAddress>& addresses, core::socket::State state) mutable {
                             if (!alive.expired() && !isFlowTerminated() && core::eventLoopState() != core::State::STOPPING) {
                                 if (state == core::socket::State::OK) {
-                                    remoteAddress = remote;
+                                    if (!remoteAddresses) {
+                                        remoteAddresses = std::make_shared<const std::vector<SocketAddress>>(addresses);
+                                    }
+                                    auto remote = (*remoteAddresses)[addressIndex];
                                     if (physicalClientSocket.open(config->getSocketOptions(), PhysicalClientSocket::Flags::NONBLOCK) < 0) {
                                         const int errnum = errno;
                                         snode::log::framework("core.socket", snode::log::Boundary::Connection)
@@ -176,46 +180,45 @@ namespace core::socket::stream {
                                                         : " (effective: " + effectiveBindAddressString + ")")
                                                 << ": success";
 
-                                            const int connectResult = physicalClientSocket.connect(*remoteAddress);
+                                            const int connectResult = physicalClientSocket.connect(remote);
                                             const int errnum = errno;
                                             if (connectResult < 0 && !PhysicalClientSocket::connectInProgress(errnum)) {
                                                 snode::log::framework("core.socket", snode::log::Boundary::Connection)
                                                         .systemError(snode::log::Level::Debug, errnum)
-                                                    << config->getInstanceName() << " connect " << remoteAddress->toString();
+                                                    << config->getInstanceName() << " connect " << remote.toString();
                                                 state = connectErrorState(errnum);
 
-                                                SocketAddress currentRemoteAddress = *remoteAddress;
-                                                if (remoteAddress->useNext()) {
-                                                    finishAttempt("connection attempt failed",
-                                                                  currentRemoteAddress,
-                                                                  state | core::socket::State::NO_RETRY);
+                                                if (addressIndex + 1 < remoteAddresses->size()) {
+                                                    ++addressIndex;
+                                                    finishAttempt(
+                                                        "connection attempt failed", remote, state | core::socket::State::NO_RETRY);
 
                                                     snode::log::framework("core.socket", snode::log::Boundary::Connection).info()
                                                         << config->getInstanceName()
-                                                        << ": Using next SocketAddress: " << remoteAddress->toString();
+                                                        << ": Using next SocketAddress: " << (*remoteAddresses)[addressIndex].toString();
 
                                                     useNextSocketAddress();
                                                 } else {
-                                                    finishAttempt("connection attempt failed", currentRemoteAddress, state);
+                                                    finishAttempt("connection attempt failed", remote, state);
                                                 }
                                             } else {
                                                 snode::log::framework("core.socket", snode::log::Boundary::Connection).trace()
-                                                    << config->getInstanceName() << " connect " << remoteAddress->toString() << ": success";
+                                                    << config->getInstanceName() << " connect " << remote.toString() << ": success";
 
                                                 if (PhysicalClientSocket::connectInProgress(errnum)) {
                                                     if (enable(physicalClientSocket.getFd())) {
                                                         snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                                            << config->getInstanceName() << " enable " << remoteAddress->toString(false)
+                                                            << config->getInstanceName() << " enable " << remote.toString(false)
                                                             << ": success";
                                                     } else {
                                                         snode::log::framework("core.socket", snode::log::Boundary::Connection).error()
-                                                            << config->getInstanceName() << " enable " << remoteAddress->toString()
+                                                            << config->getInstanceName() << " enable " << remote.toString()
                                                             << ": failed. No valid descriptor created";
 
                                                         state = core::socket::STATE(
                                                             core::socket::STATE_FATAL, ECANCELED, "SocketConnector not enabled");
 
-                                                        finishAttempt("connection attempt failed", *remoteAddress, state);
+                                                        finishAttempt("connection attempt failed", remote, state);
                                                     }
                                                 } else {
                                                     establishConnection();
@@ -235,8 +238,8 @@ namespace core::socket::stream {
                                 }
                             }
                         };
-                        if (remoteAddress) {
-                            connect(*remoteAddress, core::socket::STATE_OK);
+                        if (remoteAddresses) {
+                            connect(*remoteAddresses, core::socket::STATE_OK);
                         } else {
                             config->Remote::getSocketAddress(connect);
                         }
@@ -253,6 +256,7 @@ namespace core::socket::stream {
               typename Config,
               template <typename ConfigT, typename PhysicalSocketClientT> typename SocketConnection>
     void SocketConnector<PhysicalSocketClient, Config, SocketConnection>::connectEvent() {
+        const auto& remote = (*remoteAddresses)[addressIndex];
         int cErrno = 0;
 
         if (isEnabled() && physicalClientSocket.getSockError(cErrno) == 0) { //  == 0->return valid : < 0->getsockopt failed
@@ -263,29 +267,28 @@ namespace core::socket::stream {
                 establishConnection();
             } else if (PhysicalClientSocket::connectInProgress(errnum)) {
                 snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                    << config->getInstanceName() << " connect " << remoteAddress->toString() << ": in progress:";
+                    << config->getInstanceName() << " connect " << remote.toString() << ": in progress:";
             } else {
-                SocketAddress currentRemoteAddress = *remoteAddress;
-
                 core::socket::State state = connectErrorState(errnum);
 
-                if (remoteAddress->useNext()) {
+                if (addressIndex + 1 < remoteAddresses->size()) {
+                    ++addressIndex;
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Debug, errnum)
-                        << config->getInstanceName() << " connect '" << remoteAddress->toString();
+                        << config->getInstanceName() << " connect '" << remote.toString();
 
-                    finishAttempt("connection attempt failed", currentRemoteAddress, state | core::socket::State::NO_RETRY);
+                    finishAttempt("connection attempt failed", remote, state | core::socket::State::NO_RETRY);
 
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                        << config->getInstanceName() << " using next SocketAddress: " << config->Remote::getSocketAddress().toString();
+                        << config->getInstanceName() << " using next SocketAddress: " << (*remoteAddresses)[addressIndex].toString();
 
                     useNextSocketAddress();
 
                     disable();
                 } else {
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Debug, errnum)
-                        << config->getInstanceName() << " connect " << remoteAddress->toString();
+                        << config->getInstanceName() << " connect " << remote.toString();
 
-                    finishAttempt("connection attempt failed", currentRemoteAddress, state);
+                    finishAttempt("connection attempt failed", remote, state);
 
                     disable();
                 }
@@ -293,9 +296,9 @@ namespace core::socket::stream {
         } else {
             const int errnum = errno;
             snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Debug, errnum)
-                << config->getInstanceName() << " getsockopt syscall error: '" << remoteAddress->toString() << "'";
+                << config->getInstanceName() << " getsockopt syscall error: '" << remote.toString() << "'";
 
-            finishAttempt("connection attempt failed", *remoteAddress, core::socket::STATE_FATAL);
+            finishAttempt("connection attempt failed", remote, core::socket::STATE_FATAL);
             disable();
         }
     }
@@ -324,19 +327,21 @@ namespace core::socket::stream {
                             const int activationError = errno;
                             if (active) {
                                 snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                    << config->getInstanceName() << " connect " << remoteAddress->toString() << ": success";
+                                    << config->getInstanceName() << " connect " << (*remoteAddresses)[addressIndex].toString()
+                                    << ": success";
                                 snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
                                     << "  " << socketConnection->getLocalAddress().toString() << " -> "
                                     << socketConnection->getRemoteAddress().toString();
 
-                                finishAttempt("connection attempt succeeded", *remoteAddress, core::socket::STATE_OK);
+                                finishAttempt("connection attempt succeeded", (*remoteAddresses)[addressIndex], core::socket::STATE_OK);
 
                                 socketConnection->log().info("transport connected");
 
                                 onConnect(socketConnection);
                                 onConnected(socketConnection);
                             } else {
-                                finishAttempt("connection attempt failed", *remoteAddress, connectErrorState(activationError));
+                                finishAttempt(
+                                    "connection attempt failed", (*remoteAddresses)[addressIndex], connectErrorState(activationError));
                             }
 
                             if (isEnabled()) {
@@ -350,7 +355,7 @@ namespace core::socket::stream {
             if (enable(physicalClientSocket.getFd())) {
                 suspend();
             } else {
-                finishAttempt("connection attempt failed", *remoteAddress, connectErrorState(errno));
+                finishAttempt("connection attempt failed", (*remoteAddresses)[addressIndex], connectErrorState(errno));
             }
         }
     }
@@ -366,22 +371,23 @@ namespace core::socket::stream {
               typename Config,
               template <typename ConfigT, typename PhysicalSocketClientT> typename SocketConnection>
     void SocketConnector<PhysicalSocketClient, Config, SocketConnection>::connectTimeout() {
+        const auto& remote = (*remoteAddresses)[addressIndex];
         snode::log::framework("core.socket", snode::log::Boundary::Connection).trace()
-            << config->getInstanceName() << " connect timeout " << remoteAddress->toString();
+            << config->getInstanceName() << " connect timeout " << remote.toString();
 
-        SocketAddress currentRemoteAddress = *remoteAddress;
-        if (remoteAddress->useNext()) {
+        if (addressIndex + 1 < remoteAddresses->size()) {
+            ++addressIndex;
             finishAttempt("connection attempt timed out");
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                << config->getInstanceName() << " using next SocketAddress: '" << config->Remote::getSocketAddress().toString() << "'";
+                << config->getInstanceName() << " using next SocketAddress: '" << (*remoteAddresses)[addressIndex].toString() << "'";
 
             useNextSocketAddress();
         } else {
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                << config->getInstanceName() << " connect timeout '" << remoteAddress->toString() << "'";
+                << config->getInstanceName() << " connect timeout '" << remote.toString() << "'";
             errno = ETIMEDOUT;
 
-            finishAttempt("connection attempt timed out", currentRemoteAddress, core::socket::STATE_ERROR);
+            finishAttempt("connection attempt timed out", remote, core::socket::STATE_ERROR);
         }
 
         core::eventreceiver::ConnectEventReceiver::connectTimeout();

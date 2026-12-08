@@ -3,6 +3,7 @@
 import argparse
 import collections
 import os
+import re
 import signal
 import socket
 import struct
@@ -56,6 +57,13 @@ class DNS:
             owner = b"\xc0\x0c"
             answers = []
             exists = name in {"multi.test", "mapped.test", "alias.test", "1.0.0.127.in-addr.arpa"}
+            if name == "renamed.test" and kind in (1, 28):
+                # The canonical name changes between the native and mapped lookups.
+                exists = True
+                owner = wire_name("new.test" if kind == 1 else "old.test")
+                answers.append(record(b"\xc0\x0c", 5, owner))
+                data = socket.inet_aton("127.0.0.1") if kind == 1 else socket.inet_pton(socket.AF_INET6, "::1")
+                answers.append(record(owner, kind, data))
             if name == "alias.test":
                 for target in ("middle.test", "terminal.test"):
                     answers.append(record(owner, 5, wire_name(target)))
@@ -178,6 +186,8 @@ def main():
     multi_answers = [("127.0.0.2", "127.0.0.1")]
     if mode == "retry":
         multi_answers.append(("127.0.0.3", "127.0.0.1"))
+    elif mode == "timer-list4":
+        multi_answers = [("127.0.0.2", "127.0.0.3", "127.0.0.1")]
     dns = DNS(args.delay_ms, multi_answers)
     dns.thread.start()
     env = dict(os.environ, SNODEC_TEST_DNS_PORT=str(dns.socket.getsockname()[1]))
@@ -190,8 +200,18 @@ def main():
         assert dns.queries["refresh.first.test", 1] == dns.queries["refresh.second.test", 1] == 1, dns.queries
     elif mode in {"shutdown", "cancel-flow", "cancel-listen", "cancel-ptr"}:
         lifetime(program, mode, dns, env)
+    elif mode == "timer-list4":
+        run = subprocess.run([program, mode], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert run.returncode == 0, run.stdout
+        transitions = re.findall(r"policy-client (connect timeout|connect(?= ')|using next SocketAddress:) '?"
+                                 r"multi\.test:\d+ \(([\d.]+):\d+\)", run.stdout)
+        first, second, third = multi_answers[0]
+        assert transitions == [("connect timeout", first), ("using next SocketAddress:", second),
+                               ("connect", second), ("using next SocketAddress:", third)], (transitions, run.stdout)
     else:
         subprocess.run([program, mode], env=env, check=True)
+        if mode == "config-list":
+            assert dns.queries["multi.test", 1] == 1, dns.queries
         if mode == "tls-config-error":
             assert not dns.queries, dns.queries
         if mode == "retry":

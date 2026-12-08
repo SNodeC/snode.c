@@ -135,7 +135,7 @@ namespace net::in::config {
     }
 
     template <template <typename SocketAddress> typename ConfigAddressType>
-    void ConfigAddress<ConfigAddressType>::resolve(SocketAddress::Callback callback) {
+    void ConfigAddress<ConfigAddressType>::resolve(SocketAddress::ForwardCallback callback) {
         configuredAddress().resolve(std::move(callback),
                                     {.aiFlags = (aiFlags & ~AI_NUMERICHOST) | (numericOpt->as<bool>() ? AI_NUMERICHOST : 0),
                                      .aiSockType = aiSockType,

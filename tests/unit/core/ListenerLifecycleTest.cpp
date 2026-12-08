@@ -21,6 +21,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <system_error>
+#include <vector>
 
 namespace {
     class LoggerStateGuard {
@@ -66,10 +67,10 @@ namespace {
 
     struct TestAddressConfig {
         void getSocketAddress(const auto& callback) const {
-            callback(TestSocketAddress{}, core::socket::STATE_OK);
+            callback(std::vector{TestSocketAddress{}}, core::socket::STATE_OK);
         }
         void getSocketAddress(const sockaddr_storage&, socklen_t, const auto& callback) const {
-            getSocketAddress(callback);
+            callback(TestSocketAddress{}, core::socket::STATE_OK);
         }
     };
 

@@ -46,6 +46,7 @@
 
 #include <functional>
 #include <netdb.h>
+#include <optional>
 #include <string>
 #include <sys/socket.h>
 #include <vector>
@@ -66,6 +67,11 @@ namespace net::in {
             int error = 0;
             int systemError = 0;
             std::string diagnostic;
+            struct CanonicalName {
+                std::size_t firstAddress;
+                std::string name;
+            };
+            std::optional<CanonicalName> mappedName;
         };
         using Callback = std::function<void(Result)>;
 

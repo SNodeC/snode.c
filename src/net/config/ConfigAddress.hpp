@@ -67,20 +67,20 @@ namespace net::config {
 
     template <typename SocketAddress>
     SocketAddress ConfigAddress<SocketAddress>::getSocketAddress() const {
-        return cache->resolved ? *cache->resolved : configuredAddress();
+        return cache->resolved.empty() ? configuredAddress() : cache->resolved.front();
     }
 
     template <typename SocketAddress>
-    void ConfigAddress<SocketAddress>::resolve(typename SocketAddress::Callback callback) {
+    void ConfigAddress<SocketAddress>::resolve(typename SocketAddress::ForwardCallback callback) {
         configuredAddress().resolve(std::move(callback));
     }
 
     template <typename SocketAddress>
-    void ConfigAddress<SocketAddress>::getSocketAddress(typename SocketAddress::Callback callback) {
-        if (cache->resolved) {
+    void ConfigAddress<SocketAddress>::getSocketAddress(typename SocketAddress::ForwardCallback callback) {
+        if (!cache->resolved.empty()) {
             core::EventReceiver::atNextTick([generation = std::weak_ptr(cache), callback = std::move(callback)] {
                 if (const auto current = generation.lock()) {
-                    callback(*current->resolved, core::socket::STATE_OK);
+                    callback(current->resolved, core::socket::STATE_OK);
                 }
             });
         } else if (const auto pending = cache->pending.lock()) {
@@ -89,16 +89,16 @@ namespace net::config {
             auto callbacks = std::make_shared<Callbacks>();
             callbacks->push_back(std::move(callback));
             cache->pending = callbacks;
-            resolve([generation = std::weak_ptr(cache), callbacks](const SocketAddress& address, const auto& state) {
+            resolve([generation = std::weak_ptr(cache), callbacks](const std::vector<SocketAddress>& addresses, const auto& state) {
                 if (const auto current = generation.lock()) {
                     current->pending.reset();
                     if (state == core::socket::State::OK) {
-                        current->resolved = address;
+                        current->resolved = addresses;
                     }
                 }
                 for (const auto& notify : *callbacks) {
                     if (!generation.expired() && core::eventLoopState() != core::State::STOPPING) {
-                        notify(address, state);
+                        notify(addresses, state);
                     }
                 }
             });
