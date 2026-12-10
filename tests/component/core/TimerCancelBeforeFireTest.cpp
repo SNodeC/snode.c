@@ -87,7 +87,8 @@ int main(int argc, char* argv[]) {
         });
 
         core::timer::Timer replacement;
-        core::EventReceiver::atNextTick([&replacement, &replacementCallbackCount]() {
+        core::timer::Timer stopTimer;
+        core::EventReceiver::atNextTick([&replacement, &replacementCallbackCount, &stopTimer, &stopCallbackCount]() {
             replacement = core::timer::Timer::singleshotTimer(
                 [] {
                 },
@@ -99,17 +100,16 @@ int main(int argc, char* argv[]) {
                 },
                 0);
             // The first receiver is destroyed between these two ticks.
-            core::EventReceiver::atNextTick([&replacement]() {
+            core::EventReceiver::atNextTick([&replacement, &stopTimer, &stopCallbackCount]() {
                 replacement.cancel();
+                stopTimer = core::timer::Timer::singleshotTimer(
+                    [&stopCallbackCount]() {
+                        ++stopCallbackCount;
+                        core::SNodeC::stop();
+                    },
+                    0);
             });
         });
-
-        core::timer::Timer stopTimer = core::timer::Timer::singleshotTimer(
-            [&stopCallbackCount]() {
-                ++stopCallbackCount;
-                core::SNodeC::stop();
-            },
-            utils::Timeval({0, 1000}));
 
         const int startResult = core::SNodeC::start(utils::Timeval({1, 0}));
 
