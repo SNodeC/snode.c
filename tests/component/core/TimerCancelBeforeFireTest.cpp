@@ -62,6 +62,7 @@ int main(int argc, char* argv[]) {
         int cancelledCallbackCount = 0;
         int queuedCallbackCount = 0;
         int cancelCallbackCount = 0;
+        int replacementCallbackCount = 0;
         int stopCallbackCount = 0;
 
         core::SNodeC::init(argc, argv);
@@ -85,6 +86,24 @@ int main(int argc, char* argv[]) {
             queuedTimer.cancel();
         });
 
+        core::timer::Timer replacement;
+        core::EventReceiver::atNextTick([&replacement, &replacementCallbackCount]() {
+            replacement = core::timer::Timer::singleshotTimer(
+                [] {
+                },
+                10);
+            replacement.cancel();
+            replacement = core::timer::Timer::singleshotTimer(
+                [&replacementCallbackCount]() {
+                    ++replacementCallbackCount;
+                },
+                0);
+            // The first receiver is destroyed between these two ticks.
+            core::EventReceiver::atNextTick([&replacement]() {
+                replacement.cancel();
+            });
+        });
+
         core::timer::Timer stopTimer = core::timer::Timer::singleshotTimer(
             [&stopCallbackCount]() {
                 ++stopCallbackCount;
@@ -97,6 +116,7 @@ int main(int argc, char* argv[]) {
         testResult.expectEqual(0, cancelledCallbackCount, "cancelled timer callback does not execute");
         testResult.expectEqual(0, queuedCallbackCount, "timer cancelled after queueing does not execute");
         testResult.expectEqual(1, cancelCallbackCount, "queued timer cancellation executes exactly once");
+        testResult.expectEqual(0, replacementCallbackCount, "handle still cancels its replacement after the old receiver is destroyed");
         testResult.expectEqual(1, stopCallbackCount, "stop callback executes exactly once");
         testResult.expectEqual(0, startResult, "event loop exits cleanly after the stop callback");
 
