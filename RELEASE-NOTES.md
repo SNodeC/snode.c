@@ -1,3 +1,7 @@
+# SNode.C v5.0.1
+
+Move-assigning a timer detaches the previous receiver before attaching its replacement. A handle can now cancel the replacement after the event loop destroys the old receiver. Existing binaries can use this patch without recompiling or relinking. [#366](https://github.com/SNodeC/snode.c/pull/366)
+
 # SNode.C v5.0.0
 
 Breaking: completion callbacks are never invoked before the call returns. Rebuild consumers against framework SONAME `.so.5.0` and MCP SONAME `.so.8`. Update CMake package lookups that request version 4 to version 5.
