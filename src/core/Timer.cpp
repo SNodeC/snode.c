@@ -65,11 +65,16 @@ namespace core {
     }
 
     Timer& Timer::operator=(Timer&& timer) noexcept {
-        timerEventReceiver = timer.timerEventReceiver;
-        timer.timerEventReceiver = nullptr;
+        if (this != &timer) {
+            if (timerEventReceiver != nullptr) {
+                timerEventReceiver->setTimer(nullptr);
+            }
+            timerEventReceiver = timer.timerEventReceiver;
+            timer.timerEventReceiver = nullptr;
 
-        if (timerEventReceiver != nullptr) {
-            timerEventReceiver->setTimer(this);
+            if (timerEventReceiver != nullptr) {
+                timerEventReceiver->setTimer(this);
+            }
         }
 
         return *this;
