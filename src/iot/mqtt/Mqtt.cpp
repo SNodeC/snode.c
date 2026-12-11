@@ -339,22 +339,7 @@ namespace iot::mqtt {
 
                     deliver = false;
 
-                    const uint16_t pid = publish.getPacketIdentifier();
-
-                    if (session->pubcompPacketIdentifierSet.contains(pid)) {
-                        if (!publish.getDup()) {
-                            session->pubcompPacketIdentifierSet.erase(pid);
-                        } else {
-                            log().warn() << "Duplicate QoS2 PUBLISH after PUBCOMP for PacketIdentifier: " << pid;
-                            break;
-                        }
-                    }
-
-                    if (session->incomingPublishMap.contains(pid)) {
-                        log().debug() << "Duplicate QoS2 PUBLISH suppressed for PacketIdentifier: " << pid;
-                    } else {
-                        session->incomingPublishMap.emplace(pid, publish);
-                    }
+                    session->incomingPublishMap.try_emplace(publish.getPacketIdentifier(), publish);
 
                     break;
             }
@@ -404,19 +389,8 @@ namespace iot::mqtt {
 
             const uint16_t pid = pubrel.getPacketIdentifier();
 
-            if (session->incomingPublishMap.contains(pid)) {
-                log().debug() << "QoS2 PUBREL received. Deliver publish: " << pid;
-
-                distributePublish(session->incomingPublishMap[pid]);
-
-                session->incomingPublishMap.erase(pid);
-                session->pubcompPacketIdentifierSet.insert(pid);
-            } else if (session->pubcompPacketIdentifierSet.contains(pid)) {
-                log().debug() << "Duplicate QoS2 PUBREL for completed PacketIdentifier: " << pid;
-            } else {
-                log().warn() << "QoS2 PUBREL received for unknown PacketIdentifier: " << pid;
-
-                session->pubcompPacketIdentifierSet.insert(pid);
+            if (auto publication = session->incomingPublishMap.extract(pid)) {
+                distributePublish(publication.mapped());
             }
 
             sendPubcomp(pid);

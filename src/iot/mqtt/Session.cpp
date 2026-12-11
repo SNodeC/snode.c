@@ -97,9 +97,6 @@ namespace iot::mqtt {
         if (!incomingPublishJsonVector.empty()) {
             json["incoming_publish_map"] = incomingPublishJsonVector;
         }
-        if (!pubcompPacketIdentifierSet.empty()) {
-            json["pubcomp_packetidentifier_set"] = pubcompPacketIdentifierSet;
-        }
 
         return json;
     }
@@ -123,9 +120,6 @@ namespace iot::mqtt {
         }
 
         // QoS 2 inbound state (receiver side)
-        if (json.contains("pubcomp_packetidentifier_set")) {
-            pubcompPacketIdentifierSet = static_cast<std::set<uint16_t>>(json["pubcomp_packetidentifier_set"]);
-        }
 
         if (json.contains("incoming_publish_map")) {
             for (const auto& publishJson : json["incoming_publish_map"]) {
@@ -146,7 +140,6 @@ namespace iot::mqtt {
         outgoingPublishMap.clear();
         pubrelPacketIdentifierSet.clear();
         incomingPublishMap.clear();
-        pubcompPacketIdentifierSet.clear();
     }
 
 } // namespace iot::mqtt

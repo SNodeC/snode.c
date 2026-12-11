@@ -81,7 +81,6 @@ namespace iot::mqtt {
 
         // Receiver side
         std::map<uint16_t, iot::mqtt::packets::Publish> incomingPublishMap;
-        std::set<uint16_t> pubcompPacketIdentifierSet;
 
         friend class iot::mqtt::Mqtt;
     };
