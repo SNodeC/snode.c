@@ -59,7 +59,7 @@ namespace iot::mqtt {
         const std::size_t currentConsumed = deserializeVP(mqttContext);
         consumed += currentConsumed;
 
-        error = (complete && consumed != this->getRemainingLength()) || (!complete && consumed >= this->getRemainingLength());
+        error = error || (complete && consumed != this->getRemainingLength()) || (!complete && consumed >= this->getRemainingLength());
 
         return currentConsumed;
     }

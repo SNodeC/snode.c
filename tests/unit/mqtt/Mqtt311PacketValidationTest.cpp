@@ -112,14 +112,14 @@ namespace {
     }
 
     template <typename Packet>
-    bool deserializePacket(Packet& packet, const std::vector<char>& data) {
+    bool deserializePacket(Packet& packet, const std::vector<char>& data, bool expectError = false) {
         BufferContext context(data);
         while (!packet.isComplete() && !packet.isError()) {
             if (packet.deserialize(&context) == 0) {
                 break;
             }
         }
-        return packet.isComplete() && !packet.isError();
+        return expectError ? packet.isError() : packet.isComplete() && !packet.isError();
     }
 
 } // namespace
@@ -167,12 +167,12 @@ int main() {
     for (uint8_t qos : {uint8_t{0x03}, uint8_t{0x08}, uint8_t{0x0c}, uint8_t{0x80}}) {
         const auto data = subscribeVp({{"a/b", qos}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(subscribe, data), "SUBSCRIBE invalid QoS/options rejected");
+        result.expectTrue(deserializePacket(subscribe, data, true), "SUBSCRIBE invalid QoS/options rejected");
     }
     {
-        const auto data = subscribeVp({{"a/b", 0}, {"c/d", 0x80}});
+        const auto data = subscribeVp({{"a/b", 0}, {"c/d", 0x80}, {"e/f", 1}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(subscribe, data), "SUBSCRIBE rejects invalid QoS on second topic");
+        result.expectTrue(deserializePacket(subscribe, data, true), "SUBSCRIBE rejects invalid QoS on second topic");
     }
     {
         iot::mqtt::server::packets::Subscribe subscribe(5, 0x00);
@@ -208,12 +208,12 @@ int main() {
     {
         const auto data = publishVp("a/b", "payload", true, 0);
         iot::mqtt::server::packets::Publish publish(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(publish, data), "PUBLISH QoS1 packet id zero rejected");
+        result.expectTrue(deserializePacket(publish, data, true), "PUBLISH QoS1 packet id zero rejected");
     }
     {
         const auto data = publishVp("", "payload");
         iot::mqtt::server::packets::Publish publish(data.size(), 0x00);
-        result.expectTrue(!deserializePacket(publish, data), "PUBLISH empty topic rejected");
+        result.expectTrue(deserializePacket(publish, data, true), "PUBLISH empty topic rejected");
     }
     {
         const auto data = publishVp("a/b", std::string(70000, 'x'));
