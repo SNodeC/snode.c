@@ -89,6 +89,7 @@ namespace iot::mqtt::server::broker {
         void deleteSession(const std::string& clientId);
 
         bool hasSession(const std::string& clientId);
+        Mqtt* getSessionOwner(const std::string& clientId) const;
         bool hasActiveSession(const std::string& clientId);
         bool hasRetainedSession(const std::string& clientId);
         bool isActiveSession(const std::string& clientId, const Mqtt* mqtt);

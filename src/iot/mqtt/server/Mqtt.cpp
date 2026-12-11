@@ -170,19 +170,15 @@ namespace iot::mqtt::server {
         static_cast<iot::mqtt::server::ControlPacketDeserializer*>(controlPacketDeserializer)->deliverPacket(this); // NOLINT
     }
 
-    bool Mqtt::initSession(const utils::Timeval& keepAlive) {
-        bool success = true;
+    void Mqtt::initSession(const utils::Timeval& keepAlive) {
         const auto log = serverLog(*this);
 
-        if (broker->hasActiveSession(clientId)) {
-            log.error() << "Existing session found for ClientId = " << clientId;
-            log.error() << "closing";
-            sendConnack(MQTT_CONNACK_IDENTIFIERREJECTED, 0);
+        if (Mqtt* owner = broker->getSessionOwner(clientId)) {
+            owner->releaseSession(serverLog(*owner), {});
+            owner->mqttContext->close();
+        }
 
-            willFlag = false;
-            sessionRejected(clientId);
-            success = false;
-        } else if (broker->hasRetainedSession(clientId)) {
+        if (broker->hasRetainedSession(clientId)) {
             log.info() << "Retained session found for ClientId = " << clientId;
             if (cleanSession) {
                 log.debug() << "New SessionId = " << this;
@@ -208,8 +204,6 @@ namespace iot::mqtt::server {
             initSession(broker->newSession(clientId, this), keepAlive);
             sessionEstablished(false);
         }
-
-        return success;
     }
 
     void Mqtt::releaseSession(logger::BoundaryLogger log, std::string_view prefix) {
@@ -223,6 +217,7 @@ namespace iot::mqtt::server {
                 log.debug() << prefix << "SessionId = " << this;
                 broker->retainSession(clientId);
             }
+            session = nullptr;
         }
     }
 
@@ -326,11 +321,8 @@ namespace iot::mqtt::server {
             willFlag = connect.getWillFlag();
             cleanSession = connect.getCleanSession();
 
-            if (initSession(keepAlive)) {
-                onConnect(connect);
-            } else {
-                mqttContext->close();
-            }
+            initSession(keepAlive);
+            onConnect(connect);
         }
     }
 

@@ -75,6 +75,7 @@ namespace iot::mqtt::server::broker {
 
         void retain();
 
+        iot::mqtt::server::Mqtt* getOwner() const;
         bool isActive() const;
         bool isOwnedBy(const iot::mqtt::server::Mqtt* mqtt) const;
 
