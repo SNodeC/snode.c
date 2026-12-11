@@ -1,5 +1,6 @@
 #include "iot/mqtt/Mqtt.h"
 #include "iot/mqtt/MqttContext.h"
+#include "iot/mqtt/client/packets/Publish.h"
 #include "iot/mqtt/server/packets/Connect.h"
 #include "iot/mqtt/server/packets/Publish.h"
 #include "iot/mqtt/server/packets/Pubrel.h"
@@ -206,6 +207,30 @@ int main() {
         iot::mqtt::server::packets::Connect connect(data.size(), 0);
         result.expectTrue(deserializePacket(connect, data) && connect.getWillMessage() == binary && connect.getPassword() == binary,
                           "will message and password preserve arbitrary bytes");
+    }
+    {
+        const std::string invalid("\0", 1);
+        for (int field = 0; field < 4; ++field) {
+            std::vector<char> data;
+            appendString(data, field == 0 ? invalid : "MQTT");
+            data.insert(data.end(), {4, static_cast<char>(0x86), 0, 0});
+            appendString(data, field == 1 ? invalid : "id");
+            appendString(data, field == 2 ? invalid : "topic");
+            appendString(data, "");
+            appendString(data, field == 3 ? invalid : "user");
+            iot::mqtt::server::packets::Connect connect(data.size(), 0);
+            result.expectTrue(deserializePacket(connect, data, true), "invalid UTF-8 in each CONNECT text field reports an error");
+        }
+        const auto data = publishVp(invalid, "payload");
+        iot::mqtt::client::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data, true), "client rejects invalid UTF-8 in the publication topic");
+        const auto sub = subscribeVp({{invalid, 1}});
+        iot::mqtt::server::packets::Subscribe subscribe(sub.size(), 2);
+        result.expectTrue(deserializePacket(subscribe, sub, true), "SUBSCRIBE rejects invalid UTF-8 in the filter");
+        std::vector<char> unsub{0, 1};
+        appendString(unsub, invalid);
+        iot::mqtt::server::packets::Unsubscribe unsubscribe(unsub.size(), 2);
+        result.expectTrue(deserializePacket(unsubscribe, unsub, true), "UNSUBSCRIBE rejects invalid UTF-8 in the filter");
     }
     for (const std::string valid : {"\x01", "\xc2\x80", "\xe0\xa0\x80", "\xef\xbf\xbf", "\xf4\x8f\xbf\xbf"}) {
         const auto data = publishVp(valid, "payload");

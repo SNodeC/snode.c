@@ -149,6 +149,8 @@ namespace iot::mqtt::server::broker {
             const std::string level(takeTopicLevel(topic));
             topicLevels.try_emplace(level, broker, level).first->second.subscribe(clientId, qoS, topic);
         } else {
+            log().info() << "Subscribe";
+            log().info() << "ClientId: " << clientId;
             clientIds[clientId] = qoS;
         }
     }
@@ -164,6 +166,10 @@ namespace iot::mqtt::server::broker {
                 plus->second.publish(message, topic);
             }
         } else {
+            const auto& log = this->log();
+            log.info() << "Found match:";
+            log.info() << "Topic: '" << message.getTopic() << "'";
+            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
             for (const auto& [clientId, qoS] : clientIds) {
                 broker->sendPublish(clientId, message, qoS, false);
             }

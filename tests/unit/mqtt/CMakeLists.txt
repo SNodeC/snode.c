@@ -5,7 +5,7 @@ target_include_directories(
 target_compile_features(Mqtt311PacketValidationTest PRIVATE cxx_std_20)
 target_link_libraries(
     Mqtt311PacketValidationTest PRIVATE snodec-test-support snodec::mqtt
-                                        snodec::mqtt-server
+                                        snodec::mqtt-server snodec::mqtt-client
 )
 set_tests_properties(
     Mqtt311PacketValidationTest
@@ -36,31 +36,60 @@ set_tests_properties(
 )
 
 snodec_add_test(MqttConnectionStateTest MqttConnectionStateTest.cpp)
-target_include_directories(MqttConnectionStateTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttConnectionStateTest PRIVATE snodec-test-support snodec::mqtt-server snodec::mqtt-client)
-set_tests_properties(MqttConnectionStateTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_include_directories(
+    MqttConnectionStateTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    MqttConnectionStateTest PRIVATE snodec-test-support snodec::mqtt-server
+                                    snodec::mqtt-client
+)
+set_tests_properties(
+    MqttConnectionStateTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)
 
 snodec_add_test(MqttQos2ReceiverTest MqttQos2ReceiverTest.cpp)
 target_include_directories(MqttQos2ReceiverTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttQos2ReceiverTest PRIVATE snodec-test-support snodec::mqtt-server)
-set_tests_properties(MqttQos2ReceiverTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_link_libraries(
+    MqttQos2ReceiverTest PRIVATE snodec-test-support snodec::mqtt-server
+)
+set_tests_properties(
+    MqttQos2ReceiverTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)
 
 snodec_add_test(MqttSessionTakeoverTest MqttSessionTakeoverTest.cpp)
-target_include_directories(MqttSessionTakeoverTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttSessionTakeoverTest PRIVATE snodec-test-support snodec::mqtt-server)
-set_tests_properties(MqttSessionTakeoverTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_include_directories(
+    MqttSessionTakeoverTest PRIVATE ${PROJECT_SOURCE_DIR}
+)
+target_link_libraries(
+    MqttSessionTakeoverTest PRIVATE snodec-test-support snodec::mqtt-server
+)
+set_tests_properties(
+    MqttSessionTakeoverTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)
 
 snodec_add_test(MqttSessionResumeTest MqttSessionResumeTest.cpp)
 target_include_directories(MqttSessionResumeTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttSessionResumeTest PRIVATE snodec-test-support snodec::mqtt-server)
-set_tests_properties(MqttSessionResumeTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_link_libraries(
+    MqttSessionResumeTest PRIVATE snodec-test-support snodec::mqtt-server
+)
+set_tests_properties(
+    MqttSessionResumeTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)
 
 snodec_add_test(MqttResendOrderTest MqttResendOrderTest.cpp)
 target_include_directories(MqttResendOrderTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttResendOrderTest PRIVATE snodec-test-support snodec::mqtt-server)
-set_tests_properties(MqttResendOrderTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_link_libraries(
+    MqttResendOrderTest PRIVATE snodec-test-support snodec::mqtt-server
+)
+set_tests_properties(
+    MqttResendOrderTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)
 
 snodec_add_test(MqttTopicMatchingTest MqttTopicMatchingTest.cpp)
 target_include_directories(MqttTopicMatchingTest PRIVATE ${PROJECT_SOURCE_DIR})
-target_link_libraries(MqttTopicMatchingTest PRIVATE snodec-test-support snodec::mqtt-server)
-set_tests_properties(MqttTopicMatchingTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+target_link_libraries(
+    MqttTopicMatchingTest PRIVATE snodec-test-support snodec::mqtt-server
+)
+set_tests_properties(
+    MqttTopicMatchingTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)

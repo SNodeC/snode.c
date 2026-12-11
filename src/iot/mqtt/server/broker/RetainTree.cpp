@@ -178,6 +178,10 @@ namespace iot::mqtt::server::broker {
     void RetainTree::TopicLevel::appear(const std::string& clientId, std::optional<std::string_view> topic, uint8_t qoS, bool root) {
         const bool subtree = topic == "#";
         if ((!topic || subtree) && !message.getTopic().empty()) {
+            const auto& log = this->log();
+            log.info() << "Retained Topic found:";
+            log.info() << "Topic: " << message.getTopic();
+            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
             broker->sendPublish(clientId, message, std::min(message.getQoS(), qoS), true);
         }
         if (topic) {

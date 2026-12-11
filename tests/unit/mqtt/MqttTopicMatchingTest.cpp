@@ -36,6 +36,15 @@ int main() {
             result.expectEqual(matches ? 1 : 0, session->toJson()["message_queue"].size(), filter + " matching " + name);
         }
     }
+    {
+        server::broker::RetainTree restored(nullptr);
+        const auto message = server::broker::Message("origin", "sport/", "legacy", 1, true).toJson();
+        restored.fromJson({{"topic_level", {{"sport", {{"message", message}}}}}});
+        result.expectTrue(restored.getRetainTree().size() == 1 && restored.getRetainTree().front().first == "sport/",
+                          "legacy retained topic restores its recorded trailing slash");
+        restored.release("sport/");
+        result.expectTrue(restored.getRetainTree().empty(), "restored retained message can be released at its original topic");
+    }
     for (const std::string filter : {"sport#", "a+/b", ""}) {
         result.expectTrue(broker->subscribe("client", filter, 1) == SUBSCRIPTION_FAILURE, "broker rejects invalid filter");
     }

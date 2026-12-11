@@ -1,8 +1,4 @@
 #include "MqttTestConnection.h"
-#include "core/socket/SocketAddress.h"
-#include "core/socket/stream/SocketConnection.h"
-#include "iot/mqtt/MqttContext.h"
-#include "iot/mqtt/packets/Connect.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
 #include "log/Logger.h"
@@ -11,12 +7,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cstddef>
-#include <cstdint>
-#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <string_view>
 #include <utility>

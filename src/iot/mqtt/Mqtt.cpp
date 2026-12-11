@@ -69,7 +69,7 @@
 namespace iot::mqtt {
     namespace {
         template <typename Map, typename Sequence>
-        auto inSequence(const Map& entries, Sequence sequence) {
+        std::vector<const typename Map::value_type*> inSequence(const Map& entries, Sequence sequence) {
             std::vector<const typename Map::value_type*> ordered;
             ordered.reserve(entries.size());
             for (const auto& entry : entries) {

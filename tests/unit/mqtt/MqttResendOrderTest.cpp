@@ -25,7 +25,7 @@ int main() {
         BufferContext context(sender, socket, connectPacket(id, false));
         context.process();
         for (int n = 1; n <= 5; ++n) {
-            sender->sendPublish("topic", std::to_string(n), 2, false);
+            sender->sendPublish("topic", std::to_string(n), n == 1 ? 1 : 2, false);
         }
         context.receive(packets::Puback(1).serialize());
         for (uint16_t pid : {5, 4, 5}) {
