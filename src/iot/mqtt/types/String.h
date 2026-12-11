@@ -66,6 +66,7 @@ namespace iot::mqtt::types {
         String& operator=(String&&) noexcept = default;
 
         std::size_t deserialize(iot::mqtt::MqttContext* mqttContext) override;
+        std::size_t deserializeUtf8(iot::mqtt::MqttContext* mqttContext, bool& error);
         std::vector<char> serialize() const override;
 
         String& operator=(const std::string& newValue);

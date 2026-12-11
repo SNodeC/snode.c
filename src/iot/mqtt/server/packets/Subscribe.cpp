@@ -71,9 +71,9 @@ namespace iot::mqtt::server::packets {
                 state++;
                 [[fallthrough]];
             case 1: // Payload
-                consumed += topic.deserialize(mqttContext);
+                consumed += topic.deserializeUtf8(mqttContext, error);
 
-                if (!topic.isComplete()) {
+                if (error || !topic.isComplete()) {
                     break;
                 }
                 if (!isValidTopicFilter(static_cast<std::string>(topic))) {

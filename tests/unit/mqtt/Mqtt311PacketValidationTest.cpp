@@ -183,6 +183,35 @@ int main() {
         iot::mqtt::server::packets::Connect connect(data.size(), 0);
         result.expectTrue(deserializePacket(connect, data, true), "wildcard will topic reports packet error");
     }
+    for (const std::string invalid : {std::string("\xc0\x80"),
+                                      std::string("\xed\xa0\x80"),
+                                      std::string("a\0b", 3),
+                                      std::string("\xe0\x80\x80"),
+                                      std::string("\xf0\x80\x80\x80"),
+                                      std::string("\xf4\x90\x80\x80"),
+                                      std::string("\xe2\x82"),
+                                      std::string("\x80"),
+                                      std::string("\xc2x")}) {
+        const auto data = publishVp(invalid, "payload");
+        iot::mqtt::server::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data, true), "invalid UTF-8 topic reports packet error");
+    }
+    {
+        const std::string binary("\0\xff", 2);
+        auto data = connectVp(4, 0xc6);
+        appendString(data, "topic");
+        appendString(data, binary);
+        appendString(data, "user");
+        appendString(data, binary);
+        iot::mqtt::server::packets::Connect connect(data.size(), 0);
+        result.expectTrue(deserializePacket(connect, data) && connect.getWillMessage() == binary && connect.getPassword() == binary,
+                          "will message and password preserve arbitrary bytes");
+    }
+    for (const std::string valid : {"\x01", "\xc2\x80", "\xe0\xa0\x80", "\xef\xbf\xbf", "\xf4\x8f\xbf\xbf"}) {
+        const auto data = publishVp(valid, "payload");
+        iot::mqtt::server::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data), "well-formed UTF-8 including optional controls and noncharacters parses");
+    }
     for (uint8_t qos = 0; qos <= 2; ++qos) {
         const auto data = subscribeVp({{"a/b", qos}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);

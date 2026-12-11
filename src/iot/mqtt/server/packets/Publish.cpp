@@ -65,8 +65,8 @@ namespace iot::mqtt::server::packets {
 
         switch (state) {
             case 0: // V-Header
-                consumed += topic.deserialize(mqttContext);
-                if (!topic.isComplete()) {
+                consumed += topic.deserializeUtf8(mqttContext, error);
+                if (error || !topic.isComplete()) {
                     break;
                 }
 
