@@ -43,9 +43,9 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <utility>
-#include <vector>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
@@ -55,82 +55,75 @@ namespace iot::mqtt {
         fromJson(json);
     }
 
+    namespace {
+        nlohmann::json publishJson(const packets::Publish& publish) {
+            return {{"packet_identifier", publish.getPacketIdentifier()},
+                    {"topic", publish.getTopic()},
+                    {"message", publish.getMessage()},
+                    {"dup", publish.getDup()},
+                    {"qos", publish.getQoS()},
+                    {"retain", publish.getRetain()}};
+        }
+
+        packets::Publish readPublish(const nlohmann::json& entry) {
+            return {entry.at("packet_identifier"),
+                    entry.at("topic"),
+                    entry.at("message"),
+                    entry.at("qos"),
+                    entry.at("dup"),
+                    entry.at("retain")};
+        }
+    } // namespace
+
     nlohmann::json Session::toJson() const {
         nlohmann::json json;
-
-        std::vector<nlohmann::json> publishJsonVector;
-        for (const auto& [packetIdentifier, publish] : outgoingPublishMap) {
-            nlohmann::json publishJson;
-
-            publishJson["packet_identifier"] = packetIdentifier;
-            publishJson["topic"] = publish.getTopic();
-            publishJson["message"] = publish.getMessage();
-            publishJson["dup"] = publish.getDup();
-            publishJson["qos"] = publish.getQoS();
-            publishJson["retain"] = publish.getRetain();
-
-            publishJsonVector.emplace_back(publishJson);
+        for (const auto& [id, outgoing] : outgoingPublishMap) {
+            auto entry = publishJson(outgoing.publish);
+            entry["sequence"] = outgoing.sequence;
+            json["publish_map"].push_back(std::move(entry));
         }
-
-        if (!publishJsonVector.empty()) {
-            json["publish_map"] = publishJsonVector;
+        for (const auto& [id, sequence] : pubrelSequence) {
+            json["pubrel_map"].push_back({{"packet_identifier", id}, {"sequence", sequence}});
         }
-        if (!pubrelPacketIdentifierSet.empty()) {
-            json["pubrel_packetidentifier_set"] = pubrelPacketIdentifierSet;
+        for (const auto& [id, publish] : incomingPublishMap) {
+            json["incoming_publish_map"].push_back(publishJson(publish));
         }
-
-        // QoS 2 inbound state (receiver side)
-        std::vector<nlohmann::json> incomingPublishJsonVector;
-        for (const auto& [packetIdentifier, publish] : incomingPublishMap) {
-            nlohmann::json publishJson;
-
-            publishJson["packet_identifier"] = packetIdentifier;
-            publishJson["topic"] = publish.getTopic();
-            publishJson["message"] = publish.getMessage();
-            publishJson["dup"] = publish.getDup();
-            publishJson["qos"] = publish.getQoS();
-            publishJson["retain"] = publish.getRetain();
-
-            incomingPublishJsonVector.emplace_back(publishJson);
-        }
-
-        if (!incomingPublishJsonVector.empty()) {
-            json["incoming_publish_map"] = incomingPublishJsonVector;
-        }
-
         return json;
     }
 
     void Session::fromJson(const nlohmann::json& json) {
-        if (json.contains("pubrel_packetidentifier_set")) {
-            pubrelPacketIdentifierSet = static_cast<std::set<uint16_t>>(json["pubrel_packetidentifier_set"]);
-        }
-        if (json.contains("publish_map")) {
-            for (const auto& publishJson : json["publish_map"]) {
-                if (publishJson.contains("packet_identifier")) {
-                    outgoingPublishMap.emplace(publishJson["packet_identifier"],
-                                               iot::mqtt::packets::Publish(publishJson["packet_identifier"],
-                                                                           publishJson["topic"],
-                                                                           publishJson["message"],
-                                                                           publishJson["qos"],
-                                                                           publishJson["dup"],
-                                                                           publishJson["retain"]));
+        for (const auto key : {"publish_map", "pubrel_map"}) {
+            if (json.contains(key)) {
+                for (const auto& entry : json.at(key)) {
+                    if (entry.contains("sequence")) {
+                        nextSequence = std::max(nextSequence, entry.at("sequence").get<uint64_t>() + 1);
+                    }
                 }
             }
         }
-
-        // QoS 2 inbound state (receiver side)
-
+        const auto sequenceOf = [this](const nlohmann::json& entry) {
+            return entry.contains("sequence") ? entry.at("sequence").get<uint64_t>() : nextSequence++;
+        };
+        if (json.contains("publish_map")) {
+            for (const auto& entry : json.at("publish_map")) {
+                if (entry.contains("packet_identifier")) {
+                    outgoingPublishMap.try_emplace(entry.at("packet_identifier"), sequenceOf(entry), readPublish(entry));
+                }
+            }
+        }
+        if (json.contains("pubrel_map")) {
+            for (const auto& entry : json.at("pubrel_map")) {
+                pubrelSequence.emplace(entry.at("packet_identifier"), sequenceOf(entry));
+            }
+        } else if (json.contains("pubrel_packetidentifier_set")) {
+            for (const auto& id : json.at("pubrel_packetidentifier_set")) {
+                pubrelSequence.emplace(id, nextSequence++);
+            }
+        }
         if (json.contains("incoming_publish_map")) {
-            for (const auto& publishJson : json["incoming_publish_map"]) {
-                if (publishJson.contains("packet_identifier")) {
-                    incomingPublishMap.emplace(publishJson["packet_identifier"],
-                                               iot::mqtt::packets::Publish(publishJson["packet_identifier"],
-                                                                           publishJson["topic"],
-                                                                           publishJson["message"],
-                                                                           publishJson["qos"],
-                                                                           publishJson["dup"],
-                                                                           publishJson["retain"]));
+            for (const auto& entry : json.at("incoming_publish_map")) {
+                if (entry.contains("packet_identifier")) {
+                    incomingPublishMap.emplace(entry.at("packet_identifier"), readPublish(entry));
                 }
             }
         }
@@ -138,7 +131,8 @@ namespace iot::mqtt {
 
     void Session::clear() {
         outgoingPublishMap.clear();
-        pubrelPacketIdentifierSet.clear();
+        pubrelSequence.clear();
+        nextSequence = 0;
         incomingPublishMap.clear();
     }
 

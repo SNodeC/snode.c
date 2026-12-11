@@ -54,3 +54,8 @@ snodec_add_test(MqttSessionResumeTest MqttSessionResumeTest.cpp)
 target_include_directories(MqttSessionResumeTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(MqttSessionResumeTest PRIVATE snodec-test-support snodec::mqtt-server)
 set_tests_properties(MqttSessionResumeTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+
+snodec_add_test(MqttResendOrderTest MqttResendOrderTest.cpp)
+target_include_directories(MqttResendOrderTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(MqttResendOrderTest PRIVATE snodec-test-support snodec::mqtt-server)
+set_tests_properties(MqttResendOrderTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
