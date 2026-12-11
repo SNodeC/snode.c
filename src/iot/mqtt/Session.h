@@ -53,7 +53,6 @@ namespace iot::mqtt {
 #include <cstdint>
 #include <map>
 #include <nlohmann/json_fwd.hpp>
-#include <set>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
@@ -76,12 +75,16 @@ namespace iot::mqtt {
 
     private:
         // Sender side
-        std::map<uint16_t, iot::mqtt::packets::Publish> outgoingPublishMap;
-        std::set<uint16_t> pubrelPacketIdentifierSet;
+        struct OutgoingPublish {
+            uint64_t sequence;
+            packets::Publish publish;
+        };
+        uint64_t nextSequence = 0;
+        std::map<uint16_t, OutgoingPublish> outgoingPublishMap;
+        std::map<uint16_t, uint64_t> pubrelSequence;
 
         // Receiver side
         std::map<uint16_t, iot::mqtt::packets::Publish> incomingPublishMap;
-        std::set<uint16_t> pubcompPacketIdentifierSet;
 
         friend class iot::mqtt::Mqtt;
     };

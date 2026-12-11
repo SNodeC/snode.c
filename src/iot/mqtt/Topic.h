@@ -45,11 +45,17 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace iot::mqtt {
+
+    bool isValidTopicName(std::string_view name);
+    bool isValidTopicFilter(std::string_view filter);
+    std::string_view takeTopicLevel(std::optional<std::string_view>& remaining);
 
     class Topic {
     public:

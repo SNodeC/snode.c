@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/packets/Connect.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -63,8 +64,8 @@ namespace iot::mqtt::server::packets {
 
         switch (state) {
             case 0: // V-Header
-                consumed += protocol.deserialize(mqttContext);
-                if (!protocol.isComplete()) {
+                consumed += protocol.deserializeUtf8(mqttContext, error);
+                if (error || !protocol.isComplete()) {
                     break;
                 }
 
@@ -105,8 +106,8 @@ namespace iot::mqtt::server::packets {
                 state++;
                 [[fallthrough]];
             case 4: // Payload
-                consumed += clientId.deserialize(mqttContext);
-                if (!clientId.isComplete()) {
+                consumed += clientId.deserializeUtf8(mqttContext, error);
+                if (error || !clientId.isComplete()) {
                     break;
                 }
 
@@ -119,8 +120,12 @@ namespace iot::mqtt::server::packets {
                 [[fallthrough]];
             case 5:
                 if (willFlag) {
-                    consumed += willTopic.deserialize(mqttContext);
-                    if (!willTopic.isComplete()) {
+                    consumed += willTopic.deserializeUtf8(mqttContext, error);
+                    if (error || !willTopic.isComplete()) {
+                        break;
+                    }
+                    if (!isValidTopicName(getWillTopic())) {
+                        error = true;
                         break;
                     }
                 }
@@ -139,8 +144,8 @@ namespace iot::mqtt::server::packets {
                 [[fallthrough]];
             case 7:
                 if (usernameFlag) {
-                    consumed += username.deserialize(mqttContext);
-                    if (!username.isComplete()) {
+                    consumed += username.deserializeUtf8(mqttContext, error);
+                    if (error || !username.isComplete()) {
                         break;
                     }
                 }

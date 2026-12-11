@@ -177,9 +177,6 @@ namespace iot::mqtt::server::broker {
     }
 
     void Broker::restartSession(const std::string& clientId) {
-        log().info() << "Retained: Send PUBLISH: " << clientId;
-        subscriptionTree.appear(clientId);
-
         log().info() << "Queued: Send PUBLISH: " << clientId;
         sessionStore[clientId].publishQueued();
     }
@@ -197,8 +194,9 @@ namespace iot::mqtt::server::broker {
         return sessionStore.contains(clientId);
     }
 
-    bool Broker::hasActiveSession(const std::string& clientId) {
-        return hasSession(clientId) && sessionStore[clientId].isActive();
+    Mqtt* Broker::getSessionOwner(const std::string& clientId) const {
+        const auto session = sessionStore.find(clientId);
+        return session != sessionStore.end() ? session->second.getOwner() : nullptr;
     }
 
     bool Broker::hasRetainedSession(const std::string& clientId) {
@@ -207,10 +205,6 @@ namespace iot::mqtt::server::broker {
 
     bool Broker::isActiveSession(const std::string& clientId, const iot::mqtt::server::Mqtt* mqtt) {
         return hasSession(clientId) && sessionStore[clientId].isOwnedBy(mqtt);
-    }
-
-    void Broker::appear(const std::string& clientId, const std::string& topic, uint8_t qoS) {
-        retainTree.appear(clientId, topic, qoS);
     }
 
     uint8_t Broker::subscribe(const std::string& clientId, const std::string& topic, uint8_t qoS) {

@@ -106,7 +106,7 @@ namespace iot::mqtt::server {
         void deliverPacket(iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer) override;
 
         using Super::initSession;
-        bool initSession(const utils::Timeval& keepAlive);
+        void initSession(const utils::Timeval& keepAlive);
         void releaseSession(logger::BoundaryLogger log, std::string_view prefix);
 
         virtual void onConnect(const iot::mqtt::packets::Connect& connect);

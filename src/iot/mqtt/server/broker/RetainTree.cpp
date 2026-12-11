@@ -45,6 +45,7 @@
 #include "iot/mqtt/server/broker/RetainTree.h"
 
 #include "iot/mqtt/SemanticLog.h"
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/broker/Broker.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -74,7 +75,7 @@ namespace iot::mqtt::server::broker {
     }
 
     void RetainTree::retain(Message&& message) {
-        if (!message.getTopic().empty()) {
+        if (isValidTopicName(message.getTopic())) {
             if (!message.getMessage().empty()) {
                 head.retain(std::move(message), message.getTopic());
             } else {
@@ -84,7 +85,7 @@ namespace iot::mqtt::server::broker {
     }
 
     void RetainTree::appear(const std::string& clientId, const std::string& topic, uint8_t qoS) {
-        head.appear(clientId, topic, qoS);
+        head.appear(clientId, topic, qoS, true);
     }
 
     void RetainTree::release(const std::string& topic) {
@@ -93,7 +94,8 @@ namespace iot::mqtt::server::broker {
 
     void RetainTree::fromJson(const nlohmann::json& json) {
         if (!json.empty()) {
-            head.fromJson(json);
+            clear();
+            restoreMessages(json);
         }
     }
 
@@ -122,23 +124,22 @@ namespace iot::mqtt::server::broker {
         return *log_;
     }
 
-    RetainTree::TopicLevel& RetainTree::TopicLevel::fromJson(const nlohmann::json& json) {
-        subTopicLevels.clear();
-
-        message.fromJson(json.value("message", nlohmann::json()));
-
-        if (json.contains("topic_level")) {
-            for (const auto& topicLevelItem : json["topic_level"].items()) {
-                subTopicLevels.emplace(topicLevelItem.key(), TopicLevel(broker).fromJson(topicLevelItem.value()));
+    void RetainTree::restoreMessages(const nlohmann::json& node) {
+        if (node.contains("message")) {
+            Message saved;
+            saved.fromJson(node.at("message"));
+            retain(std::move(saved));
+        }
+        if (node.contains("topic_level")) {
+            for (const auto& child : node.at("topic_level")) {
+                restoreMessages(child);
             }
         }
-
-        return *this;
     }
 
-    void RetainTree::TopicLevel::retain(Message&& message, std::string_view topic) {
+    void RetainTree::TopicLevel::retain(Message&& message, std::optional<std::string_view> topic) {
         const auto& log = this->log();
-        if (topic.empty()) {
+        if (!topic) {
             log.debug() << "Retain:";
             log.debug() << "Topic: " << message.getTopic();
             log.hexDump(logger::LogLevel::Debug, "Message", message.getMessage());
@@ -146,27 +147,23 @@ namespace iot::mqtt::server::broker {
 
             this->message = std::move(message);
         } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
-
-            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
+            const std::string topicLevel(takeTopicLevel(topic));
 
             subTopicLevels.insert({topicLevel, RetainTree::TopicLevel(broker)}).first->second.retain(std::move(message), topic);
         }
     }
 
-    bool RetainTree::TopicLevel::release(std::string_view topic) {
-        if (topic.empty()) {
+    bool RetainTree::TopicLevel::release(std::optional<std::string_view> topic) {
+        if (!topic) {
             log().debug() << "Release retained:";
             log().debug() << "Topic: " << message.getTopic();
 
             message = Message();
         } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
+            const std::string topicLevel(takeTopicLevel(topic));
 
             auto&& it = subTopicLevels.find(topicLevel);
             if (it != subTopicLevels.end()) {
-                topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
-
                 if (it->second.release(topic)) {
                     log().debug() << "               Erase: " << topicLevel;
 
@@ -178,61 +175,31 @@ namespace iot::mqtt::server::broker {
         return subTopicLevels.empty() && message.getMessage().empty();
     }
 
-    void RetainTree::TopicLevel::appear(const std::string& clientId, std::string_view topic, uint8_t qoS) {
-        const auto& log = this->log();
-        if (topic.empty()) {
-            if (!message.getTopic().empty()) {
-                log.info() << "Retained Topic found:";
-                log.info() << "Topic: " << message.getTopic();
-                log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-                log.debug() << "QoS: " << static_cast<uint16_t>(message.getQoS());
-                log.debug() << "Client:";
-                log.debug() << "QoS: " << static_cast<uint16_t>(qoS);
-
-                log.info() << "Distributing message ...";
-                broker->sendPublish(clientId, message, std::min(message.getQoS(), qoS), true);
-                log.info() << "... distributing message completed";
-            }
-        } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
-
-            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
-
-            auto foundNode = subTopicLevels.find(topicLevel);
-            if (foundNode != subTopicLevels.end()) {
-                foundNode->second.appear(clientId, topic, qoS);
-            } else if (topicLevel == "+") {
-                for (auto& [notUsed, subTopicLevel] : subTopicLevels) {
-                    subTopicLevel.appear(clientId, topic, qoS);
+    void RetainTree::TopicLevel::appear(const std::string& clientId, std::optional<std::string_view> topic, uint8_t qoS, bool root) {
+        const bool subtree = topic == "#";
+        if ((!topic || subtree) && !message.getTopic().empty()) {
+            const auto& log = this->log();
+            log.info() << "Retained Topic found:";
+            log.info() << "Topic: " << message.getTopic();
+            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
+            broker->sendPublish(clientId, message, std::min(message.getQoS(), qoS), true);
+        }
+        if (topic) {
+            const std::string level(takeTopicLevel(topic));
+            if (subtree || level == "+") {
+                for (auto& [name, child] : subTopicLevels) {
+                    if (!root || !name.starts_with('$')) {
+                        child.appear(clientId, subtree ? "#" : topic, qoS);
+                    }
                 }
-            } else if (topicLevel == "#") {
-                appear(clientId, qoS);
+            } else if (auto exact = subTopicLevels.find(level); exact != subTopicLevels.end()) {
+                exact->second.appear(clientId, topic, qoS);
             }
         }
     }
 
     std::list<std::pair<std::string, std::pair<std::string, uint8_t>>> RetainTree::TopicLevel::getRetainTree() const {
         return getRetainTree("");
-    }
-
-    void RetainTree::TopicLevel::appear(const std::string& clientId, uint8_t clientQoS) {
-        const auto& log = this->log();
-        if (!message.getTopic().empty()) {
-            log.info() << "Retained Topic found:";
-            log.info() << "Topic: " << message.getTopic();
-            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-            log.debug() << "QoS: " << static_cast<uint16_t>(message.getQoS());
-            log.debug() << "Client:";
-            log.debug() << "QoS: " << static_cast<uint16_t>(clientQoS);
-
-            log.info() << "Distributing message ...";
-            broker->sendPublish(clientId, message, std::min(message.getQoS(), clientQoS), true);
-            log.info() << "... distributing message completed";
-        }
-
-        for (auto& [topicLevel, subTopicLevel] : subTopicLevels) {
-            subTopicLevel.appear(clientId, clientQoS);
-        }
     }
 
     std::list<std::pair<std::string, std::pair<std::string, uint8_t>>>

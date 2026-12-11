@@ -57,16 +57,31 @@
 #include "log/Logger.h"
 #include "utils/hexdump.h"
 
+#include <algorithm>
 #include <functional>
 #include <iomanip>
 #include <map>
-#include <set>
 #include <span>
 #include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace iot::mqtt {
+    namespace {
+        template <typename Map, typename Sequence>
+        std::vector<const typename Map::value_type*> inSequence(const Map& entries, Sequence sequence) {
+            std::vector<const typename Map::value_type*> ordered;
+            ordered.reserve(entries.size());
+            for (const auto& entry : entries) {
+                ordered.push_back(&entry);
+            }
+            std::ranges::sort(ordered, {}, [sequence](const auto* entry) {
+                return sequence(entry->second);
+            });
+            return ordered;
+        }
+    } // namespace
+
     Mqtt::Mqtt(const std::string& connectionName)
         : connectionName(connectionName) {
     }
@@ -201,16 +216,15 @@ namespace iot::mqtt {
     void Mqtt::initSession(Session* session, utils::Timeval keepAlive) {
         this->session = session;
 
-        for (const auto& [packetIdentifier, publish] : session->outgoingPublishMap) {
+        for (const auto* entry : inSequence(session->outgoingPublishMap, [](const auto& outgoing) {
+                 return outgoing.sequence;
+             })) {
             log().debug() << "PUBLISH Resend";
-
-            send(publish);
+            send(entry->second.publish);
         }
-
-        for (const uint16_t packetIdentifier : session->pubrelPacketIdentifierSet) {
+        for (const auto* entry : inSequence(session->pubrelSequence, std::identity{})) {
             log().debug() << "PUBREL Resend";
-
-            sendPubrel(packetIdentifier);
+            sendPubrel(entry->first);
         }
 
         if (keepAlive > 0) {
@@ -268,8 +282,8 @@ namespace iot::mqtt {
         log().debug() << "Retain: " << retain;
 
         if (qoS >= 1) {
-            session->outgoingPublishMap.insert_or_assign(packetIdentifier,
-                                                         iot::mqtt::packets::Publish(packetIdentifier, topic, message, qoS, true, retain));
+            session->outgoingPublishMap.try_emplace(
+                packetIdentifier, session->nextSequence++, packets::Publish(packetIdentifier, topic, message, qoS, true, retain));
         }
     }
 
@@ -339,22 +353,7 @@ namespace iot::mqtt {
 
                     deliver = false;
 
-                    const uint16_t pid = publish.getPacketIdentifier();
-
-                    if (session->pubcompPacketIdentifierSet.contains(pid)) {
-                        if (!publish.getDup()) {
-                            session->pubcompPacketIdentifierSet.erase(pid);
-                        } else {
-                            log().warn() << "Duplicate QoS2 PUBLISH after PUBCOMP for PacketIdentifier: " << pid;
-                            break;
-                        }
-                    }
-
-                    if (session->incomingPublishMap.contains(pid)) {
-                        log().debug() << "Duplicate QoS2 PUBLISH suppressed for PacketIdentifier: " << pid;
-                    } else {
-                        session->incomingPublishMap.emplace(pid, publish);
-                    }
+                    session->incomingPublishMap.try_emplace(publish.getPacketIdentifier(), publish);
 
                     break;
             }
@@ -386,7 +385,9 @@ namespace iot::mqtt {
                           << std::dec;
 
             session->outgoingPublishMap.erase(pubrec.getPacketIdentifier());
-            session->pubrelPacketIdentifierSet.insert(pubrec.getPacketIdentifier());
+            if (session->pubrelSequence.try_emplace(pubrec.getPacketIdentifier(), session->nextSequence).second) {
+                ++session->nextSequence;
+            }
 
             sendPubrel(pubrec.getPacketIdentifier());
         }
@@ -404,19 +405,8 @@ namespace iot::mqtt {
 
             const uint16_t pid = pubrel.getPacketIdentifier();
 
-            if (session->incomingPublishMap.contains(pid)) {
-                log().debug() << "QoS2 PUBREL received. Deliver publish: " << pid;
-
-                distributePublish(session->incomingPublishMap[pid]);
-
-                session->incomingPublishMap.erase(pid);
-                session->pubcompPacketIdentifierSet.insert(pid);
-            } else if (session->pubcompPacketIdentifierSet.contains(pid)) {
-                log().debug() << "Duplicate QoS2 PUBREL for completed PacketIdentifier: " << pid;
-            } else {
-                log().warn() << "QoS2 PUBREL received for unknown PacketIdentifier: " << pid;
-
-                session->pubcompPacketIdentifierSet.insert(pid);
+            if (auto publication = session->incomingPublishMap.extract(pid)) {
+                distributePublish(publication.mapped());
             }
 
             sendPubcomp(pid);
@@ -434,7 +424,7 @@ namespace iot::mqtt {
                           << std::dec;
 
             session->outgoingPublishMap.erase(pubcomp.getPacketIdentifier());
-            session->pubrelPacketIdentifierSet.erase(pubcomp.getPacketIdentifier());
+            session->pubrelSequence.erase(pubcomp.getPacketIdentifier());
         }
 
         onPubcomp(pubcomp);
@@ -479,7 +469,7 @@ namespace iot::mqtt {
             if (_packetIdentifier == 0) {
                 _packetIdentifier = 1;
             }
-        } while (session->outgoingPublishMap.contains(_packetIdentifier) || session->pubrelPacketIdentifierSet.contains(_packetIdentifier));
+        } while (session->outgoingPublishMap.contains(_packetIdentifier) || session->pubrelSequence.contains(_packetIdentifier));
 
         return _packetIdentifier;
     }

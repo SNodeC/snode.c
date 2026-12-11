@@ -125,6 +125,10 @@ namespace iot::mqtt::server::broker {
         this->mqtt = nullptr;
     }
 
+    iot::mqtt::server::Mqtt* Session::getOwner() const {
+        return mqtt;
+    }
+
     bool Session::isActive() const {
         return mqtt != nullptr;
     }

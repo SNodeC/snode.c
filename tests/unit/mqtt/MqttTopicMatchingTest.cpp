@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
+#include "MqttTestConnection.h"
+#include "iot/mqtt/server/Mqtt.h"
+#include "iot/mqtt/server/broker/Broker.h"
+#include "tests/support/TestResult.h"
+
+#include <nlohmann/json.hpp>
+#include <tuple>
+int main() {
+    using namespace tests::mqtt;
+    using namespace iot::mqtt;
+    tests::support::TestResult result;
+    FakeSocketConnection socket(1, "mqtt");
+    auto broker = std::make_shared<server::broker::Broker>(2, "");
+
+    // Exercise each filter both before and after the retained publication.
+    for (const auto& [filter, name, matches] :
+         std::initializer_list<std::tuple<std::string, std::string, bool>>{{"sport/+", "sport/", true},
+                                                                           {"sport/+", "sport", false},
+                                                                           {"sport", "sport/", false},
+                                                                           {"sport/", "sport", false},
+                                                                           {"sport/#", "sport", true},
+                                                                           {"#", "$SYS/x", false},
+                                                                           {"+/x", "$SYS/x", false},
+                                                                           {"$SYS/+", "$SYS/x", true},
+                                                                           {"a/+", "a/$x", true},
+                                                                           {"+/+", "/", true},
+                                                                           {"a/+/+", "a//", true}}) {
+        server::broker::Broker isolated(2, "");
+        auto* live = isolated.newSession("live", nullptr);
+        auto* late = isolated.newSession("late", nullptr);
+        isolated.subscribe("live", filter, 1);
+        isolated.publish("origin", name, "payload", 1, true);
+        isolated.subscribe("late", filter, 1);
+        for (auto* session : {live, late}) {
+            result.expectEqual(matches ? 1 : 0, session->toJson()["message_queue"].size(), filter + " matching " + name);
+        }
+    }
+    {
+        server::broker::RetainTree restored(nullptr);
+        const auto message = server::broker::Message("origin", "sport/", "legacy", 1, true).toJson();
+        restored.fromJson({{"topic_level", {{"sport", {{"message", message}}}}}});
+        result.expectTrue(restored.getRetainTree().size() == 1 && restored.getRetainTree().front().first == "sport/",
+                          "legacy retained topic restores its recorded trailing slash");
+        restored.release("sport/");
+        result.expectTrue(restored.getRetainTree().empty(), "restored retained message can be released at its original topic");
+    }
+    for (const std::string filter : {"sport#", "a+/b", ""}) {
+        result.expectTrue(broker->subscribe("client", filter, 1) == SUBSCRIPTION_FAILURE, "broker rejects invalid filter");
+    }
+    auto* subscriber = broker->newSession("distinct", nullptr);
+    broker->subscribe("distinct", "sport", 1);
+    broker->subscribe("distinct", "sport/", 1);
+    broker->unsubscribe("distinct", "sport/");
+    result.expectTrue(broker->getSubscriptions("distinct") == std::list<std::string>{"sport"},
+                      "unsubscribe distinguishes the trailing level");
+    broker->publish("origin", "sport", "parent", 1, true);
+    broker->publish("origin", "sport/", "child", 1, true);
+    broker->publish("origin", "sport/", "", 1, true);
+    result.expectTrue(broker->getRetainTree().size() == 1 && broker->getRetainTree().front().first == "sport",
+                      "release preserves the parent retained message");
+    result.expectTrue(subscriber->toJson()["message_queue"].size() == 1, "unsubscribed empty level receives nothing");
+    for (const std::string topic : {"bad/+", "bad/#"}) {
+        BufferContext peer(new server::Mqtt("publisher", broker), socket, connectPacket("publisher", true));
+        peer.process();
+        peer.output.clear();
+        peer.receive(packets::Publish(1, topic, "invalid", 1, false, true).serialize());
+        result.expectTrue(peer.closed && peer.output.empty(), "wildcard PUBLISH closes without an acknowledgement");
+        broker->publish("internal", topic, "invalid", 1, true);
+        result.expectTrue(broker->getRetainTree().size() == 1, "invalid internal publication cannot be retained");
+    }
+    return result.processResult();
+}

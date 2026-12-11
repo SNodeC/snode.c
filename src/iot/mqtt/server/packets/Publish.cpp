@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/packets/Publish.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -64,12 +65,12 @@ namespace iot::mqtt::server::packets {
 
         switch (state) {
             case 0: // V-Header
-                consumed += topic.deserialize(mqttContext);
-                if (!topic.isComplete()) {
+                consumed += topic.deserializeUtf8(mqttContext, error);
+                if (error || !topic.isComplete()) {
                     break;
                 }
 
-                if (topic.size() == 0) {
+                if (!isValidTopicName(getTopic())) {
                     error = true;
                     break;
                 }

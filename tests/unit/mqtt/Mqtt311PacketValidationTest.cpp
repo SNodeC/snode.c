@@ -1,5 +1,6 @@
 #include "iot/mqtt/Mqtt.h"
 #include "iot/mqtt/MqttContext.h"
+#include "iot/mqtt/client/packets/Publish.h"
 #include "iot/mqtt/server/packets/Connect.h"
 #include "iot/mqtt/server/packets/Publish.h"
 #include "iot/mqtt/server/packets/Pubrel.h"
@@ -112,14 +113,14 @@ namespace {
     }
 
     template <typename Packet>
-    bool deserializePacket(Packet& packet, const std::vector<char>& data) {
+    bool deserializePacket(Packet& packet, const std::vector<char>& data, bool expectError = false) {
         BufferContext context(data);
         while (!packet.isComplete() && !packet.isError()) {
             if (packet.deserialize(&context) == 0) {
                 break;
             }
         }
-        return packet.isComplete() && !packet.isError();
+        return expectError ? packet.isError() : packet.isComplete() && !packet.isError();
     }
 
 } // namespace
@@ -159,6 +160,83 @@ int main() {
         result.expectEqual(0x03, connect.getConnectFlags(), "CONNECT reserved flag remains visible");
     }
 
+    for (bool hasWill : {false, true}) {
+        iot::mqtt::packets::Connect outbound("client", 0, true, hasWill ? "will" : "", "", 2, true, "", "", false);
+        const auto data = static_cast<const iot::mqtt::ControlPacket&>(outbound).serializeVP();
+        iot::mqtt::server::packets::Connect received(data.size(), 0);
+        result.expectTrue(deserializePacket(received, data) && received.getWillFlag() == hasWill && received.getWillRetain() == hasWill &&
+                              received.getWillQoS() == (hasWill ? 2 : 0) && received.getWillMessage().empty(),
+                          "will topic controls will flags and permits an empty payload");
+    }
+    for (const std::string filter : {"sport#", "a+/b", "", "a/#/b", "a/+b"}) {
+        const auto data = subscribeVp({{filter, 1}});
+        iot::mqtt::server::packets::Subscribe subscribe(data.size(), 2);
+        result.expectTrue(deserializePacket(subscribe, data, true), "invalid SUBSCRIBE filter reports packet error");
+        std::vector<char> remove{0, 1};
+        appendString(remove, filter);
+        iot::mqtt::server::packets::Unsubscribe unsubscribe(remove.size(), 2);
+        result.expectTrue(deserializePacket(unsubscribe, remove, true), "invalid UNSUBSCRIBE filter reports packet error");
+    }
+    {
+        auto data = connectVp(4, 6);
+        appendString(data, "will/#");
+        appendString(data, "");
+        iot::mqtt::server::packets::Connect connect(data.size(), 0);
+        result.expectTrue(deserializePacket(connect, data, true), "wildcard will topic reports packet error");
+    }
+    for (const std::string invalid : {std::string("\xc0\x80"),
+                                      std::string("\xed\xa0\x80"),
+                                      std::string("a\0b", 3),
+                                      std::string("\xe0\x80\x80"),
+                                      std::string("\xf0\x80\x80\x80"),
+                                      std::string("\xf4\x90\x80\x80"),
+                                      std::string("\xe2\x82"),
+                                      std::string("\x80"),
+                                      std::string("\xc2x")}) {
+        const auto data = publishVp(invalid, "payload");
+        iot::mqtt::server::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data, true), "invalid UTF-8 topic reports packet error");
+    }
+    {
+        const std::string binary("\0\xff", 2);
+        auto data = connectVp(4, 0xc6);
+        appendString(data, "topic");
+        appendString(data, binary);
+        appendString(data, "user");
+        appendString(data, binary);
+        iot::mqtt::server::packets::Connect connect(data.size(), 0);
+        result.expectTrue(deserializePacket(connect, data) && connect.getWillMessage() == binary && connect.getPassword() == binary,
+                          "will message and password preserve arbitrary bytes");
+    }
+    {
+        const std::string invalid("\0", 1);
+        for (int field = 0; field < 4; ++field) {
+            std::vector<char> data;
+            appendString(data, field == 0 ? invalid : "MQTT");
+            data.insert(data.end(), {4, static_cast<char>(0x86), 0, 0});
+            appendString(data, field == 1 ? invalid : "id");
+            appendString(data, field == 2 ? invalid : "topic");
+            appendString(data, "");
+            appendString(data, field == 3 ? invalid : "user");
+            iot::mqtt::server::packets::Connect connect(data.size(), 0);
+            result.expectTrue(deserializePacket(connect, data, true), "invalid UTF-8 in each CONNECT text field reports an error");
+        }
+        const auto data = publishVp(invalid, "payload");
+        iot::mqtt::client::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data, true), "client rejects invalid UTF-8 in the publication topic");
+        const auto sub = subscribeVp({{invalid, 1}});
+        iot::mqtt::server::packets::Subscribe subscribe(sub.size(), 2);
+        result.expectTrue(deserializePacket(subscribe, sub, true), "SUBSCRIBE rejects invalid UTF-8 in the filter");
+        std::vector<char> unsub{0, 1};
+        appendString(unsub, invalid);
+        iot::mqtt::server::packets::Unsubscribe unsubscribe(unsub.size(), 2);
+        result.expectTrue(deserializePacket(unsubscribe, unsub, true), "UNSUBSCRIBE rejects invalid UTF-8 in the filter");
+    }
+    for (const std::string valid : {"\x01", "\xc2\x80", "\xe0\xa0\x80", "\xef\xbf\xbf", "\xf4\x8f\xbf\xbf"}) {
+        const auto data = publishVp(valid, "payload");
+        iot::mqtt::server::packets::Publish publish(data.size(), 0);
+        result.expectTrue(deserializePacket(publish, data), "well-formed UTF-8 including optional controls and noncharacters parses");
+    }
     for (uint8_t qos = 0; qos <= 2; ++qos) {
         const auto data = subscribeVp({{"a/b", qos}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);
@@ -167,12 +245,12 @@ int main() {
     for (uint8_t qos : {uint8_t{0x03}, uint8_t{0x08}, uint8_t{0x0c}, uint8_t{0x80}}) {
         const auto data = subscribeVp({{"a/b", qos}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(subscribe, data), "SUBSCRIBE invalid QoS/options rejected");
+        result.expectTrue(deserializePacket(subscribe, data, true), "SUBSCRIBE invalid QoS/options rejected");
     }
     {
-        const auto data = subscribeVp({{"a/b", 0}, {"c/d", 0x80}});
+        const auto data = subscribeVp({{"a/b", 0}, {"c/d", 0x80}, {"e/f", 1}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(subscribe, data), "SUBSCRIBE rejects invalid QoS on second topic");
+        result.expectTrue(deserializePacket(subscribe, data, true), "SUBSCRIBE rejects invalid QoS on second topic");
     }
     {
         iot::mqtt::server::packets::Subscribe subscribe(5, 0x00);
@@ -208,12 +286,12 @@ int main() {
     {
         const auto data = publishVp("a/b", "payload", true, 0);
         iot::mqtt::server::packets::Publish publish(data.size(), 0x02);
-        result.expectTrue(!deserializePacket(publish, data), "PUBLISH QoS1 packet id zero rejected");
+        result.expectTrue(deserializePacket(publish, data, true), "PUBLISH QoS1 packet id zero rejected");
     }
     {
         const auto data = publishVp("", "payload");
         iot::mqtt::server::packets::Publish publish(data.size(), 0x00);
-        result.expectTrue(!deserializePacket(publish, data), "PUBLISH empty topic rejected");
+        result.expectTrue(deserializePacket(publish, data, true), "PUBLISH empty topic rejected");
     }
     {
         const auto data = publishVp("a/b", std::string(70000, 'x'));

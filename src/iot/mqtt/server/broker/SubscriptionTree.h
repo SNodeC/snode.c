@@ -68,8 +68,6 @@ namespace iot::mqtt::server::broker {
     public:
         explicit SubscriptionTree(iot::mqtt::server::broker::Broker* broker);
 
-        void appear(const std::string& clientId);
-
         bool subscribe(const std::string& topic, const std::string& clientId, uint8_t qoS);
 
         void publish(Message&& message);
@@ -90,13 +88,11 @@ namespace iot::mqtt::server::broker {
         public:
             explicit TopicLevel(iot::mqtt::server::broker::Broker* broker, const std::string& topicLevel);
 
-            void appear(const std::string& clientId, const std::string& topic);
+            void subscribe(const std::string& clientId, uint8_t qoS, std::optional<std::string_view> topic);
 
-            bool subscribe(const std::string& clientId, uint8_t qoS, std::string_view topic);
+            void publish(Message& message, std::optional<std::string_view> topic, bool root = false);
 
-            void publish(Message& message, std::string_view topic);
-
-            bool unsubscribe(const std::string& clientId, std::string_view topic);
+            bool unsubscribe(const std::string& clientId, std::optional<std::string_view> topic);
             bool unsubscribe(const std::string& clientId);
 
             std::list<std::string> getSubscriptions(const std::string& clientId) const;

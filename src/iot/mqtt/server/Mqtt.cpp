@@ -114,50 +114,54 @@ namespace iot::mqtt::server {
     iot::mqtt::ControlPacketDeserializer* Mqtt::createControlPacketDeserializer(iot::mqtt::FixedHeader& fixedHeader) const {
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr; // NOLINT
 
-        switch (fixedHeader.getType()) {
-            case MQTT_CONNECT:
+        if (fixedHeader.getType() == MQTT_CONNECT) {
+            // sessionActive and sessionWasRejected carry the CONNECT handshake state.
+            if (!sessionActive && !sessionWasRejected) {
                 controlPacketDeserializer =
                     new iot::mqtt::server::packets::Connect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBLISH:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBACK:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREC:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREL:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBCOMP:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_SUBSCRIBE:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Subscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_UNSUBSCRIBE:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Unsubscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PINGREQ:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pingreq(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_DISCONNECT:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Disconnect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            default:
-                controlPacketDeserializer = nullptr;
-                break;
+            }
+        } else if (sessionActive && Super::session != nullptr) {
+            switch (fixedHeader.getType()) {
+                case MQTT_PUBLISH:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBACK:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREC:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREL:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBCOMP:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_SUBSCRIBE:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Subscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_UNSUBSCRIBE:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Unsubscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PINGREQ:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pingreq(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_DISCONNECT:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Disconnect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                default:
+                    controlPacketDeserializer = nullptr;
+                    break;
+            }
         }
 
         return controlPacketDeserializer;
@@ -167,19 +171,15 @@ namespace iot::mqtt::server {
         static_cast<iot::mqtt::server::ControlPacketDeserializer*>(controlPacketDeserializer)->deliverPacket(this); // NOLINT
     }
 
-    bool Mqtt::initSession(const utils::Timeval& keepAlive) {
-        bool success = true;
+    void Mqtt::initSession(const utils::Timeval& keepAlive) {
         const auto log = serverLog(*this);
 
-        if (broker->hasActiveSession(clientId)) {
-            log.error() << "Existing session found for ClientId = " << clientId;
-            log.error() << "closing";
-            sendConnack(MQTT_CONNACK_IDENTIFIERREJECTED, 0);
+        if (Mqtt* owner = broker->getSessionOwner(clientId)) {
+            owner->releaseSession(serverLog(*owner), {});
+            owner->mqttContext->close();
+        }
 
-            willFlag = false;
-            sessionRejected(clientId);
-            success = false;
-        } else if (broker->hasRetainedSession(clientId)) {
+        if (broker->hasRetainedSession(clientId)) {
             log.info() << "Retained session found for ClientId = " << clientId;
             if (cleanSession) {
                 log.debug() << "New SessionId = " << this;
@@ -205,8 +205,6 @@ namespace iot::mqtt::server {
             initSession(broker->newSession(clientId, this), keepAlive);
             sessionEstablished(false);
         }
-
-        return success;
     }
 
     void Mqtt::releaseSession(logger::BoundaryLogger log, std::string_view prefix) {
@@ -220,6 +218,7 @@ namespace iot::mqtt::server {
                 log.debug() << prefix << "SessionId = " << this;
                 broker->retainSession(clientId);
             }
+            session = nullptr;
         }
     }
 
@@ -323,11 +322,8 @@ namespace iot::mqtt::server {
             willFlag = connect.getWillFlag();
             cleanSession = connect.getCleanSession();
 
-            if (initSession(keepAlive)) {
-                onConnect(connect);
-            } else {
-                mqttContext->close();
-            }
+            initSession(keepAlive);
+            onConnect(connect);
         }
     }
 

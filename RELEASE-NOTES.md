@@ -1,3 +1,10 @@
+# Unreleased
+
+## MQTT 3.1.1 conformance
+
+- Topic matching now preserves empty levels. Older subscription stores recorded `sport/` and `sport` as the same filter. Clients that need the trailing empty level must resubscribe to `sport/` after upgrading.
+- The session store now writes pending PUBREL packets under `pubrel_map`, including their replay order. Existing stores using `pubrel_packetidentifier_set` still load in their recorded order.
+
 # SNode.C v5.0.1
 
 Move-assigning a timer detaches the previous receiver before attaching its replacement. A handle can now cancel the replacement after the event loop destroys the old receiver. Existing binaries can use this patch without recompiling or relinking. [#366](https://github.com/SNodeC/snode.c/pull/366)

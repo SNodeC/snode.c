@@ -45,6 +45,7 @@
 #include "iot/mqtt/server/broker/SubscriptionTree.h"
 
 #include "iot/mqtt/SemanticLog.h"
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/broker/Broker.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -73,40 +74,33 @@ namespace iot::mqtt::server::broker {
         return *log_;
     }
 
-    void SubscriptionTree::appear(const std::string& clientId) {
-        head.appear(clientId, "");
-    }
-
     bool SubscriptionTree::subscribe(const std::string& topic, const std::string& clientId, uint8_t qoS) {
         bool success = false;
 
-        auto hashCount = std::ranges::count(topic, '#');
-        if (!topic.empty() && (hashCount == 0 || (hashCount == 1 && topic.ends_with('#')))) {
+        if (isValidTopicFilter(topic)) {
             head.subscribe(clientId, qoS, topic);
 
             success = true;
         } else {
-            log().error() << "Subscribe: Wrong '#' placement: " << topic;
+            log().error() << "Subscribe: Invalid topic: " << topic;
         }
 
         return success;
     }
 
     void SubscriptionTree::publish(Message&& message) {
-        auto hashCount = std::ranges::count(message.getTopic(), '#');
-        if (!message.getTopic().empty() && (hashCount == 0 || (hashCount == 1 && message.getTopic().ends_with('#')))) {
-            head.publish(message, message.getTopic());
+        if (isValidTopicName(message.getTopic())) {
+            head.publish(message, message.getTopic(), true);
         } else {
-            log().error() << "Publish: Wrong '#' placement: " << message.getTopic();
+            log().error() << "Publish: Invalid topic: " << message.getTopic();
         }
     }
 
     void SubscriptionTree::unsubscribe(const std::string& topic, const std::string& clientId) {
-        auto hashCount = std::ranges::count(topic, '#');
-        if (!topic.empty() && (hashCount == 0 || (hashCount == 1 && topic.ends_with('#')))) {
+        if (isValidTopicFilter(topic)) {
             head.unsubscribe(clientId, topic);
         } else {
-            log().error() << "Unsubscribe: Wrong '#' placement: " << topic;
+            log().error() << "Unsubscribe: Invalid topic: " << topic;
         }
     }
 
@@ -150,110 +144,53 @@ namespace iot::mqtt::server::broker {
         return *log_;
     }
 
-    void SubscriptionTree::TopicLevel::appear(const std::string& clientId, const std::string& topic) {
-        if (clientIds.contains(clientId)) {
-            broker->appear(clientId, topic, clientIds[clientId]);
-        }
-
-        for (auto& [topicLevel, subscription] : topicLevels) {
-            subscription.appear(clientId, std::string(topic).append(topic.empty() ? "" : "/").append(topicLevel));
-        }
-    }
-
-    bool SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::string_view topic) {
-        if (topic.empty()) {
+    void SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::optional<std::string_view> topic) {
+        if (topic) {
+            const std::string level(takeTopicLevel(topic));
+            topicLevels.try_emplace(level, broker, level).first->second.subscribe(clientId, qoS, topic);
+        } else {
             log().info() << "Subscribe";
             log().info() << "ClientId: " << clientId;
-
             clientIds[clientId] = qoS;
-        } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
-
-            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
-
-            const auto& [it, inserted] = topicLevels.insert({topicLevel, SubscriptionTree::TopicLevel(broker, topicLevel)});
-
-            if (!it->second.subscribe(clientId, qoS, topic)) {
-                log().debug() << "Erase topic: " << topicLevel << " /" << topic;
-
-                topicLevels.erase(it);
-            } else {
-                log().info() << "Topic: " << topicLevel << " /" << topic;
-            }
         }
-
-        return !topicLevels.empty() || !clientIds.empty();
     }
 
-    void SubscriptionTree::TopicLevel::publish(Message& message, std::string_view topic) {
-        const auto& log = this->log();
-        if (topic.empty()) {
+    void SubscriptionTree::TopicLevel::publish(Message& message, std::optional<std::string_view> topic, bool root) {
+        const bool matchWildcard = !root || !message.getTopic().starts_with('$');
+        if (topic) {
+            const std::string level(takeTopicLevel(topic));
+            if (const auto exact = topicLevels.find(level); exact != topicLevels.end()) {
+                exact->second.publish(message, topic);
+            }
+            if (const auto plus = topicLevels.find("+"); matchWildcard && plus != topicLevels.end()) {
+                plus->second.publish(message, topic);
+            }
+        } else {
+            const auto& log = this->log();
             log.info() << "Found match:";
-            log.info() << "Topic: '" << message.getTopic() << "';";
+            log.info() << "Topic: '" << message.getTopic() << "'";
             log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-
-            log.info() << "Distribute PUBLISH for match ...";
-            for (auto& [clientId, clientQoS] : clientIds) {
-                broker->sendPublish(clientId, message, clientQoS, false);
+            for (const auto& [clientId, qoS] : clientIds) {
+                broker->sendPublish(clientId, message, qoS, false);
             }
-            log.info() << "... distributing PUBLISH for match completed";
-
-            const auto nextHashLevel = topicLevels.find("#");
-            if (nextHashLevel != topicLevels.end()) {
-                log.info() << "Found parent match:";
-                log.info() << "Topic: '" << message.getTopic() << "'";
-                log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-
-                log.info() << "Distribute PUBLISH for match ...";
-                for (auto& [clientId, clientQoS] : nextHashLevel->second.clientIds) {
-                    broker->sendPublish(clientId, message, clientQoS, false);
-                }
-                log.info() << "... distributing PUBLISH for match completed";
-            }
-        } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
-
-            topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
-
-            auto foundNode = topicLevels.find(topicLevel);
-            if (foundNode != topicLevels.end()) {
-                foundNode->second.publish(message, topic);
-            }
-
-            foundNode = topicLevels.find("+");
-            if (foundNode != topicLevels.end()) {
-                foundNode->second.publish(message, topic);
-            }
-
-            foundNode = topicLevels.find("#");
-            if (foundNode != topicLevels.end()) {
-                log.info() << "Found match:";
-                log.info() << "Topic: '" << message.getTopic() << "'";
-                log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-
-                log.info() << "Distribute PUBLISH for match '" << message.getTopic() << "' ...";
-                for (auto& [clientId, clientQoS] : foundNode->second.clientIds) {
-                    broker->sendPublish(clientId, message, clientQoS, false);
-                }
-                log.info() << "... distributing PUBLISH for match completed";
-            }
+        }
+        if (const auto hash = topicLevels.find("#"); matchWildcard && hash != topicLevels.end()) {
+            hash->second.publish(message, std::nullopt);
         }
     }
 
-    bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId, std::string_view topic) {
-        if (topic.empty()) {
+    bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId, std::optional<std::string_view> topic) {
+        if (!topic) {
             if (clientIds.erase(clientId) != 0) {
                 log().info() << "Unsubscribe";
                 log().info() << "ClientId: " << clientId;
                 log().info() << "Topic: " << topicLevel;
             }
         } else {
-            const std::string topicLevel(topic.substr(0, topic.find('/')));
+            const std::string topicLevel(takeTopicLevel(topic));
 
             auto&& it = topicLevels.find(topicLevel);
             if (it != topicLevels.end()) {
-                topic.remove_prefix(std::min(topic.size(), topicLevel.size() + 1));
-
                 if (it->second.unsubscribe(clientId, topic)) {
                     log().debug() << "Erase Topic: " << it->first;
 
