@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "MqttTestConnection.h"
+#include "core/EventLoop.h"
+#include "core/EventMultiplexer.h"
+#include "core/TimerEventPublisher.h"
 #include "iot/mqtt/client/Mqtt.h"
 #include "iot/mqtt/packets/Connack.h"
 #include "iot/mqtt/packets/Puback.h"
@@ -37,6 +40,10 @@ int main() {
     for (uint8_t code : {0, 2}) {
         BufferContext context(new client::Mqtt("client", "first", 0, ""), socket, packets::Connack(code, 0).serialize());
         context.process();
+        if (code == 0) {
+            result.expectTrue(!context.closed && core::EventLoop::instance().getEventMultiplexer().getTimerEventPublisher().empty(),
+                              "accepted zero keepalive leaves the timer publisher empty");
+        }
         context.receive(packets::Connack(0, 0).serialize());
         result.expectTrue(context.closed, "client closes on repeated CONNACK");
     }

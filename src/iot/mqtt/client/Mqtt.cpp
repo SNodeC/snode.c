@@ -237,11 +237,13 @@ namespace iot::mqtt::client {
             initSession(&session, keepAlive);
             sessionEstablished(connack.getSessionPresent());
 
-            pingTimer = core::timer::Timer::intervalTimer(
-                [this]() {
-                    sendPingreq();
-                },
-                keepAlive);
+            if (keepAlive > 0) {
+                pingTimer = core::timer::Timer::intervalTimer(
+                    [this]() {
+                        sendPingreq();
+                    },
+                    keepAlive);
+            }
 
             onConnack(connack);
         }
