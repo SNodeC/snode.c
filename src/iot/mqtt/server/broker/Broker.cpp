@@ -199,10 +199,6 @@ namespace iot::mqtt::server::broker {
         return session != sessionStore.end() ? session->second.getOwner() : nullptr;
     }
 
-    bool Broker::hasActiveSession(const std::string& clientId) {
-        return getSessionOwner(clientId) != nullptr;
-    }
-
     bool Broker::hasRetainedSession(const std::string& clientId) {
         return hasSession(clientId) && !sessionStore[clientId].isActive();
     }

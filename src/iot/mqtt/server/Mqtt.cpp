@@ -115,6 +115,7 @@ namespace iot::mqtt::server {
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr; // NOLINT
 
         if (fixedHeader.getType() == MQTT_CONNECT) {
+            // sessionActive and sessionWasRejected carry the CONNECT handshake state.
             if (!sessionActive && !sessionWasRejected) {
                 controlPacketDeserializer =
                     new iot::mqtt::server::packets::Connect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());

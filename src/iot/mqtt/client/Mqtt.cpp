@@ -170,6 +170,7 @@ namespace iot::mqtt::client {
         iot::mqtt::ControlPacketDeserializer* currentPacket = nullptr; // NOLINT
 
         if (fixedHeader.getType() == MQTT_CONNACK) {
+            // sessionActive and sessionWasRejected carry the CONNACK handshake state.
             if (!sessionActive && !sessionWasRejected) {
                 currentPacket = new iot::mqtt::client::packets::Connack(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
             }
@@ -311,8 +312,9 @@ namespace iot::mqtt::client {
                            const std::string& username,
                            const std::string& password,
                            bool loopPrevention) const { // Client
-        if (willQoS > 2 || (!password.empty() && username.empty())) {
-            clientLog(*this).error() << "Invalid CONNECT will QoS or credentials";
+        const bool invalidWill = willTopic.empty() ? !willMessage.empty() : willQoS > 2;
+        if (invalidWill || (!password.empty() && username.empty())) {
+            clientLog(*this).error() << "Invalid CONNECT will or credentials";
             mqttContext->close();
         } else {
             clientLog(*this).info() << "CONNECT send: client=" << clientId;

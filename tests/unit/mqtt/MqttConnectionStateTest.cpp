@@ -23,10 +23,11 @@ int main() {
         result.expectTrue(context.closed && context.output.empty(), "server closes before acknowledging a packet preceding CONNECT");
     }
     {
-        BufferContext context(new server::Mqtt("server", broker), socket, connectPacket("first", true));
+        auto* owner = new server::Mqtt("server", broker);
+        BufferContext context(owner, socket, connectPacket("first", true));
         context.process();
         const auto accepted = packets::Connack(0, 0).serialize();
-        result.expectTrue(context.output == accepted && broker->hasActiveSession("first"), "first CONNECT establishes the session");
+        result.expectTrue(context.output == accepted && broker->getSessionOwner("first") == owner, "first CONNECT establishes the session");
         context.receive(connectPacket("second", true));
         result.expectTrue(context.closed && context.output == accepted && !broker->hasSession("second"),
                           "second CONNECT closes without another CONNACK or session");
@@ -52,6 +53,20 @@ int main() {
         BufferContext context(client, socket, {});
         client->sendConnect(true, "will", "", invalidQoS ? 3 : 1, false, "", invalidQoS ? "" : "password");
         result.expectTrue(context.closed && context.output.empty(), "invalid client CONNECT closes without writing");
+    }
+    {
+        auto* client = new client::Mqtt("client", "first", 0, "");
+        BufferContext context(client, socket, {});
+        client->sendConnect(true, "", "", 3, true, "", "");
+        result.expectTrue(!context.closed && context.output == connectPacket("first", true),
+                          "CONNECT without a will ignores will QoS and retain");
+    }
+    {
+        auto* client = new client::Mqtt("client", "first", 0, "");
+        BufferContext context(client, socket, {});
+        client->sendConnect(true, "", "payload", 1, false, "", "");
+        result.expectTrue(context.closed && context.output.empty(),
+                          "a will message without a topic closes the connection without writing CONNECT");
     }
     return result.processResult();
 }
