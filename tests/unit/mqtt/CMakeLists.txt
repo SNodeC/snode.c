@@ -34,3 +34,8 @@ set_tests_properties(
     MqttOwnershipTest PROPERTIES LABELS "unit;mqtt;ownership;retained" TIMEOUT
                                  5
 )
+
+snodec_add_test(MqttConnectionStateTest MqttConnectionStateTest.cpp)
+target_include_directories(MqttConnectionStateTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(MqttConnectionStateTest PRIVATE snodec-test-support snodec::mqtt-server snodec::mqtt-client)
+set_tests_properties(MqttConnectionStateTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)

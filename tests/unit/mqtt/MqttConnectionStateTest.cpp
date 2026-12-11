@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
+#include "MqttTestConnection.h"
+#include "iot/mqtt/client/Mqtt.h"
+#include "iot/mqtt/packets/Connack.h"
+#include "iot/mqtt/packets/Puback.h"
+#include "iot/mqtt/packets/Publish.h"
+#include "iot/mqtt/server/Mqtt.h"
+#include "iot/mqtt/server/broker/Broker.h"
+#include "tests/support/TestResult.h"
+
+int main() {
+    using namespace tests::mqtt;
+    using namespace iot::mqtt;
+    tests::support::TestResult result;
+    FakeSocketConnection socket(1, "mqtt");
+    auto broker = std::make_shared<server::broker::Broker>(2, "");
+    for (const auto& packet : {packets::Puback(1).serialize(), packets::Publish(1, "topic", "", 2, false, false).serialize()}) {
+        BufferContext context(new server::Mqtt("server", broker), socket, packet);
+        context.process();
+        result.expectTrue(context.closed && context.output.empty(), "server closes before acknowledging a packet preceding CONNECT");
+    }
+    {
+        BufferContext context(new server::Mqtt("server", broker), socket, connectPacket("first", true));
+        context.process();
+        const auto accepted = packets::Connack(0, 0).serialize();
+        result.expectTrue(context.output == accepted && broker->hasActiveSession("first"), "first CONNECT establishes the session");
+        context.receive(connectPacket("second", true));
+        result.expectTrue(context.closed && context.output == accepted && !broker->hasSession("second"),
+                          "second CONNECT closes without another CONNACK or session");
+    }
+    result.expectTrue(!broker->hasSession("first"), "closing releases the first clean session");
+    {
+        BufferContext context(new client::Mqtt("client", "first", 0, ""), socket, packets::Puback(1).serialize());
+        context.process();
+        result.expectTrue(context.closed && context.output.empty(), "client requires CONNACK first");
+    }
+    for (uint8_t code : {0, 2}) {
+        BufferContext context(new client::Mqtt("client", "first", 0, ""), socket, packets::Connack(code, 0).serialize());
+        context.process();
+        context.receive(packets::Connack(0, 0).serialize());
+        result.expectTrue(context.closed, "client closes on repeated CONNACK");
+    }
+    return result.processResult();
+}

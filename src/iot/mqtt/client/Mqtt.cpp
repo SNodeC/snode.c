@@ -169,37 +169,40 @@ namespace iot::mqtt::client {
     iot::mqtt::ControlPacketDeserializer* Mqtt::createControlPacketDeserializer(iot::mqtt::FixedHeader& fixedHeader) const {
         iot::mqtt::ControlPacketDeserializer* currentPacket = nullptr; // NOLINT
 
-        switch (fixedHeader.getType()) {
-            case MQTT_CONNACK:
+        if (fixedHeader.getType() == MQTT_CONNACK) {
+            if (!sessionActive && !sessionWasRejected) {
                 currentPacket = new iot::mqtt::client::packets::Connack(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBLISH:
-                currentPacket = new iot::mqtt::client::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBACK:
-                currentPacket = new iot::mqtt::client::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREC:
-                currentPacket = new iot::mqtt::client::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREL:
-                currentPacket = new iot::mqtt::client::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBCOMP:
-                currentPacket = new iot::mqtt::client::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_SUBACK:
-                currentPacket = new iot::mqtt::client::packets::Suback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_UNSUBACK:
-                currentPacket = new iot::mqtt::client::packets::Unsuback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PINGRESP:
-                currentPacket = new iot::mqtt::client::packets::Pingresp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            default:
-                currentPacket = nullptr;
-                break;
+            }
+        } else if (sessionActive && Super::session != nullptr) {
+            switch (fixedHeader.getType()) {
+                case MQTT_PUBLISH:
+                    currentPacket = new iot::mqtt::client::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBACK:
+                    currentPacket = new iot::mqtt::client::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREC:
+                    currentPacket = new iot::mqtt::client::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREL:
+                    currentPacket = new iot::mqtt::client::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBCOMP:
+                    currentPacket = new iot::mqtt::client::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_SUBACK:
+                    currentPacket = new iot::mqtt::client::packets::Suback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_UNSUBACK:
+                    currentPacket = new iot::mqtt::client::packets::Unsuback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PINGRESP:
+                    currentPacket = new iot::mqtt::client::packets::Pingresp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                default:
+                    currentPacket = nullptr;
+                    break;
+            }
         }
 
         return currentPacket;

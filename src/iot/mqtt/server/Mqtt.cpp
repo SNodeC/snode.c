@@ -114,50 +114,53 @@ namespace iot::mqtt::server {
     iot::mqtt::ControlPacketDeserializer* Mqtt::createControlPacketDeserializer(iot::mqtt::FixedHeader& fixedHeader) const {
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr; // NOLINT
 
-        switch (fixedHeader.getType()) {
-            case MQTT_CONNECT:
+        if (fixedHeader.getType() == MQTT_CONNECT) {
+            if (!sessionActive && !sessionWasRejected) {
                 controlPacketDeserializer =
                     new iot::mqtt::server::packets::Connect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBLISH:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBACK:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREC:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBREL:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PUBCOMP:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_SUBSCRIBE:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Subscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_UNSUBSCRIBE:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Unsubscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_PINGREQ:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Pingreq(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            case MQTT_DISCONNECT:
-                controlPacketDeserializer =
-                    new iot::mqtt::server::packets::Disconnect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
-                break;
-            default:
-                controlPacketDeserializer = nullptr;
-                break;
+            }
+        } else if (sessionActive && Super::session != nullptr) {
+            switch (fixedHeader.getType()) {
+                case MQTT_PUBLISH:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Publish(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBACK:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Puback(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREC:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubrec(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBREL:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubrel(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PUBCOMP:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pubcomp(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_SUBSCRIBE:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Subscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_UNSUBSCRIBE:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Unsubscribe(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_PINGREQ:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Pingreq(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                case MQTT_DISCONNECT:
+                    controlPacketDeserializer =
+                        new iot::mqtt::server::packets::Disconnect(fixedHeader.getRemainingLength(), fixedHeader.getFlags());
+                    break;
+                default:
+                    controlPacketDeserializer = nullptr;
+                    break;
+            }
         }
 
         return controlPacketDeserializer;
