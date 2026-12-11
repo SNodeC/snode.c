@@ -161,11 +161,27 @@ int main() {
 
     for (bool hasWill : {false, true}) {
         iot::mqtt::packets::Connect outbound("client", 0, true, hasWill ? "will" : "", "", 2, true, "", "", false);
-        const auto data = outbound.serializeVP();
+        const auto data = static_cast<const iot::mqtt::ControlPacket&>(outbound).serializeVP();
         iot::mqtt::server::packets::Connect received(data.size(), 0);
         result.expectTrue(deserializePacket(received, data) && received.getWillFlag() == hasWill && received.getWillRetain() == hasWill &&
                               received.getWillQoS() == (hasWill ? 2 : 0) && received.getWillMessage().empty(),
                           "will topic controls will flags and permits an empty payload");
+    }
+    for (const std::string filter : {"sport#", "a+/b", "", "a/#/b", "a/+b"}) {
+        const auto data = subscribeVp({{filter, 1}});
+        iot::mqtt::server::packets::Subscribe subscribe(data.size(), 2);
+        result.expectTrue(deserializePacket(subscribe, data, true), "invalid SUBSCRIBE filter reports packet error");
+        std::vector<char> remove{0, 1};
+        appendString(remove, filter);
+        iot::mqtt::server::packets::Unsubscribe unsubscribe(remove.size(), 2);
+        result.expectTrue(deserializePacket(unsubscribe, remove, true), "invalid UNSUBSCRIBE filter reports packet error");
+    }
+    {
+        auto data = connectVp(4, 6);
+        appendString(data, "will/#");
+        appendString(data, "");
+        iot::mqtt::server::packets::Connect connect(data.size(), 0);
+        result.expectTrue(deserializePacket(connect, data, true), "wildcard will topic reports packet error");
     }
     for (uint8_t qos = 0; qos <= 2; ++qos) {
         const auto data = subscribeVp({{"a/b", qos}});

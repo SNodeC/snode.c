@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/packets/Unsubscribe.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -73,6 +74,10 @@ namespace iot::mqtt::server::packets {
                 consumed += topic.deserialize(mqttContext);
 
                 if (!topic.isComplete()) {
+                    break;
+                }
+                if (!isValidTopicFilter(static_cast<std::string>(topic))) {
+                    error = true;
                     break;
                 }
 

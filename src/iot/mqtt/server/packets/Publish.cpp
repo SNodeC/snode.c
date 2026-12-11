@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/packets/Publish.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -69,7 +70,7 @@ namespace iot::mqtt::server::packets {
                     break;
                 }
 
-                if (topic.size() == 0) {
+                if (!isValidTopicName(getTopic())) {
                     error = true;
                     break;
                 }

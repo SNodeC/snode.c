@@ -86,22 +86,19 @@ namespace iot::mqtt::server::broker {
         public:
             explicit TopicLevel(iot::mqtt::server::broker::Broker* broker);
 
-            void retain(Message&& message, std::string_view topic);
-            bool release(std::string_view topic);
+            void retain(Message&& message, std::optional<std::string_view> topic);
+            bool release(std::optional<std::string_view> topic);
 
-            void appear(const std::string& clientId, std::string_view topic, uint8_t qoS);
+            void appear(const std::string& clientId, std::optional<std::string_view> topic, uint8_t qoS, bool root = false);
 
             std::list<std::pair<std::string, std::pair<std::string, uint8_t>>> getRetainTree() const;
 
-            TopicLevel& fromJson(const nlohmann::json& json);
             nlohmann::json toJson() const;
 
             void clear();
 
         private:
             const logger::BoundaryLogger& log() const;
-
-            void appear(const std::string& clientId, uint8_t clientQoS);
 
             std::list<std::pair<std::string, std::pair<std::string, uint8_t>>>
             getRetainTree(const std::string& absoluteParentTopicLevel) const;
@@ -116,6 +113,8 @@ namespace iot::mqtt::server::broker {
         };
 
         const logger::BoundaryLogger& log() const;
+
+        void restoreMessages(const nlohmann::json& node);
 
         TopicLevel head;
         mutable std::optional<logger::BoundaryLogger> log_;

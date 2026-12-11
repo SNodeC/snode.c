@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/packets/Connect.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -121,6 +122,10 @@ namespace iot::mqtt::server::packets {
                 if (willFlag) {
                     consumed += willTopic.deserialize(mqttContext);
                     if (!willTopic.isComplete()) {
+                        break;
+                    }
+                    if (!isValidTopicName(getWillTopic())) {
+                        error = true;
                         break;
                     }
                 }

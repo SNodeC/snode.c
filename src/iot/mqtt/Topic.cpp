@@ -47,6 +47,31 @@
 
 namespace iot::mqtt {
 
+    std::string_view takeTopicLevel(std::optional<std::string_view>& remaining) {
+        const auto separator = remaining->find('/');
+        const auto level = remaining->substr(0, separator);
+        if (separator == std::string_view::npos) {
+            remaining.reset();
+        } else {
+            remaining->remove_prefix(separator + 1);
+        }
+        return level;
+    }
+
+    bool isValidTopicName(std::string_view name) {
+        return !name.empty() && name.find_first_of("+#") == std::string_view::npos;
+    }
+
+    bool isValidTopicFilter(std::string_view filter) {
+        bool valid = !filter.empty();
+        std::optional<std::string_view> remaining(filter);
+        while (valid && remaining) {
+            const auto level = takeTopicLevel(remaining);
+            valid = level == "+" || (level == "#" && !remaining) || level.find_first_of("+#") == std::string_view::npos;
+        }
+        return valid;
+    }
+
     Topic::Topic(const std::string& name, uint8_t qoS)
         : name(name)
         , qoS(qoS) {
