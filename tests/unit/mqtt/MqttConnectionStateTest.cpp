@@ -40,5 +40,11 @@ int main() {
         context.receive(packets::Connack(0, 0).serialize());
         result.expectTrue(context.closed, "client closes on repeated CONNACK");
     }
+    for (bool invalidQoS : {false, true}) {
+        auto* client = new client::Mqtt("client", "first", 0, "");
+        BufferContext context(client, socket, {});
+        client->sendConnect(true, "will", "", invalidQoS ? 3 : 1, false, "", invalidQoS ? "" : "password");
+        result.expectTrue(context.closed && context.output.empty(), "invalid client CONNECT closes without writing");
+    }
     return result.processResult();
 }

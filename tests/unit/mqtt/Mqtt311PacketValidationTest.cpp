@@ -159,6 +159,14 @@ int main() {
         result.expectEqual(0x03, connect.getConnectFlags(), "CONNECT reserved flag remains visible");
     }
 
+    for (bool hasWill : {false, true}) {
+        iot::mqtt::packets::Connect outbound("client", 0, true, hasWill ? "will" : "", "", 2, true, "", "", false);
+        const auto data = outbound.serializeVP();
+        iot::mqtt::server::packets::Connect received(data.size(), 0);
+        result.expectTrue(deserializePacket(received, data) && received.getWillFlag() == hasWill && received.getWillRetain() == hasWill &&
+                              received.getWillQoS() == (hasWill ? 2 : 0) && received.getWillMessage().empty(),
+                          "will topic controls will flags and permits an empty payload");
+    }
     for (uint8_t qos = 0; qos <= 2; ++qos) {
         const auto data = subscribeVp({{"a/b", qos}});
         iot::mqtt::server::packets::Subscribe subscribe(data.size(), 0x02);

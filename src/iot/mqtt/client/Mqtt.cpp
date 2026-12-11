@@ -309,10 +309,15 @@ namespace iot::mqtt::client {
                            const std::string& username,
                            const std::string& password,
                            bool loopPrevention) const { // Client
-        clientLog(*this).info() << "CONNECT send: client=" << clientId;
+        if (willQoS > 2 || (!password.empty() && username.empty())) {
+            clientLog(*this).error() << "Invalid CONNECT will QoS or credentials";
+            mqttContext->close();
+        } else {
+            clientLog(*this).info() << "CONNECT send: client=" << clientId;
 
-        send(iot::mqtt::packets::Connect(
-            clientId, keepAlive, cleanSession, willTopic, willMessage, willQoS, willRetain, username, password, loopPrevention));
+            send(iot::mqtt::packets::Connect(
+                clientId, keepAlive, cleanSession, willTopic, willMessage, willQoS, willRetain, username, password, loopPrevention));
+        }
     }
 
     void Mqtt::sendSubscribe(const std::list<iot::mqtt::Topic>& topics) const { // Client
