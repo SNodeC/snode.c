@@ -49,3 +49,8 @@ snodec_add_test(MqttSessionTakeoverTest MqttSessionTakeoverTest.cpp)
 target_include_directories(MqttSessionTakeoverTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(MqttSessionTakeoverTest PRIVATE snodec-test-support snodec::mqtt-server)
 set_tests_properties(MqttSessionTakeoverTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)
+
+snodec_add_test(MqttSessionResumeTest MqttSessionResumeTest.cpp)
+target_include_directories(MqttSessionResumeTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(MqttSessionResumeTest PRIVATE snodec-test-support snodec::mqtt-server)
+set_tests_properties(MqttSessionResumeTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10)

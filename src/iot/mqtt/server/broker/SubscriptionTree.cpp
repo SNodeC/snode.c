@@ -73,10 +73,6 @@ namespace iot::mqtt::server::broker {
         return *log_;
     }
 
-    void SubscriptionTree::appear(const std::string& clientId) {
-        head.appear(clientId, "");
-    }
-
     bool SubscriptionTree::subscribe(const std::string& topic, const std::string& clientId, uint8_t qoS) {
         bool success = false;
 
@@ -148,16 +144,6 @@ namespace iot::mqtt::server::broker {
             log_.emplace(iot::mqtt::semantic::mqttBrokerLog());
         }
         return *log_;
-    }
-
-    void SubscriptionTree::TopicLevel::appear(const std::string& clientId, const std::string& topic) {
-        if (clientIds.contains(clientId)) {
-            broker->appear(clientId, topic, clientIds[clientId]);
-        }
-
-        for (auto& [topicLevel, subscription] : topicLevels) {
-            subscription.appear(clientId, std::string(topic).append(topic.empty() ? "" : "/").append(topicLevel));
-        }
     }
 
     bool SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::string_view topic) {
