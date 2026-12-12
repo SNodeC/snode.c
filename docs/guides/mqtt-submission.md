@@ -1,11 +1,26 @@
 # MQTT 3.1.1 submissions
 
-After the session is established, inspect the result of a send in the event loop.
+Use the installed client component in a C++20 target.
+
+~~~cmake
+find_package(snodec CONFIG REQUIRED COMPONENTS mqtt-client)
+target_link_libraries(my-client PRIVATE snodec::mqtt-client)
+~~~
+
+Include `<iot/mqtt/client/Mqtt.h>` and `<iot/mqtt/Topic.h>`. Include the corresponding header under `iot/mqtt/packets/`, such as `<iot/mqtt/packets/Pubcomp.h>`, to inspect a callback packet. For the server role, use the `mqtt-server` component and `snodec::mqtt-server`. The two roles share `snodec::mqtt`.
+
+After the session is established, inspect the result of a send in a client subclass on the event loop. Here `pending` is the application's correlation table and `bytes` is a `std::string` that may contain arbitrary bytes.
 
 ~~~cpp
 const auto sent = sendPublish("room/value", bytes, 2, false);
 if (sent.status == Submission::Status::Pending) {
     pending.emplace(sent.packetIdentifier, "room/value");
+}
+~~~
+
+~~~cpp
+void onPubcomp(const iot::mqtt::packets::Pubcomp& packet) override {
+    pending.erase(packet.getPacketIdentifier());
 }
 ~~~
 

@@ -3,11 +3,17 @@
 ## MQTT 3.1.1 conformance
 
 - Rebuild MQTT consumers. `sendPublish`, `sendSubscribe` and `sendUnsubscribe` now return `Mqtt::Submission`. See [submission semantics](docs/guides/mqtt-submission.md). Custom MQTT contexts must return local admission from `bool send(const char*, std::size_t)`. The protected identifier generator is internal now.
+- A new virtual `onConnackRejected` callback reports negative broker return codes. The success callback remains acceptance-only. Both MQTT components now install the base headers required by their packet decoders.
 - `iot::mqtt::matchTopic(topic, filter)` applies the broker’s MQTT wildcard rules to one name and one filter. Malformed strings and invalid filters never match.
 - Client and server PUBLISH decoding now preserves binary payloads beyond 65,535 bytes and checks the topic and packet identifier against the declared Remaining Length.
 - Session and broker JSON stores preserve non-UTF-8 payloads using a Base64 object in the `message` field. Existing string records still load. Upgrade readers before saving binary payloads.
 - Topic matching now preserves empty levels. Older subscription stores recorded `sport/` and `sport` as the same filter. Clients that need the trailing empty level must resubscribe to `sport/` after upgrading.
 - The session store now writes pending PUBREL packets under `pubrel_map`, including their replay order. Existing stores using `pubrel_packetidentifier_set` still load in their recorded order.
+
+## MCP
+
+- Applications can [declare extension settings](docs/mcp/README.md#application-extensions), send negotiated notifications from a request context and receive them through the client extension handler. The 2025 binding uses the initialized channel and skips GET replay when an experimental extension is negotiated. The 2026 binding requires a live ordinary request.
+- An optional [resource access predicate](docs/mcp/README.md#resource-access) controls discovery, reads, subscription admission and each update. It disables resource list change notifications and legacy replay for GET streams and streamed resource reads. Without a predicate, resources remain shared. HTTP sessions now also require matching principal identity and claims.
 
 # SNode.C v5.0.1
 

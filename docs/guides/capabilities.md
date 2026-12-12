@@ -70,6 +70,8 @@ Use SSE for telemetry, progress and live status flowing from server to client. T
 
 The framework contains **MQTT 3.1.1** packet handling, client/server APIs, broker facilities and MQTT-over-WebSocket adapters. MQTT QoS, sessions, subscriptions, retained messages and will messages belong to this protocol layer. Applications choose their authentication, authorization, persistence and resource policies.
 
+See [MQTT submissions and acknowledgement correlation](mqtt-submission.md) for installed targets, identifier lifetime, broker rejection and topic matching.
+
 SNode.C is the library foundation; [MQTTSuite](https://github.com/SNodeC/mqttsuite#banner) supplies the broker, bridge, integrator, CLI and database-store executables. Neither this inventory nor MQTT 3.1.1 support implies MQTT 5 support.
 
 ## Data, configuration and operations
