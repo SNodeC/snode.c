@@ -45,6 +45,8 @@
 #include <core/socket/stream/SocketContextFactory.h>
 #include <core/socket/stream/SocketServer.h>
 #include <express/legacy/in/Server.h>
+#include <iot/mqtt/Topic.h>
+#include <iot/mqtt/client/Mqtt.h>
 #include <jsonrpc/JsonRpc.h>
 #include <jsonrpc/JsonRpcContext.h>
 #include <jsonrpc/SocketContext.h>
@@ -211,7 +213,14 @@ int main([[maybe_unused]] int argc, char* argv[]) {
     static_assert(std::is_same_v<decltype(std::declval<mcp::server::SocketContext&>().close()), void>);
     static_assert(sizeof(mcp::server::http::Router) >= sizeof(express::Router));
     mcp::server::Server server("installed-consumer", "test-version");
+    server.extension(mcp::ProtocolEra::PerRequest20260728, "org.example/clock", mcp::Json::object());
+    server.setResourceAccess([](const auto&, const std::string& uri) {
+        return !uri.empty();
+    });
     server.tool(std::make_shared<InstalledTool>());
+    iot::mqtt::client::Mqtt mqtt("installed", "client", 0, "");
+    const bool mqttReady = iot::mqtt::matchTopic("room/value", "room/+") &&
+                           mqtt.sendSubscribe({{"room/+", 1}}).status == iot::mqtt::Mqtt::Submission::Status::NotReady;
     server.resourceTemplate(std::make_shared<InstalledTemplate>());
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();
     const mcp::server::SocketContextFactory protocolFactory(server, *config);
@@ -230,7 +239,7 @@ int main([[maybe_unused]] int argc, char* argv[]) {
         });
         const int loop = core::SNodeC::start();
         ::close(pair[1]);
-        result = loop == 0 && attached == 1 && jsonrpcReady && mcpClientReady ? 0 : 1;
+        result = loop == 0 && attached == 1 && jsonrpcReady && mcpClientReady && mqttReady ? 0 : 1;
     }
 
     return result;

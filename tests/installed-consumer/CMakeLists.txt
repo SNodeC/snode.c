@@ -13,6 +13,7 @@ find_package(
                jsonrpc-client-websocket
                mcp
                mcp-client
+               mqtt-client
                mcp-client-http
                mcp-server
                mcp-server-http
@@ -36,6 +37,7 @@ target_link_libraries(
             snodec::jsonrpc-client-websocket
             snodec::mcp
             snodec::mcp-client
+            snodec::mqtt-client
             snodec::mcp-client-http
             snodec::mcp-server
             snodec::mcp-server-http
