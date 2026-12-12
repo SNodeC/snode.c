@@ -13,9 +13,12 @@
 #include "iot/mqtt/packets/Unsuback.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
+#include "log/Logger.h"
+#include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
 #include <filesystem>
+#include <string_view>
 #include <unistd.h>
 
 namespace {
@@ -186,5 +189,63 @@ int main() {
         result.expectTrue(context.ended && sender->sendUnsubscribe(names).status == Status::NotReady, "no submissions after DISCONNECT");
     }
     std::filesystem::remove(file);
+
+    {
+        using Capture = tests::support::SemanticLogCapture;
+        Capture capture("snodec-mqtt-submission");
+        logger::Logger::setLogLevel(6);
+        logger::LogManager::setGlobalLevel(logger::LogLevel::Trace);
+        logger::LogManager::setFormat(logger::LogManager::Format::Json);
+        logger::LogManager::freeze();
+
+        FakeSocketConnection socket(3, "diagnostics");
+        auto* sender = new Sender("sender", "id", 0, "");
+        BufferContext wire(sender, socket, {});
+        wire.receive(packets::Connack(0, 0).serialize());
+        sender->sendPublish("room/value", "data", 1, true);
+        wire.receive(packets::Puback(1).serialize());
+        sender->sendPublish("room/other", "", 2, false);
+        wire.receive(packets::Pubrec(2).serialize());
+        wire.receive(packets::Pubrec(2).serialize());
+        wire.receive(packets::Pubcomp(2).serialize());
+        sender->sendSubscribe({{"room/+", 1}, {"other", 0}});
+        wire.receive(packets::Suback(3, {1, 0x80}).serialize());
+        sender->sendUnsubscribe({"room/+"});
+        wire.receive(packets::Unsuback(4).serialize());
+        for (const auto& packet : {packets::Puback(0).serialize(),
+                                   packets::Pubrec(0).serialize(),
+                                   packets::Pubcomp(0).serialize(),
+                                   packets::Suback(0, {1}).serialize(),
+                                   packets::Unsuback(0).serialize()}) {
+            BufferContext invalid(new Sender("sender", "id", 0, ""), socket, {});
+            invalid.receive(packets::Connack(0, 0).serialize());
+            invalid.receive(packet);
+            result.expectTrue(invalid.closed, "missing acknowledgement identifier closes the connection");
+        }
+
+        const auto records = capture.finish();
+        const auto check = [&](std::string_view component, std::string_view message, std::string_view level, int count = 1) {
+            result.expectTrue(Capture::count(records, component, "diagnostics", message) == count &&
+                                  Capture::matchingIdentityAndLevel(records, component, "diagnostics", message, level),
+                              std::string(message));
+        };
+        check("iot.mqtt", "Topic: room/value", "debug");
+        check("iot.mqtt", "Message (4 bytes)", "trace");
+        check("iot.mqtt", "QoS: 1", "debug");
+        check("iot.mqtt", "PacketIdentifier: 1", "debug");
+        check("iot.mqtt", "DUP: ", "debug", 2);
+        check("iot.mqtt", "Retain: ", "debug", 2);
+        check("iot.mqtt", "PacketIdentifier: 0x0001", "debug");
+        check("iot.mqtt", "PacketIdentifier: 0x0002", "debug", 3);
+        check("iot.mqtt", "PackageIdentifier missing", "error", 3);
+        check("iot.mqtt.client", "PackageIdentifier missing", "error");
+        check("iot.mqtt.client", "PacketIdentifier missing", "error");
+        check("iot.mqtt.client", "SUBSCRIBE with qos=1 for room/+", "info");
+        check("iot.mqtt.client", "SUBSCRIBE with qos=0 for other", "info");
+        check("iot.mqtt.client", "PacketIdentifier: 0x0003", "debug");
+        check("iot.mqtt.client", "Return codes: 0x01 0x80", "debug");
+        check("iot.mqtt.client", "UNSUBSCRIBE from room/+", "info");
+        check("iot.mqtt.client", "PacketIdentifier: 0x0004", "debug");
+    }
     return result.processResult();
 }

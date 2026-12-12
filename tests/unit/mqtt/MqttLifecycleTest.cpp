@@ -123,6 +123,11 @@ int main() {
     result.expectTrue(matchingLevel(records, "mqtt session ended", "info"), "MQTT session end uses Info");
     result.expectTrue(matchingLevel(records, "mqtt session rejected", "debug"), "MQTT session rejection uses Debug");
 
+    for (const auto* message : {"send queued messages ...", "... done"}) {
+        const auto* record = findRecord(records, "iot.mqtt.session", message);
+        result.expectTrue(record && record->value("level", "") == "info", message);
+    }
+
     const nlohmann::json* commonDiagnostic = findRecord(records, "iot.mqtt", "Fixed Header: PacketType:");
     result.expectTrue(commonDiagnostic != nullptr, "common MQTT diagnostic is captured after connection binding");
     if (commonDiagnostic != nullptr) {

@@ -71,9 +71,11 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <sstream>
 
 // IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 
@@ -265,31 +267,56 @@ namespace iot::mqtt::client {
     }
 
     void Mqtt::_onSuback(const iot::mqtt::client::packets::Suback& suback) {
+        const auto log = clientLog(*this);
         const auto id = suback.getPacketIdentifier();
         if (id == 0) {
+            log.error() << "PackageIdentifier missing";
             mqttContext->close();
-        } else if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second != 0) {
+        } else {
+            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+
             const auto& codes = suback.getReturnCodes();
-            if (codes.size() != it->second || !std::ranges::all_of(codes, [](uint8_t code) {
-                    return code <= 2 || code == 0x80;
-                })) {
-                mqttContext->close();
-            } else {
-                subscriptions.erase(it);
-                released(id);
-                onSuback(suback);
+            if (log.enabled(logger::LogLevel::Debug)) {
+                std::ostringstream ss;
+                std::size_t i = 0;
+                for (const uint8_t returnCode : codes) {
+                    if (i != 0 && i % 8 == 0) {
+                        ss << "\n                                                       ";
+                    }
+                    ++i;
+                    ss << "0x" << std::hex << std::setfill('0') << std::setw(2) << static_cast<uint16_t>(returnCode) << " ";
+                }
+                log.debug() << "Return codes: " << ss.str();
+            }
+
+            if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second != 0) {
+                if (codes.size() != it->second || !std::ranges::all_of(codes, [](uint8_t code) {
+                        return code <= 2 || code == 0x80;
+                    })) {
+                    mqttContext->close();
+                } else {
+                    subscriptions.erase(it);
+                    released(id);
+                    onSuback(suback);
+                }
             }
         }
     }
 
     void Mqtt::_onUnsuback(const iot::mqtt::client::packets::Unsuback& unsuback) {
+        const auto log = clientLog(*this);
         const auto id = unsuback.getPacketIdentifier();
         if (id == 0) {
+            log.error() << "PacketIdentifier missing";
             mqttContext->close();
-        } else if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second == 0) {
-            subscriptions.erase(it);
-            released(id);
-            onUnsuback(unsuback);
+        } else {
+            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+
+            if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second == 0) {
+                subscriptions.erase(it);
+                released(id);
+                onUnsuback(unsuback);
+            }
         }
     }
 
@@ -330,6 +357,11 @@ namespace iot::mqtt::client {
         });
         auto result = prepare(valid);
         if (result.status == Submission::Status::Pending) {
+            const auto log = clientLog(*this);
+            for (const Topic& topic : topics) {
+                log.info() << "SUBSCRIBE with qos=" << static_cast<uint16_t>(topic.getQoS()) << " for " << topic.getName();
+            }
+
             if (send(iot::mqtt::packets::Subscribe(result.packetIdentifier, topics))) {
                 subscriptions.emplace(result.packetIdentifier, topics.size());
             } else {
@@ -347,6 +379,11 @@ namespace iot::mqtt::client {
         });
         auto result = prepare(valid);
         if (result.status == Submission::Status::Pending) {
+            const auto log = clientLog(*this);
+            for (const std::string& topic : topics) {
+                log.info() << "UNSUBSCRIBE from " << topic;
+            }
+
             if (send(iot::mqtt::packets::Unsubscribe(result.packetIdentifier, topics))) {
                 subscriptions.emplace(result.packetIdentifier, 0);
             } else {

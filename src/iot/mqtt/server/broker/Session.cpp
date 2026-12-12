@@ -114,9 +114,11 @@ namespace iot::mqtt::server::broker {
     }
 
     void Session::publishQueued() {
+        log().info() << "send queued messages ...";
         while (isActive() && !messageQueue.empty() && sendPublish(messageQueue.front(), messageQueue.front().getQoS(), false)) {
             messageQueue.pop_front();
         }
+        log().info() << "... done";
     }
 
     Session* Session::renew(iot::mqtt::server::Mqtt* mqtt) {

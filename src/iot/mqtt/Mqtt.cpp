@@ -276,9 +276,18 @@ namespace iot::mqtt {
             const auto id = result.packetIdentifier;
             if (!send(packets::Publish(id, topic, message, qoS, false, retain))) {
                 result = {Submission::Status::Rejected};
-            } else if (id != 0) {
-                session->outgoingPublishMap.try_emplace(
-                    id, session->nextSequence++, packets::Publish(id, topic, message, qoS, true, retain));
+            } else {
+                log().debug() << "Topic: " << topic;
+                log().hexDump(logger::LogLevel::Trace, "Message", message);
+                log().debug() << "QoS: " << static_cast<uint16_t>(qoS);
+                log().debug() << "PacketIdentifier: " << id;
+                log().debug() << "DUP: " << false;
+                log().debug() << "Retain: " << retain;
+
+                if (id != 0) {
+                    session->outgoingPublishMap.try_emplace(
+                        id, session->nextSequence++, packets::Publish(id, topic, message, qoS, true, retain));
+                }
             }
         }
         return result;
@@ -362,27 +371,37 @@ namespace iot::mqtt {
     void Mqtt::_onPuback(const packets::Puback& puback) {
         const auto id = puback.getPacketIdentifier();
         if (id == 0) {
+            log().error() << "PackageIdentifier missing";
             mqttContext->close();
-        } else if (auto it = session->outgoingPublishMap.find(id);
-                   it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 1) {
-            session->outgoingPublishMap.erase(it);
-            released(id);
-            onPuback(puback);
+        } else {
+            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+
+            if (auto it = session->outgoingPublishMap.find(id);
+                it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 1) {
+                session->outgoingPublishMap.erase(it);
+                released(id);
+                onPuback(puback);
+            }
         }
     }
 
     void Mqtt::_onPubrec(const packets::Pubrec& pubrec) {
         const auto id = pubrec.getPacketIdentifier();
         if (id == 0) {
+            log().error() << "PackageIdentifier missing";
             mqttContext->close();
-        } else if (session->pubrelSequence.contains(id)) {
-            sendPubrel(id);
-        } else if (auto it = session->outgoingPublishMap.find(id);
-                   it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 2) {
-            session->pubrelSequence.emplace(id, session->nextSequence++);
-            session->outgoingPublishMap.erase(it);
-            sendPubrel(id);
-            onPubrec(pubrec);
+        } else {
+            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+
+            if (session->pubrelSequence.contains(id)) {
+                sendPubrel(id);
+            } else if (auto it = session->outgoingPublishMap.find(id);
+                       it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 2) {
+                session->pubrelSequence.emplace(id, session->nextSequence++);
+                session->outgoingPublishMap.erase(it);
+                sendPubrel(id);
+                onPubrec(pubrec);
+            }
         }
     }
 
@@ -409,10 +428,15 @@ namespace iot::mqtt {
     void Mqtt::_onPubcomp(const packets::Pubcomp& pubcomp) {
         const auto id = pubcomp.getPacketIdentifier();
         if (id == 0) {
+            log().error() << "PackageIdentifier missing";
             mqttContext->close();
-        } else if (session->pubrelSequence.erase(id)) {
-            released(id);
-            onPubcomp(pubcomp);
+        } else {
+            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+
+            if (session->pubrelSequence.erase(id)) {
+                released(id);
+                onPubcomp(pubcomp);
+            }
         }
     }
 
