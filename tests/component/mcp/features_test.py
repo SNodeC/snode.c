@@ -330,6 +330,21 @@ def check_policy(executable, curl):
                         assert status == 410
                     if first['params']['uri'] != shared:
                         failures.append((modern, revoke, 'delivery', first))
+                    if revoke:
+                        call('fixture', 'tools/call', {'name': 'access', 'arguments': {'grant': True, 'publish': True}})
+                        assert 'result' in call('second', 'resources/read', {'uri': private})
+                        for _, stream in streams.values():
+                            assert [event(stream)['params']['uri'] for _ in range(2)] == [private, shared]
+                    if not modern:
+                        head = {'Authorization': 'Bearer second', 'Mcp-Session-Id': sessions['second'],
+                                'MCP-Protocol-Version': '2025-11-25', 'Accept': 'text/event-stream'}
+                        changed = dict(head, **{'X-Fixture-Scope': 'expired' if revoke else 'reduced'})
+                        assert server.curl(overrides=changed, method='DELETE')[0] == (401 if revoke else 404)
+                        if server.curl(overrides=head, method='DELETE')[0] != 404:
+                            failures.append(('stale session still active', changed['X-Fixture-Scope']))
+                        call('second', 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                                                      'clientInfo': {'name': 'reconnected', 'version': '1'}})
+                        assert 'result' in call('second', 'resources/subscribe', {'uri': shared})
                 finally:
                     for connection, stream in streams.values():
                         stream.close()

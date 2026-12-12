@@ -157,7 +157,10 @@ int main(int argc, char* argv[]) {
             if (credential == "Bearer fixture") {
                 result = Authorized{mcp::server::Principal{"fixture-user", {{"scope", "test"}}}};
             } else if (credential == "Bearer second") {
-                result = Authorized{mcp::server::Principal{"second", {{"scope", "test"}}}};
+                const std::string scope = request->get("X-Fixture-Scope");
+                if (scope != "expired") {
+                    result = Authorized{mcp::server::Principal{"second", {{"scope", scope.empty() ? "test" : scope}}}};
+                }
             } else if (credential == "Bearer anonymous") {
                 result = Authorized{};
             } else if (credential == "Bearer forbidden") {

@@ -483,14 +483,26 @@ namespace mcp::server::http {
                 , options(std::move(options)) {
             }
 
+            void endSession(const std::shared_ptr<Channel>& channel) {
+                if (channel->output) {
+                    channel->output(nullptr);
+                }
+
+                Access::registry(server).endChannel(channel);
+                for (const auto& weak : operations) {
+                    if (const auto current = weak.lock(); current && current->channel == channel) {
+                        current->shutdown();
+                    }
+                }
+            }
+
             std::shared_ptr<Channel> findSession(const std::shared_ptr<express::Request>& req) {
                 const auto now = utils::Timeval::currentTime();
                 std::erase_if(sessions, [this, &now](const auto& item) {
-                    const bool expired = !item.second.channel->active || item.second.touched + utils::Timeval(1800) < now;
-                    if (expired) {
-                        Access::registry(server).endChannel(item.second.channel);
+                    if (item.second.channel->active && item.second.touched + utils::Timeval(1800) < now) {
+                        endSession(item.second.channel);
                     }
-                    return expired;
+                    return !item.second.channel->active;
                 });
                 std::shared_ptr<Channel> result;
                 const auto found = sessions.find(req->get("Mcp-Session-Id"));
@@ -504,6 +516,9 @@ namespace mcp::server::http {
                             result = channel;
                         }
                     });
+                    if (!result) {
+                        endSession(channel);
+                    }
                 }
 
                 return result;
@@ -540,17 +555,7 @@ namespace mcp::server::http {
                         resumeReplay(req, res, channel, principal);
                     }
                 } else if (req->method == "DELETE") {
-                    if (channel->output) {
-                        channel->output(nullptr);
-                    }
-
-                    Access::registry(server).endChannel(channel);
-                    for (const auto& weak : operations) {
-                        if (const auto current = weak.lock(); current && current->channel == channel) {
-                            current->shutdown();
-                        }
-                    }
-
+                    endSession(channel);
                     res->status(204).end();
                 } else if (!accepts(lower(req->get("Accept")), "text/event-stream")) {
                     res->status(406).end();
@@ -700,6 +705,10 @@ namespace mcp::server::http {
                 }
                 if (authorization) {
                     if (const auto* denied = std::get_if<Unauthorized>(&*authorization)) {
+                        // Only the matching credential can invalidate its former session.
+                        if (!req->get("Authorization").empty() && !req->get("Mcp-Session-Id").empty()) {
+                            static_cast<void>(state->findSession(req));
+                        }
                         std::string header = denied->wwwAuthenticate;
                         if (state->options.protectedResource) {
                             header = challenge(

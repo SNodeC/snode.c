@@ -143,6 +143,42 @@ int main(int argc, char* argv[]) {
     test.expectTrue(messages.size() == 4 && legacy("resources/subscribe").contains("error"), "removed resource inaccessible");
     detail::Access::registry(server).endChannel(channel);
     test.expectTrue(channel->resources.empty() && !channel->output, "ended channel drops all interests");
+    for (const bool legacyEra : {false, true}) {
+        Server privateServer("deferred", "1");
+        bool granted = true;
+        const Server::ResourceAccess allowed = [&](const auto& principal, const std::string&) {
+            return granted && principal && principal->subject == "reader";
+        };
+        std::function<void()> finish;
+        privateServer.setResourceAccess(allowed)->resource({"test://late", "late"}, [&](const auto& read, const auto& reply) {
+            finish = [&, read, reply] {
+                if (allowed(read.context.getPrincipal(), read.uri)) {
+                    reply->result(ResourceResult{{TextResource{read.uri, "text/plain", "private"}}});
+                } else {
+                    reply->error(legacyEra ? mcp::ErrorCode::ResourceNotFound : mcp::ErrorCode::InvalidParams, "Unavailable");
+                }
+            };
+        });
+        Json arguments{{"uri", "test://late"}};
+        if (!legacyEra) {
+            arguments["_meta"] = params["_meta"];
+        }
+        messages.clear();
+        const auto operation =
+            detail::Access::registry(privateServer)
+                .dispatch({{"jsonrpc", "2.0"}, {"id", 3}, {"method", "resources/read"}, {"params", arguments}},
+                          legacyEra ? detail::ProtocolEra::Initialization20251125 : detail::ProtocolEra::PerRequest20260728,
+                          output,
+                          utils::Timeval(30),
+                          Principal{"reader", Json::object()});
+        test.expectTrue(finish && messages.empty(), "authorized deferred read is pending");
+        granted = false;
+        if (finish) {
+            finish();
+        }
+        test.expectTrue(messages.size() == 1 && messages.front().contains("error") && !messages.front().contains("result"),
+                        "application checks the live grant again before deferred completion");
+    }
     core::SNodeC::free();
 
     return test.processResult();

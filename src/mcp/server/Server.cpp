@@ -687,35 +687,20 @@ namespace mcp::server {
         // Detach the running receiver before callbacks can schedule the next turn.
         const auto running = std::move(changeTimer);
         const auto pending = std::exchange(changes, {});
-        std::vector<std::shared_ptr<Response>> streams;
-        std::vector<std::shared_ptr<Channel>> clients;
-        std::erase_if(subscriptions, [](const auto& weak) {
-            return weak.expired();
-        });
-        std::erase_if(channels, [](const auto& weak) {
-            return weak.expired();
-        });
-        for (const auto& weak : subscriptions) {
-            if (const auto current = weak.lock(); current && !current->done) {
-                streams.push_back(current);
-            }
-        }
-        for (const auto& weak : channels) {
-            if (const auto current = weak.lock(); current && current->active) {
-                clients.push_back(current);
-            }
-        }
+        // Snapshot membership across callbacks without extending any recipient's lifetime.
+        const auto streams = subscriptions;
+        const auto clients = channels;
         for (const auto kind : pending) {
             const std::string category = kind == Kind::Tool ? "tools" : kind == Kind::Prompt ? "prompts" : "resources";
             const std::string filter = category + "ListChanged";
             const std::string method = "notifications/" + category + "/list_changed";
-            for (const auto& stream : streams) {
-                if (stream->notifications.value(filter, false)) {
+            for (const auto& weak : streams) {
+                if (const auto stream = weak.lock(); stream && !stream->done && stream->notifications.value(filter, false)) {
                     stream->notify(method, Json::object());
                 }
             }
-            for (const auto& client : clients) {
-                if (client->active && client->output) {
+            for (const auto& weak : clients) {
+                if (const auto client = weak.lock(); client && client->active && client->output) {
                     client->output(jsonrpc::messages::Notification{method}.toJson());
                 }
             }
@@ -1297,17 +1282,11 @@ namespace mcp::server {
     }
 
     void Server::Impl::log(LogLevel level, const Json& data, const std::string& logger) {
-        std::vector<std::shared_ptr<Channel>> clients;
-        std::erase_if(channels, [](const auto& weak) {
-            return weak.expired();
-        });
-        for (const auto& weak : channels) {
-            if (const auto current = weak.lock(); current && current->active) {
-                clients.push_back(current);
+        const auto clients = channels;
+        for (const auto& weak : clients) {
+            if (const auto client = weak.lock()) {
+                client->log(level, data, logger);
             }
-        }
-        for (const auto& client : clients) {
-            client->log(level, data, logger);
         }
     }
 
@@ -1384,42 +1363,25 @@ namespace mcp::server {
     }
 
     void Server::Impl::resourceUpdated(const std::string& uri) {
-        std::vector<std::shared_ptr<detail::Response>> requests;
-        std::vector<std::shared_ptr<detail::Channel>> clients;
-        std::erase_if(subscriptions, [](const auto& weak) {
-            const auto current = weak.lock();
-            return !current || current->done;
-        });
-        std::erase_if(channels, [](const auto& weak) {
-            return weak.expired();
-        });
-        for (const auto& weak : subscriptions) {
-            if (const auto current = weak.lock(); current && !current->done) {
-                const auto filter = current->notifications.value("resourceSubscriptions", Json::array());
-                if (std::find(filter.begin(), filter.end(), Json(uri)) != filter.end()) {
-                    requests.push_back(current);
+        std::map<std::string, std::string> variables;
+        if (!resourceAccess || resolveResource(uri, variables)) {
+            const auto streams = subscriptions;
+            const auto clients = channels;
+            for (const auto& weak : streams) {
+                if (const auto request = weak.lock(); request && !request->done) {
+                    const auto filter = request->notifications.value("resourceSubscriptions", Json::array());
+                    if (std::find(filter.begin(), filter.end(), Json(uri)) != filter.end() && allowed(request->principal, uri)) {
+                        request->notify("notifications/resources/updated", {{"uri", uri}});
+                    }
                 }
             }
-        }
-
-        for (const auto& weak : channels) {
-            if (const auto channel = weak.lock(); channel && channel->active && channel->resources.contains(uri)) {
-                clients.push_back(channel);
-            }
-        }
-
-        std::map<std::string, std::string> variables;
-        const bool available = !resourceAccess || resolveResource(uri, variables);
-        for (const auto& request : requests) {
-            if (available && !request->done && allowed(request->principal, uri)) {
-                request->notify("notifications/resources/updated", {{"uri", uri}});
-            }
-        }
-
-        for (const auto& client : clients) {
-            if (available && client->active && client->output && client->resources.contains(uri) && allowed(client->principal, uri)) {
-                client->output(
-                    jsonrpc::messages::Notification{"notifications/resources/updated", std::optional<Json>(Json{{"uri", uri}})}.toJson());
+            for (const auto& weak : clients) {
+                if (const auto client = weak.lock();
+                    client && client->active && client->output && client->resources.contains(uri) && allowed(client->principal, uri)) {
+                    client->output(
+                        jsonrpc::messages::Notification{"notifications/resources/updated", std::optional<Json>(Json{{"uri", uri}})}
+                            .toJson());
+                }
             }
         }
     }
