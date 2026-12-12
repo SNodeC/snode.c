@@ -67,6 +67,7 @@ namespace iot::mqtt::types {
 
         std::size_t deserialize(iot::mqtt::MqttContext* mqttContext) override;
         std::size_t deserializeUtf8(iot::mqtt::MqttContext* mqttContext, bool& error);
+        std::size_t deserializeUtf8(MqttContext* mqttContext, bool& error, std::size_t maximum);
         std::vector<char> serialize() const override;
 
         String& operator=(const std::string& newValue);
@@ -78,6 +79,7 @@ namespace iot::mqtt::types {
         void reset(std::size_t size = 0) override;
 
     private:
+        std::size_t deserialize(MqttContext* mqttContext, bool& error, std::size_t maximum);
         UInt16 stringLength;
     };
 

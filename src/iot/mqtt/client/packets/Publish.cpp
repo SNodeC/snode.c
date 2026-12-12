@@ -41,7 +41,6 @@
 
 #include "iot/mqtt/client/packets/Publish.h"
 
-#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/client/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -57,48 +56,11 @@ namespace iot::mqtt::client::packets {
         this->dup = (flags & 0x08) != 0;
         this->retain = (flags & 0x01) != 0;
 
-        error = this->qoS > 2;
+        error = qoS > 2 || (qoS == 0 && dup) || remainingLength < (qoS == 0 ? 3U : 5U);
     }
 
     std::size_t Publish::deserializeVP(iot::mqtt::MqttContext* mqttContext) {
-        std::size_t consumed = 0;
-
-        switch (state) {
-            case 0: // V-Header
-                consumed += topic.deserializeUtf8(mqttContext, error);
-                if (error || !topic.isComplete()) {
-                    break;
-                }
-                if (!isValidTopicName(getTopic())) {
-                    error = true;
-                    break;
-                }
-
-                state++;
-                [[fallthrough]];
-            case 1:
-                if (qoS > 0) {
-                    consumed += packetIdentifier.deserialize(mqttContext);
-                    if (!packetIdentifier.isComplete()) {
-                        break;
-                    }
-                }
-
-                message.setSize(static_cast<uint16_t>(getRemainingLength() - getConsumed() - consumed));
-
-                state++;
-                [[fallthrough]];
-            case 2: // Payload
-                consumed += message.deserialize(mqttContext);
-                if (!message.isComplete()) {
-                    break;
-                }
-
-                complete = true;
-                break;
-        }
-
-        return consumed;
+        return deserializePublish(mqttContext, getRemainingLength(), complete, error);
     }
 
     void Publish::deliverPacket(iot::mqtt::client::Mqtt* mqtt) {

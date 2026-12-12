@@ -138,11 +138,11 @@ namespace iot::mqtt {
             case 0:
                 consumed = fixedHeader.deserialize(mqttContext);
 
-                if (!fixedHeader.isComplete()) {
-                    break;
-                }
                 if (fixedHeader.isError()) {
                     mqttContext->close();
+                    break;
+                }
+                if (!fixedHeader.isComplete()) {
                     break;
                 }
                 printFixedHeader(fixedHeader);

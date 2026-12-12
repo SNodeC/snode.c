@@ -313,5 +313,12 @@ int main() {
         result.expectTrue(fixedHeader.isError(), "Remaining Length continuation on fourth byte rejected");
     }
 
+    {
+        BufferContext context({char(0x30), char(0xff), char(0xff), char(0xff), char(0x7f)});
+        iot::mqtt::FixedHeader header;
+        const auto count = header.deserialize(&context);
+        result.expectTrue(count == 5 && header.isComplete() && header.getRemainingLength() == 268435455,
+                          "count every byte of the largest permitted Remaining Length without allocating the body");
+    }
     return result.processResult();
 }

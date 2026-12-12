@@ -62,11 +62,12 @@ namespace iot::mqtt::types {
     std::size_t UIntV::deserialize(MqttContext* mqttContext) {
         std::size_t consumed = 0;
 
+        std::size_t count = 0;
         do {
             char byte = 0;
-            consumed = mqttContext->recv(&byte, 1);
-
-            if (consumed > 0) {
+            count = mqttContext->recv(&byte, 1);
+            consumed += count;
+            if (count > 0) {
                 value.push_back(byte);
 
                 complete = (byte & 0x80) == 0;
@@ -75,7 +76,7 @@ namespace iot::mqtt::types {
                     complete = false;
                 }
             }
-        } while (consumed > 0 && !complete && !error);
+        } while (count > 0 && !complete && !error);
 
         return consumed;
     }

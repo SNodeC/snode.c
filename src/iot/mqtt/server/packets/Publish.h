@@ -62,8 +62,6 @@ namespace iot::mqtt::server::packets {
     private:
         std::size_t deserializeVP(iot::mqtt::MqttContext* mqttContext) override;
         void deliverPacket(iot::mqtt::server::Mqtt* mqtt) override;
-
-        int state = 0;
     };
 
 } // namespace iot::mqtt::server::packets

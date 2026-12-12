@@ -41,6 +41,8 @@
 
 #include "iot/mqtt/packets/Publish.h"
 
+#include "iot/mqtt/Topic.h"
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <vector>
@@ -62,6 +64,31 @@ namespace iot::mqtt::packets {
         this->dup = dup;
         this->qoS = qoS;
         this->retain = retain;
+    }
+
+    std::size_t Publish::deserializePublish(MqttContext* context, uint32_t remainingLength, bool& complete, bool& error) {
+        std::size_t consumed = 0;
+        const auto overhead = qoS == 0 ? 2U : 4U;
+        if (!error && !topic.isComplete()) {
+            consumed += topic.deserializeUtf8(context, error, remainingLength - overhead);
+            error = error || (topic.isComplete() && !isValidTopicName(getTopic()));
+        }
+        if (!error && topic.isComplete()) {
+            if (qoS != 0 && !packetIdentifier.isComplete()) {
+                consumed += packetIdentifier.deserialize(context);
+                error = packetIdentifier.isComplete() && packetIdentifier == 0;
+            }
+            if (!error && (qoS == 0 || packetIdentifier.isComplete())) {
+                if (message.size() == 0) {
+                    message.setSize(remainingLength - overhead - topic.size());
+                }
+                if (message.size() != 0) {
+                    consumed += message.deserialize(context);
+                }
+                complete = message.size() == 0 || message.isComplete();
+            }
+        }
+        return consumed;
     }
 
     std::vector<char> Publish::serializeVP() const {

@@ -74,6 +74,8 @@ namespace iot::mqtt::packets {
         bool getRetain() const;
 
     protected:
+        std::size_t deserializePublish(MqttContext* context, uint32_t remainingLength, bool& complete, bool& error);
+
         iot::mqtt::types::UInt16 packetIdentifier;
         iot::mqtt::types::String topic;
         iot::mqtt::types::StringRaw message;

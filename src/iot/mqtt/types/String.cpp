@@ -65,6 +65,11 @@ namespace iot::mqtt::types {
     }
 
     std::size_t String::deserialize(MqttContext* mqttContext) {
+        bool error = false;
+        return deserialize(mqttContext, error, UINT16_MAX);
+    }
+
+    std::size_t String::deserialize(MqttContext* mqttContext, bool& error, std::size_t maximum) {
         std::size_t consumed = 0;
 
         switch (state) {
@@ -74,6 +79,10 @@ namespace iot::mqtt::types {
                     break;
                 }
 
+                if (stringLength > maximum) {
+                    error = true;
+                    break;
+                }
                 setSize(stringLength);
                 state++;
                 [[fallthrough]];
@@ -86,7 +95,11 @@ namespace iot::mqtt::types {
     }
 
     std::size_t String::deserializeUtf8(MqttContext* mqttContext, bool& error) {
-        const auto consumed = deserialize(mqttContext);
+        return deserializeUtf8(mqttContext, error, UINT16_MAX);
+    }
+
+    std::size_t String::deserializeUtf8(MqttContext* mqttContext, bool& error, std::size_t maximum) {
+        const auto consumed = deserialize(mqttContext, error, maximum);
         if (isComplete()) {
             std::size_t pos = 0;
             while (!error && pos < value.size()) {
