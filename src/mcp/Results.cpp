@@ -41,6 +41,7 @@
 
 #include "mcp/Results.h"
 
+#include "mcp/Protocol.h"
 #include "mcp/detail/Serialization.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

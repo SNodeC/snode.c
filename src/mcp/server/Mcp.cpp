@@ -54,6 +54,7 @@
 #include "mcp/detail/Serialization.h"
 #include "mcp/detail/Tasks.h"
 #include "mcp/server/Server.h"
+#include "mcp/server/detail/Server.h"
 
 #include <cmath>
 

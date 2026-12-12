@@ -51,6 +51,7 @@
 #include "jsonrpc/messages/Result.h"
 #include "log/SemanticLogger.h"
 #include "mcp/Results.h"
+#include "mcp/Types.h"
 #include "mcp/detail/ClientInputs.h"
 #include "mcp/detail/Serialization.h"
 #include "mcp/detail/Tasks.h"
