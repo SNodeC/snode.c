@@ -188,6 +188,27 @@ int main() {
         sender->sendDisconnect();
         result.expectTrue(context.ended && sender->sendUnsubscribe(names).status == Status::NotReady, "no submissions after DISCONNECT");
     }
+    {
+        std::filesystem::remove(file);
+        auto* sender = new Sender("blocks", "id", 0, file.string());
+        BufferContext context(sender, socket, {});
+        sender->sendConnect(false, "", "", 0, false, "", "");
+        context.receive(packets::Connack(0, 0).serialize());
+        for (unsigned id = 1; id <= 765; ++id) {
+            sender->sendPublish("t", "data", 2, false);
+        }
+        context.receive(packets::Pubrec(255).serialize());
+        context.receive(packets::Pubrec(510).serialize());
+        context.receive(packets::Pubcomp(510).serialize());
+    }
+    {
+        auto* sender = new Sender("restore", "id", 0, file.string());
+        BufferContext context(sender, socket, {});
+        sender->sendConnect(false, "", "", 0, false, "", "");
+        context.receive(packets::Connack(0, 1).serialize());
+        result.expectTrue(sender->sendSubscribe(filters).packetIdentifier == 510 && sender->sendUnsubscribe(names).packetIdentifier == 766,
+                          "restore skips full blocks, retaining PUBREL and reusing only the completed slot");
+    }
     std::filesystem::remove(file);
 
     {

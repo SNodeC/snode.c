@@ -216,15 +216,19 @@ namespace iot::mqtt {
 
     void Mqtt::initSession(Session* session, utils::Timeval keepAlive) {
         this->session = session;
+        subscriptions.clear();
+        occupied.fill(0);
 
         for (const auto* entry : inSequence(session->outgoingPublishMap, [](const auto& outgoing) {
                  return outgoing.sequence;
              })) {
             log().debug() << "PUBLISH Resend";
+            ++blockCount(entry->first);
             send(entry->second.publish);
         }
         for (const auto* entry : inSequence(session->pubrelSequence, std::identity{})) {
             log().debug() << "PUBREL Resend";
+            ++blockCount(entry->first);
             sendPubrel(entry->first);
         }
 
@@ -285,6 +289,7 @@ namespace iot::mqtt {
                 log().debug() << "Retain: " << retain;
 
                 if (id != 0) {
+                    ++blockCount(id);
                     session->outgoingPublishMap.try_emplace(
                         id, session->nextSequence++, packets::Publish(id, topic, message, qoS, true, retain));
                 }
@@ -473,19 +478,19 @@ namespace iot::mqtt {
         return utils::hexDump(data);
     }
 
-    bool Mqtt::occupied(uint16_t id) const {
-        return subscriptions.contains(id) || session->outgoingPublishMap.contains(id) || session->pubrelSequence.contains(id);
+    uint8_t& Mqtt::blockCount(uint16_t id) const {
+        return occupied[(id - 1U) / UINT8_MAX];
+    }
+
+    void Mqtt::released(uint16_t id) const {
+        if (blockCount(nextIdentifier) == UINT8_MAX) {
+            nextIdentifier = id;
+        }
+        --blockCount(id);
     }
 
     bool Mqtt::full() const {
         return subscriptions.size() + session->outgoingPublishMap.size() + session->pubrelSequence.size() >= UINT16_MAX;
-    }
-
-    void Mqtt::released(uint16_t id) const {
-        // At saturation the newly freed slot avoids a walk around the namespace.
-        if (occupied(nextIdentifier)) {
-            nextIdentifier = id;
-        }
     }
 
     Mqtt::Submission Mqtt::prepare(bool valid, bool acknowledged) const {
@@ -501,9 +506,14 @@ namespace iot::mqtt {
             } else {
                 // At least one slot is free. Only sender transactions occupy this namespace.
                 do {
+                    while (blockCount(nextIdentifier) == UINT8_MAX) {
+                        const auto nextBlock = ((nextIdentifier - 1U) / UINT8_MAX + 1) % occupied.size();
+                        nextIdentifier = static_cast<uint16_t>(nextBlock * UINT8_MAX + 1);
+                    }
                     result = {Status::Pending, nextIdentifier};
                     nextIdentifier = nextIdentifier == UINT16_MAX ? 1 : nextIdentifier + 1;
-                } while (occupied(result.packetIdentifier));
+                } while (subscriptions.contains(result.packetIdentifier) || session->outgoingPublishMap.contains(result.packetIdentifier) ||
+                         session->pubrelSequence.contains(result.packetIdentifier));
             }
         }
         return result;

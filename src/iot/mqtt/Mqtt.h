@@ -71,6 +71,7 @@ namespace iot::mqtt {
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -169,10 +170,12 @@ namespace iot::mqtt {
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr;
 
         Submission prepare(bool valid, bool acknowledged = true) const;
-        bool occupied(uint16_t id) const;
         bool full() const;
+        uint8_t& blockCount(uint16_t id) const;
         void released(uint16_t id) const;
 
+        // 257 blocks of 255 sender identifiers. Rebuilt during session replay.
+        mutable std::array<uint8_t, UINT16_MAX / UINT8_MAX> occupied{};
         mutable uint16_t nextIdentifier = 1;
         // Connection-scoped: expected SUBACK return count, or zero for UNSUBACK.
         mutable std::map<uint16_t, std::size_t> subscriptions;

@@ -363,6 +363,7 @@ namespace iot::mqtt::client {
             }
 
             if (send(iot::mqtt::packets::Subscribe(result.packetIdentifier, topics))) {
+                ++blockCount(result.packetIdentifier);
                 subscriptions.emplace(result.packetIdentifier, topics.size());
             } else {
                 result = {Submission::Status::Rejected};
@@ -385,6 +386,7 @@ namespace iot::mqtt::client {
             }
 
             if (send(iot::mqtt::packets::Unsubscribe(result.packetIdentifier, topics))) {
+                ++blockCount(result.packetIdentifier);
                 subscriptions.emplace(result.packetIdentifier, 0);
             } else {
                 result = {Submission::Status::Rejected};
@@ -399,7 +401,6 @@ namespace iot::mqtt::client {
 
     void Mqtt::sendDisconnect() const { // Client
         Super::session = nullptr;
-        subscriptions.clear();
         send(iot::mqtt::packets::Disconnect());
 
         mqttContext->end();
