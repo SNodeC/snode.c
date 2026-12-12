@@ -82,6 +82,7 @@ int main(int argc, char* argv[]) {
 )json");
     const WebApp app("mcp-http");
     auto* config = app.getConfig()->Instance::newSubCommand<mcp::server::Config>();
+    auto* policy = config->addOption("--fixture-policy", "Exercise resource policy", "enabled", unsigned{0}, CLI::Range(0, 1));
     auto* replayEvents =
         config->addOption("--fixture-replay-events", "Replay event count", "events", std::size_t{128}, CLI::Range(1, 4096));
     auto* replayRetention =
@@ -123,6 +124,24 @@ int main(int argc, char* argv[]) {
                                                  : mcp::server::Json{{"anonymous", true}}));
     });
     tests::mcp::registerFeatures(server);
+    if (policy->as<unsigned>()) {
+        using namespace mcp::server;
+        auto granted = std::make_shared<bool>(false);
+        server.setResourceAccess([granted](const auto& principal, const std::string& uri) {
+            return uri != "test://private" || (principal && (principal->subject == "fixture-user" || *granted));
+        });
+        server.resource({"test://private", "private"}, [](const auto& read, const auto& reply) {
+            reply->result(ResourceResult{{TextResource{read.uri, "text/plain", "private"}}});
+        });
+        server.tool({"access", {}, objectSchema}, [granted, &server](const auto& call, const auto& reply) {
+            *granted = call.arguments.value("grant", false);
+            if (call.arguments.value("publish", false)) {
+                server.resourceUpdated("test://private");
+                server.resourceUpdated("test://updates");
+            }
+            reply->result(ToolResult::text("done"));
+        });
+    }
     mcp::server::http::RouterOptions routerOptions;
     routerOptions.replay.maximumEvents = replayEvents->as<std::size_t>();
     routerOptions.replay.retentionMs = replayRetention->as<std::uint64_t>();
@@ -137,6 +156,8 @@ int main(int argc, char* argv[]) {
             Authorization result = Unauthorized{"Bearer realm=\"fixture\""};
             if (credential == "Bearer fixture") {
                 result = Authorized{mcp::server::Principal{"fixture-user", {{"scope", "test"}}}};
+            } else if (credential == "Bearer second") {
+                result = Authorized{mcp::server::Principal{"second", {{"scope", "test"}}}};
             } else if (credential == "Bearer anonymous") {
                 result = Authorized{};
             } else if (credential == "Bearer forbidden") {

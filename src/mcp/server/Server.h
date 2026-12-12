@@ -57,6 +57,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -108,6 +109,11 @@ namespace mcp::server {
         /// Task admission/retention policy, configured on the event loop; returns this.
         Server* setTasksPerRequestor(std::size_t maximum);
         Server* setMaximumTaskTtlMs(std::uint64_t milliseconds);
+
+        /// Before transport attachment, install a synchronous policy for resource URIs and template names.
+        /// Consult live grants on every call. Denial and exceptions hide the resource.
+        using ResourceAccess = std::function<bool(const std::optional<Principal>&, const std::string&)>;
+        Server* setResourceAccess(ResourceAccess access);
 
         /// Report a URI change on the event loop; only explicitly subscribed live consumers are notified.
         /// Safe inside handlers; the call does not retain the URI and does not read the resource.

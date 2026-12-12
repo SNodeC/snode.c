@@ -423,7 +423,11 @@ namespace mcp::server::http {
 
             void retain(const std::shared_ptr<Operation>& operation) {
                 cleanReplay();
-                if (options.replay.maximumEvents > 0 && operation->era == ProtocolEra::Initialization20251125 &&
+                // Replay stores serialized events, which cannot be reauthorized after a grant changes.
+                const bool protectedStream =
+                    Access::registry(server).resourceAccess &&
+                    (operation->request.is_null() || operation->request.value("method", Json()) == "resources/read");
+                if (!protectedStream && options.replay.maximumEvents > 0 && operation->era == ProtocolEra::Initialization20251125 &&
                     operation->mode == StreamMode::Sse && replayStreams.size() < options.replay.maximumStreams) {
                     operation->replay = std::make_unique<detail::Replay>(options.replay);
                     replayStreams.emplace(operation->replay->streamId(), operation);
@@ -484,8 +488,15 @@ namespace mcp::server::http {
                 std::shared_ptr<Channel> result;
                 const auto found = sessions.find(req->get("Mcp-Session-Id"));
                 if (found != sessions.end() && found->second.channel->credential == req->get("Authorization")) {
-                    found->second.touched = now;
-                    result = found->second.channel;
+                    const auto& channel = found->second.channel;
+                    req->getAttribute<Authorized>([&](const auto& auth) {
+                        if (channel->principal.has_value() == auth.principal.has_value() &&
+                            (!auth.principal || (channel->principal->subject == auth.principal->subject &&
+                                                 channel->principal->claims == auth.principal->claims))) {
+                            found->second.touched = now;
+                            result = channel;
+                        }
+                    });
                 }
 
                 return result;

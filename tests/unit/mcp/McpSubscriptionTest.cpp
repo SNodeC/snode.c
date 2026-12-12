@@ -124,6 +124,25 @@ int main(int argc, char* argv[]) {
     legacy("resources/unsubscribe");
     server.resourceUpdated("test://one");
     test.expectTrue(messages.size() == 3, "legacy unsubscribe releases interest");
+    bool fail = false;
+    server.setResourceAccess([&fail](const auto&, const std::string&) {
+        if (fail) {
+            throw std::runtime_error("unavailable");
+        }
+        return true;
+    });
+    test.expectTrue(legacy("resources/subscribe").contains("result"), "shared policy accepts anonymous caller");
+    fail = true;
+    server.resourceUpdated("test://one");
+    test.expectTrue(messages.size() == 3, "policy exception denies delivery");
+    fail = false;
+    server.resourceUpdated("test://one");
+    test.expectTrue(messages.size() == 4, "live grant permits delivery");
+    server.remove(RegistrationKind::Resource, "test://one");
+    server.resourceUpdated("test://one");
+    test.expectTrue(messages.size() == 4 && legacy("resources/subscribe").contains("error"), "removed resource inaccessible");
+    detail::Access::registry(server).endChannel(channel);
+    test.expectTrue(channel->resources.empty() && !channel->output, "ended channel drops all interests");
     core::SNodeC::free();
 
     return test.processResult();

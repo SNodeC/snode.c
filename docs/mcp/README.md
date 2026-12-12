@@ -291,3 +291,17 @@ Task admission also limits each requestor to 16 retained records by default: the
 The HTTP client retains idle keep-alive connections for sequential JSON POST exchanges, within its 64-slot bound. Notification GET and active SSE exchanges occupy separate connections. Requests wait until the response completes before reusing its connection. Closing the session also cancels pending legacy replay timers, including streams waiting to reconnect.
 
 `onElicitation(key, input, shared_ptr<ElicitationReply>)` receives a once-only responder. Call `reply->result(InputResponse)` immediately or retain it for asynchronous UI work on the event loop. The last handle's destruction or `Options::elicitationTimeout` (default 30 seconds) declines unanswered input. Disconnect or request cancellation invalidates the corresponding outstanding handles without a late reply or continuation. Invalid form content and duplicate answers return `Completion::Inactive`; a valid answer returns `Accepted`. For MRTR and modern task input, all requested responses are collected before the continuation is sent. This replaces the earlier synchronous return-value hook.
+
+## Resource access
+
+By default registered resources are shared. To restrict them, install a synchronous, nonblocking predicate before transport attachment. The callback receives the authenticated principal, if any, and a concrete URI or the template string for template discovery and completion.
+
+~~~cpp
+server.setResourceAccess([](const auto& principal, const std::string& uri) {
+    return uri == "site://public" || (principal && principal->subject == "operator");
+});
+~~~
+
+The server checks listing, completion, read admission, subscription admission and each recipient before issuing an update. Exceptions deny access. Denied resources behave like unknown ones. Legacy subscription fails and modern acknowledgement omits denied URIs. An admitted interest stays dormant while denied or absent and can resume when access returns. Unsubscribe, cancellation or channel termination releases interest. The policy must consult current grants and enforce expiry itself using the identity snapshot. A handler must also recheck before returning sensitive data from deferred work if access may change. Already admitted transport bytes cannot be recalled.
+
+With a policy, the server omits registry-wide resource list change events and disables replay for legacy GET and streamed resource reads. A disconnect ends that GET stream's interests. Reconnect and subscribe again. Other legacy operations keep their replay settings. An HTTP session requires matching credentials, subject and claims.

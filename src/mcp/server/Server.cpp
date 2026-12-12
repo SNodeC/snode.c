@@ -604,6 +604,26 @@ namespace mcp::server {
         return removed;
     }
 
+    Server* Server::setResourceAccess(ResourceAccess access) {
+        if (impl->attached) {
+            throw std::logic_error("Resource access must be configured before transport attachment");
+        }
+        impl->resourceAccess = std::move(access);
+        return this;
+    }
+
+    bool Server::Impl::allowed(const std::optional<Principal>& principal, const std::string& uri) const {
+        bool authorized = !resourceAccess;
+        if (resourceAccess) {
+            try {
+                authorized = resourceAccess(principal, uri);
+            } catch (...) {
+                snode::log::framework("mcp.server", snode::log::Boundary::Application).error() << "Resource access check failed";
+            }
+        }
+        return authorized;
+    }
+
     Server* Server::setTasksPerRequestor(std::size_t maximum) {
         if (maximum == 0 || maximum > 128) {
             throw std::invalid_argument("Tasks per requestor must be in 1..128");
@@ -626,7 +646,7 @@ namespace mcp::server {
 
     void Server::Impl::changed(RegistrationKind kind) {
         ++revision;
-        if (attached) {
+        if (attached && !(resourceAccess && (kind == Kind::Resource || kind == Kind::ResourceTemplate))) {
             const bool schedule = changes.empty();
             changes.insert(kind == Kind::ResourceTemplate ? Kind::Resource : kind);
             if (schedule) {
@@ -681,7 +701,7 @@ namespace mcp::server {
     Json Server::Impl::capabilities() const {
         Json result{{"logging", Json::object()},
                     {"tools", {{"listChanged", true}}},
-                    {"resources", {{"listChanged", true}}},
+                    {"resources", {{"listChanged", !resourceAccess}}},
                     {"prompts", {{"listChanged", true}}}};
         for (const auto& [key, entry] : entries) {
             static_cast<void>(key);
@@ -805,6 +825,7 @@ namespace mcp::server {
             } else if ((era == ProtocolEra::PerRequest20260728 && method == "server/discover") ||
                        (era == ProtocolEra::Initialization20251125 && method == "initialize")) {
                 if (era == ProtocolEra::Initialization20251125 && channel) {
+                    channel->principal = reply->principal;
                     channel->capabilities = params["capabilities"];
                     std::erase_if(channels, [](const auto& weak) {
                         return weak.expired();
@@ -901,12 +922,16 @@ namespace mcp::server {
                         subscriptions.push_back(reply);
                         Json honored = Json::object();
                         for (const std::string name : {"toolsListChanged", "promptsListChanged", "resourcesListChanged"}) {
-                            if (filter.value(name, false)) {
+                            if (filter.value(name, false) && !(resourceAccess && name == "resourcesListChanged")) {
                                 honored[name] = true;
                             }
                         }
-                        if (!uris.empty()) {
-                            honored["resourceSubscriptions"] = uris;
+                        for (const auto& uri : uris) {
+                            std::map<std::string, std::string> variables;
+                            const auto& name = uri.get_ref<const std::string&>();
+                            if (!resourceAccess || (allowed(reply->principal, name) && resolveResource(name, variables))) {
+                                honored["resourceSubscriptions"].push_back(uri);
+                            }
                         }
                         if (!taskIds.empty()) {
                             honored["taskIds"] = taskIds;
@@ -926,7 +951,7 @@ namespace mcp::server {
                 } else if (method == "resources/unsubscribe") {
                     channel->resources.erase(uri.get<std::string>());
                     reply->result(Json::object());
-                } else if (!resolveResource(uri.get<std::string>(), variables)) {
+                } else if (!allowed(reply->principal, uri.get<std::string>()) || !resolveResource(uri.get<std::string>(), variables)) {
                     reply->error(-32002, "Unknown resource subscription URI");
                 } else if (channel->resources.size() >= 128 && !channel->resources.contains(uri.get<std::string>())) {
                     reply->error(-32602, "128-resource subscription limit exceeded");
@@ -988,7 +1013,10 @@ namespace mcp::server {
                                                          matched->description["uriTemplate"].get<std::string>());
                                 }
                             }
-                            if (entry != entries.end()) {
+                            if (entry != entries.end() &&
+                                (kind != Kind::ResourceTemplate ||
+                                 (allowed(reply->principal, identifier.get<std::string>()) &&
+                                  allowed(reply->principal, entry->second.description["uriTemplate"].get<std::string>())))) {
                                 found = true;
                                 if (kind == Kind::Prompt) {
                                     for (const auto& candidate :
@@ -1025,7 +1053,8 @@ namespace mcp::server {
                 Json list = Json::array();
                 for (const auto& [key, entry] : entries) {
                     static_cast<void>(key);
-                    if (entry.kind == Kind::ResourceTemplate) {
+                    if (entry.kind == Kind::ResourceTemplate &&
+                        allowed(reply->principal, entry.description["uriTemplate"].get_ref<const std::string&>())) {
                         list.push_back(entry.description);
                     }
                 }
@@ -1035,7 +1064,8 @@ namespace mcp::server {
                 Json list = Json::array();
                 for (const auto& [key, entry] : entries) {
                     static_cast<void>(key);
-                    if (entry.kind == kind) {
+                    if (entry.kind == kind &&
+                        (kind != Kind::Resource || allowed(reply->principal, entry.description["uri"].get_ref<const std::string&>()))) {
                         Json description = entry.description;
                         if (era == ProtocolEra::PerRequest20260728) {
                             description.erase("execution");
@@ -1058,7 +1088,9 @@ namespace mcp::server {
                 } else {
                     const auto exact = entries.find(std::to_string(static_cast<int>(kind)) + ":" + params[argument].get<std::string>());
                     std::map<std::string, std::string> variables;
-                    const Entry* entry = kind == Kind::Resource   ? resolveResource(params["uri"].get<std::string>(), variables)
+                    const Entry* entry = kind == Kind::Resource   ? (allowed(reply->principal, params["uri"].get_ref<const std::string&>())
+                                                                         ? resolveResource(params["uri"].get<std::string>(), variables)
+                                                                         : nullptr)
                                          : exact == entries.end() ? nullptr
                                                                   : &exact->second;
                     const Json arguments = params.value("arguments", Json::object());
@@ -1301,12 +1333,16 @@ namespace mcp::server {
             }
         }
 
+        std::map<std::string, std::string> variables;
+        const bool available = !resourceAccess || resolveResource(uri, variables);
         for (const auto& request : requests) {
-            request->notify("notifications/resources/updated", {{"uri", uri}});
+            if (available && !request->done && allowed(request->principal, uri)) {
+                request->notify("notifications/resources/updated", {{"uri", uri}});
+            }
         }
 
         for (const auto& client : clients) {
-            if (client->active && client->output) {
+            if (available && client->active && client->output && client->resources.contains(uri) && allowed(client->principal, uri)) {
                 client->output(
                     jsonrpc::messages::Notification{"notifications/resources/updated", std::optional<Json>(Json{{"uri", uri}})}.toJson());
             }

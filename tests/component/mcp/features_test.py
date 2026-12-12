@@ -207,6 +207,99 @@ def check_http(executable, curl):
                 server.stop()
 
 
+def check_policy(executable, curl):
+    private, shared = 'test://private', 'test://updates'
+    failures = []
+    for modern in (False, True):
+        for revoke in (False, True):
+            with tempfile.TemporaryDirectory() as directory:
+                server = http_test.Server(executable, directory, False, ['--fixture-policy', '1'], curl)
+                sessions, streams = {}, {}
+                counter = 0
+
+                def fields(user, value):
+                    head = http_test.headers(value)
+                    head['Authorization'] = 'Bearer ' + user
+                    if not modern:
+                        head.update({'MCP-Protocol-Version': '2025-11-25', 'Mcp-Method': None, 'Mcp-Name': None})
+                        if user in sessions:
+                            head['Mcp-Session-Id'] = sessions[user]
+                    return head
+
+                def call(user, method, params):
+                    nonlocal counter
+                    counter += 1
+                    value = message(method, params, modern, counter)
+                    status, headers, body = server.curl(value, fields(user, value))
+                    if method == 'initialize':
+                        sessions[user] = next(line.split(b': ', 1)[1].decode() for line in headers.splitlines()
+                                              if line.lower().startswith(b'mcp-session-id:'))
+                    if b'text/event-stream' in headers.lower():
+                        body = next(line[6:] for line in body.splitlines() if line.startswith(b'data: '))
+                    response = json.loads(body)
+                    assert response.get('id') == counter, (status, response)
+                    return response
+
+                try:
+                    users = ('fixture', 'second')
+                    if not modern:
+                        for user in users:
+                            call(user, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                                                      'clientInfo': {'name': 'access', 'version': '1'}})
+                    assert 'result' in call('fixture', 'resources/read', {'uri': private})
+                    assert 'error' in call('second', 'resources/read', {'uri': private})
+                    assert private not in json.dumps(call('second', 'resources/list', {}))
+                    assert private in json.dumps(call('fixture', 'resources/list', {}))
+                    if revoke:
+                        call('fixture', 'tools/call', {'name': 'access', 'arguments': {'grant': True}})
+                        assert 'result' in call('second', 'resources/read', {'uri': private})
+                    for user in users:
+                        conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=4)
+                        if modern:
+                            value = message('subscriptions/listen', {'notifications': {'resourceSubscriptions': [private, shared]}},
+                                            True, 'watch-' + user)
+                            conn.request('POST', '/mcp', json.dumps(value), fields(user, value))
+                        else:
+                            conn.request('GET', '/mcp', headers={'Accept': 'text/event-stream', 'Authorization': 'Bearer ' + user,
+                                                                'MCP-Protocol-Version': '2025-11-25', 'Mcp-Session-Id': sessions[user]})
+                        stream = conn.getresponse()
+                        streams[user] = (conn, stream)
+                        assert stream.status == 200
+                        if modern:
+                            ack = event(stream)
+                            assert ack['method'] == 'notifications/subscriptions/acknowledged'
+                            admitted = private in json.dumps(ack)
+                        else:
+                            assert stream.readline().startswith(b': connected')
+                            assert 'result' in call(user, 'resources/subscribe', {'uri': shared})
+                            admitted = 'result' in call(user, 'resources/subscribe', {'uri': private})
+                        if admitted != (user == 'fixture' or revoke):
+                            failures.append((modern, revoke, 'admission', user, admitted))
+                    if revoke:
+                        call('fixture', 'tools/call', {'name': 'access', 'arguments': {'grant': True, 'publish': True}})
+                        for _, stream in streams.values():
+                            assert [event(stream)['params']['uri'] for _ in range(2)] == [private, shared]
+                    call('fixture', 'tools/call', {'name': 'access', 'arguments': {'publish': True}})
+                    assert 'error' in call('second', 'resources/read', {'uri': private})
+                    assert [event(streams['fixture'][1])['params']['uri'] for _ in range(2)] == [private, shared]
+                    # The shared update is an ordered barrier, so absence requires no timeout.
+                    first = event(streams['second'][1])
+                    if not modern:
+                        status, _, _ = server.curl(overrides={'Authorization': 'Bearer second', 'Mcp-Session-Id': sessions['second'],
+                                                             'MCP-Protocol-Version': '2025-11-25', 'Accept': 'text/event-stream',
+                                                             'Last-Event-ID': 'missing.1'}, method='GET')
+                        assert status == 410
+                    if first['params']['uri'] != shared:
+                        failures.append((modern, revoke, 'delivery', first))
+                finally:
+                    for connection, stream in streams.values():
+                        stream.close()
+                        connection.close()
+                    server.stop()
+    assert not failures, failures
+
+
 if __name__ == '__main__':
     stdio(sys.argv[1])
     check_http(sys.argv[2], sys.argv[3])
+    check_policy(sys.argv[2], sys.argv[3])

@@ -109,6 +109,7 @@ namespace mcp::server::detail {
         std::uint64_t nextInput = 0;
         std::set<std::string> resources;
         std::function<void(const Json&)> output;
+        std::optional<Principal> principal;
         std::string credential;
         bool active = true;
         bool resourceSubscriptions = true;
@@ -223,6 +224,7 @@ namespace mcp::server {
                                                                   std::size_t pageSize = 128) const;
         Json toolInputSchema(const std::string& name) const;
         void resourceUpdated(const std::string& uri);
+        ResourceAccess resourceAccess;
         void log(LogLevel level, const Json& data, const std::string& logger);
         static bool checkSchema(const Json& schema, std::string& error);
         static bool validate(const Json& schema, const Json& value, std::string& error);
@@ -247,6 +249,7 @@ namespace mcp::server {
         void changed(RegistrationKind kind);
         void flushChanges();
         void taskChanged(const std::shared_ptr<detail::Task>& task);
+        bool allowed(const std::optional<Principal>& principal, const std::string& uri) const;
         const Entry* resolveResource(const std::string& uri, std::map<std::string, std::string>& variables) const;
 
         std::shared_ptr<detail::Tasks> tasks;
