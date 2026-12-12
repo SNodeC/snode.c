@@ -216,6 +216,9 @@ namespace iot::mqtt::client {
     void Mqtt::onConnack([[maybe_unused]] const mqtt::packets::Connack& connack) {
     }
 
+    void Mqtt::onConnackRejected([[maybe_unused]] const mqtt::packets::Connack& connack) {
+    }
+
     void Mqtt::onSuback([[maybe_unused]] const mqtt::packets::Suback& suback) {
     }
 
@@ -234,6 +237,7 @@ namespace iot::mqtt::client {
         if (connack.getReturnCode() != MQTT_CONNACK_ACCEPT) {
             log.error() << "Negative ack received";
             sessionRejected();
+            onConnackRejected(connack);
         } else {
             if (cleanSession) {
                 session.clear();

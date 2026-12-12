@@ -11,6 +11,23 @@
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
 
+namespace {
+    class Client final : public iot::mqtt::client::Mqtt {
+    public:
+        using Mqtt::Mqtt;
+        std::vector<int> events;
+        void onConnack(const iot::mqtt::packets::Connack&) override {
+            events.push_back(0);
+        }
+        void onConnackRejected(const iot::mqtt::packets::Connack& packet) override {
+            events.push_back(packet.getReturnCode());
+        }
+        void onDisconnected() override {
+            events.push_back(-1);
+        }
+    };
+} // namespace
+
 int main() {
     using namespace tests::mqtt;
     using namespace iot::mqtt;
@@ -47,6 +64,23 @@ int main() {
         }
         context.receive(packets::Connack(0, 0).serialize());
         result.expectTrue(context.closed, "client closes on repeated CONNACK");
+    }
+    for (int code : {-1, 1, 2, 3, 4, 5, 0}) {
+        auto* client = new Client("fresh", "id", 0, "");
+        BufferContext context(client, socket, {});
+        context.onConnected();
+        client->sendConnect(true, "", "", 0, false, "", "");
+        result.expectTrue(client->events.empty(), "transport connection does not establish a session");
+        if (code >= 0) {
+            context.receive(packets::Connack(code, 0).serialize());
+            result.expectTrue(client->events == std::vector{code} && !context.ended && !context.closed &&
+                                  context.output == connectPacket("id", true),
+                              "one matching callback, no implicit retry or shutdown");
+            result.expectTrue((client->sendPublish("t", "", 0, false).status == Mqtt::Submission::Status::Submitted) == (code == 0),
+                              "only acceptance enables sending");
+        }
+        context.onDisconnected();
+        result.expectTrue(client->events == (code < 0 ? std::vector{-1} : std::vector{code, -1}), "transport loss carries no broker code");
     }
     for (bool invalidQoS : {false, true}) {
         auto* client = new client::Mqtt("client", "first", 0, "");
