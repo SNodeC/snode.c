@@ -32,7 +32,9 @@ void onPubcomp(const iot::mqtt::packets::Pubcomp& packet) override {
 
 Discard pending subscription requests at disconnect. A persistent session resends outstanding PUBLISH with DUP and PUBREL with their original identifiers and sequence. A successful clean CONNECT discards saved state. Incoming QoS 2 uses an independent namespace.
 
-The session store, queued publications and retained messages preserve arbitrary bytes. Valid UTF-8 payloads keep the JSON string representation, including embedded zero bytes and strings longer than 65,535 bytes. Other payloads use a `message` object containing a `base64` string. Older readers cannot restore that object. The wire payload is unchanged.
+The session store, queued publications and retained messages preserve arbitrary bytes. Valid UTF-8 payloads keep the JSON string representation, including embedded zero bytes and strings longer than 65,535 bytes. Other payloads use a `message` object containing a `base64` string. Before upgrading, stop writers and back up the client and broker files. String records and the older PUBREL identifier list still load. Do not open a file containing binary objects with a string-only reader. It can discard the entire session on restore and consume the file. Roll back using the backup. The wire payload is unchanged.
+
+Restore checks identifier ranges, ownership, replay sequence, QoS, topic names and the single-field canonical Base64 representation before replacing transaction state. Incoming QoS 2 identifiers remain independent of outgoing identifiers. A malformed record or truncated file follows the existing logged empty-store recovery path. Session files are consumed at startup and written on orderly shutdown. They provide no crash journal.
 
 Use `iot::mqtt::matchTopic("room/value", "room/+")` from `iot/mqtt/Topic.h` for a concrete name. A root wildcard excludes names beginning with a dollar sign. A final multi-level wildcard also matches the parent. Subscription authorization is a separate policy.
 

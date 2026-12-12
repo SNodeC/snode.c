@@ -41,6 +41,7 @@
 
 #include "iot/mqtt/server/broker/Message.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/detail/MessageJson.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -104,13 +105,12 @@ namespace iot::mqtt::server::broker {
     }
 
     Message& Message::fromJson(const nlohmann::json& json) {
-        if (!json.empty()) {
-            originClientId = json["origin_client_id"];
-            topic = json["topic"];
-            message = detail::readMessage(json.at("message"));
-            qoS = json["qos"];
+        const auto& level = json.at("qos");
+        const auto& name = json.at("topic").get_ref<const std::string&>();
+        if (!isValidTopicName(name) || !level.is_number_integer() || level < 0 || level > 2) {
+            throw nlohmann::json::type_error::create(302, "Invalid stored MQTT publication", &json);
         }
-
+        *this = Message(json.at("origin_client_id"), name, detail::readMessage(json.at("message")), level, false);
         return *this;
     }
 

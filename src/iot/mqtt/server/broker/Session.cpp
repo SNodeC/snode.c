@@ -57,8 +57,7 @@
 
 namespace iot::mqtt::server::broker {
 
-    Session::Session() {
-    }
+    Session::Session() = default;
 
     Session::Session(iot::mqtt::server::Mqtt* mqtt)
         : mqtt(mqtt) {
@@ -154,14 +153,15 @@ namespace iot::mqtt::server::broker {
     }
 
     void Session::fromJson(const nlohmann::json& json) {
-        std::transform(json["message_queue"].begin(),
-                       json["message_queue"].end(),
-                       std::back_inserter(messageQueue),
-                       [](const nlohmann::json& jsonMessage) {
-                           return Message().fromJson(jsonMessage);
-                       });
-
+        std::deque<Message> queued;
+        const auto& entries = json.at("message_queue");
+        if (!entries.is_null()) {
+            for (const auto& entry : entries.get_ref<const nlohmann::json::array_t&>()) {
+                queued.emplace_back().fromJson(entry);
+            }
+        }
         iot::mqtt::Session::fromJson(json);
+        messageQueue.swap(queued);
     }
 
 } // namespace iot::mqtt::server::broker

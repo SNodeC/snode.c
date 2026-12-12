@@ -41,6 +41,7 @@
 
 #include "Session.h"
 
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/detail/MessageJson.h"
 #include "iot/mqtt/types/String.h"
 #include "utils/base64.h"
@@ -49,6 +50,7 @@
 
 #include <algorithm>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -75,7 +77,7 @@ namespace iot::mqtt {
             if (message.is_object()) {
                 const auto& encoded = message.at("base64").get_ref<const std::string&>();
                 payload = base64::base64_decode(encoded);
-                if (encodePayload(payload) != encoded) {
+                if (message.size() != 1 || encodePayload(payload) != encoded) {
                     throw nlohmann::json::type_error::create(302, "Invalid stored MQTT payload", &message);
                 }
             } else {
@@ -99,13 +101,10 @@ namespace iot::mqtt {
                     {"retain", publish.getRetain()}};
         }
 
-        packets::Publish readPublish(const nlohmann::json& entry) {
-            return {entry.at("packet_identifier"),
-                    entry.at("topic"),
-                    detail::readMessage(entry.at("message")),
-                    entry.at("qos"),
-                    entry.at("dup"),
-                    entry.at("retain")};
+        void require(bool valid, const nlohmann::json& entry) {
+            if (!valid) {
+                throw nlohmann::json::type_error::create(302, "Invalid stored MQTT transaction", &entry);
+            }
         }
     } // namespace
 
@@ -126,49 +125,50 @@ namespace iot::mqtt {
     }
 
     void Session::fromJson(const nlohmann::json& json) {
-        for (const auto key : {"publish_map", "pubrel_map"}) {
-            if (json.contains(key)) {
-                for (const auto& entry : json.at(key)) {
-                    if (entry.contains("sequence")) {
-                        nextSequence = std::max(nextSequence, entry.at("sequence").get<uint64_t>() + 1);
+        using Json = nlohmann::json;
+        require(json.is_null() || json.is_object(), json);
+        require(!json.contains("pubrel_map") || !json.contains("pubrel_packetidentifier_set"), json);
+
+        Session restored;
+        std::set<uint64_t> sequences;
+        for (const auto& [key, entries] : json.items()) {
+            const bool incoming = key == "incoming_publish_map";
+            const bool legacy = key == "pubrel_packetidentifier_set";
+            if (incoming || legacy || key == "publish_map" || key == "pubrel_map") {
+                for (const auto& entry : entries.get_ref<const Json::array_t&>()) {
+                    const auto& id = legacy ? entry : entry.at("packet_identifier");
+                    require(id.is_number_integer() && id > 0 && id <= UINT16_MAX, entry);
+                    const auto pid = id.get<uint16_t>();
+                    uint64_t sequence = 0;
+                    if (!incoming) {
+                        require(!restored.outgoingPublishMap.contains(pid) && !restored.pubrelSequence.contains(pid), entry);
+                        const auto order = entry.contains("sequence") ? entry.at("sequence") : Json(restored.nextSequence);
+                        require(order.is_number_integer() && order >= 0 && order.get<uint64_t>() != UINT64_MAX, entry);
+                        sequence = order.get<uint64_t>();
+                        require(sequences.insert(sequence).second, entry);
+                        restored.nextSequence = std::max(restored.nextSequence, sequence + 1);
+                    }
+                    if (legacy || key == "pubrel_map") {
+                        restored.pubrelSequence.emplace(pid, sequence);
+                    } else {
+                        const auto& qos = entry.at("qos");
+                        const auto& topic = entry.at("topic").get_ref<const std::string&>();
+                        require(qos.is_number_integer() && qos >= (incoming ? 2 : 1) && qos <= 2 && isValidTopicName(topic), entry);
+                        packets::Publish publish(
+                            pid, topic, detail::readMessage(entry.at("message")), qos, entry.at("dup"), entry.at("retain"));
+                        if (incoming) {
+                            require(restored.incomingPublishMap.emplace(pid, publish).second, entry);
+                        } else {
+                            restored.outgoingPublishMap.try_emplace(pid, sequence, publish);
+                        }
                     }
                 }
             }
         }
-        const auto sequenceOf = [this](const nlohmann::json& entry) {
-            return entry.contains("sequence") ? entry.at("sequence").get<uint64_t>() : nextSequence++;
-        };
-        const auto available = [this](const nlohmann::json& id) {
-            return id.is_number_integer() && id > 0 && id <= UINT16_MAX && !outgoingPublishMap.contains(id.get<uint16_t>()) &&
-                   !pubrelSequence.contains(id.get<uint16_t>());
-        };
-        if (json.contains("publish_map")) {
-            for (const auto& entry : json.at("publish_map")) {
-                if (entry.contains("packet_identifier") && available(entry.at("packet_identifier"))) {
-                    outgoingPublishMap.try_emplace(entry.at("packet_identifier"), sequenceOf(entry), readPublish(entry));
-                }
-            }
-        }
-        if (json.contains("pubrel_map")) {
-            for (const auto& entry : json.at("pubrel_map")) {
-                if (available(entry.at("packet_identifier"))) {
-                    pubrelSequence.emplace(entry.at("packet_identifier"), sequenceOf(entry));
-                }
-            }
-        } else if (json.contains("pubrel_packetidentifier_set")) {
-            for (const auto& id : json.at("pubrel_packetidentifier_set")) {
-                if (available(id)) {
-                    pubrelSequence.emplace(id, nextSequence++);
-                }
-            }
-        }
-        if (json.contains("incoming_publish_map")) {
-            for (const auto& entry : json.at("incoming_publish_map")) {
-                if (entry.contains("packet_identifier")) {
-                    incomingPublishMap.emplace(entry.at("packet_identifier"), readPublish(entry));
-                }
-            }
-        }
+        outgoingPublishMap.swap(restored.outgoingPublishMap);
+        incomingPublishMap.swap(restored.incomingPublishMap);
+        pubrelSequence.swap(restored.pubrelSequence);
+        nextSequence = restored.nextSequence;
     }
 
     void Session::clear() {
