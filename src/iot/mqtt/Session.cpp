@@ -48,9 +48,9 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <algorithm>
+#include <map>
 #include <nlohmann/json.hpp>
-#include <set>
+#include <string>
 #include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -130,7 +130,8 @@ namespace iot::mqtt {
         require(!json.contains("pubrel_map") || !json.contains("pubrel_packetidentifier_set"), json);
 
         Session restored;
-        std::set<uint64_t> sequences;
+        // Map nodes keep stable addresses. Rank explicit sequence numbers first and unnumbered legacy entries in file order.
+        std::map<std::pair<bool, uint64_t>, uint64_t*> sequences;
         for (const auto& [key, entries] : json.items()) {
             const bool incoming = key == "incoming_publish_map";
             const bool legacy = key == "pubrel_packetidentifier_set";
@@ -139,17 +140,12 @@ namespace iot::mqtt {
                     const auto& id = legacy ? entry : entry.at("packet_identifier");
                     require(id.is_number_integer() && id > 0 && id <= UINT16_MAX, entry);
                     const auto pid = id.get<uint16_t>();
-                    uint64_t sequence = 0;
+                    uint64_t* sequence = nullptr;
                     if (!incoming) {
                         require(!restored.outgoingPublishMap.contains(pid) && !restored.pubrelSequence.contains(pid), entry);
-                        const auto order = entry.contains("sequence") ? entry.at("sequence") : Json(restored.nextSequence);
-                        require(order.is_number_integer() && order >= 0 && order.get<uint64_t>() != UINT64_MAX, entry);
-                        sequence = order.get<uint64_t>();
-                        require(sequences.insert(sequence).second, entry);
-                        restored.nextSequence = std::max(restored.nextSequence, sequence + 1);
                     }
                     if (legacy || key == "pubrel_map") {
-                        restored.pubrelSequence.emplace(pid, sequence);
+                        sequence = &restored.pubrelSequence[pid];
                     } else {
                         const auto& qos = entry.at("qos");
                         const auto& topic = entry.at("topic").get_ref<const std::string&>();
@@ -159,11 +155,22 @@ namespace iot::mqtt {
                         if (incoming) {
                             require(restored.incomingPublishMap.emplace(pid, publish).second, entry);
                         } else {
-                            restored.outgoingPublishMap.try_emplace(pid, sequence, publish);
+                            sequence = &restored.outgoingPublishMap.try_emplace(pid, 0, publish).first->second.sequence;
                         }
+                    }
+                    if (sequence != nullptr) {
+                        const auto order = entry.find("sequence");
+                        const bool implicit = order == entry.end();
+                        require(implicit || order->is_number_unsigned() || (order->is_number_integer() && order->get<int64_t>() >= 0),
+                                entry);
+                        const auto rank = std::make_pair(implicit, implicit ? sequences.size() : order->get<uint64_t>());
+                        require(sequences.emplace(rank, sequence).second, entry);
                     }
                 }
             }
+        }
+        for (const auto& entry : sequences) {
+            *entry.second = restored.nextSequence++;
         }
         outgoingPublishMap.swap(restored.outgoingPublishMap);
         incomingPublishMap.swap(restored.incomingPublishMap);

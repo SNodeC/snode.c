@@ -76,6 +76,11 @@ int main() {
         }
     };
     checkResume(saved, {2, 3, 1}, {5, 4});
+    auto extended = saved;
+    extended["publish_map"][0]["sequence"] = UINT64_MAX;
+    checkResume(extended, {2, 3, 1}, {5, 4});
+    extended["publish_map"][0].erase("sequence");
+    checkResume(extended, {2, 3, 1}, {5, 4});
     auto& entries = saved["publish_map"];
     std::reverse(entries.begin(), entries.end());
     for (auto& entry : entries) {

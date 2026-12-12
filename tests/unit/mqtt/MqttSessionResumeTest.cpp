@@ -126,6 +126,8 @@ int main() {
     bad["pubrel_map"] = {{{"packet_identifier", 3}, {"sequence", 0}}};
     rejects(bad);
     bad.erase("pubrel_packetidentifier_set");
+    result.expectTrue(Session(bad).toJson()["publish_map"][0]["sequence"] > 0, "missing order follows explicit PUBREL zero");
+    bad["publish_map"][0]["sequence"] = 0;
     rejects(bad);
     const auto file = std::filesystem::temp_directory_path() / ("mqtt-store-" + std::to_string(getpid()));
     {
