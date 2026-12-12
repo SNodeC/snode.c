@@ -82,7 +82,7 @@ install(
 )
 
 install(
-    FILES Mqtt.h SharedSocketContextFactory.h SocketContextFactory.h
+    FILES ${MQTT_SERVER_H}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${MQTT_INSTALL_DIR}/server
     COMPONENT mqtt-server
 )

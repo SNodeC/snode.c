@@ -47,6 +47,8 @@
 #include <express/legacy/in/Server.h>
 #include <iot/mqtt/Topic.h>
 #include <iot/mqtt/client/Mqtt.h>
+#include <iot/mqtt/client/packets/Publish.h>
+#include <iot/mqtt/server/packets/Publish.h>
 #include <jsonrpc/JsonRpc.h>
 #include <jsonrpc/JsonRpcContext.h>
 #include <jsonrpc/SocketContext.h>
@@ -219,7 +221,10 @@ int main([[maybe_unused]] int argc, char* argv[]) {
     });
     server.tool(std::make_shared<InstalledTool>());
     iot::mqtt::client::Mqtt mqtt("installed", "client", 0, "");
-    const bool mqttReady = iot::mqtt::matchTopic("room/value", "room/+") &&
+    const iot::mqtt::client::packets::Publish incoming(65539, 0);
+    const iot::mqtt::server::packets::Publish outgoing(65539, 0);
+    const bool mqttReady = incoming.getRemainingLength() == 65539 && outgoing.getRemainingLength() == 65539 &&
+                           iot::mqtt::matchTopic("room/value", "room/+") &&
                            mqtt.sendSubscribe({{"room/+", 1}}).status == iot::mqtt::Mqtt::Submission::Status::NotReady;
     server.resourceTemplate(std::make_shared<InstalledTemplate>());
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();

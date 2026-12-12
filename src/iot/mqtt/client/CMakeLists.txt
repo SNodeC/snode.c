@@ -77,7 +77,7 @@ install(
 )
 
 install(
-    FILES Mqtt.h
+    FILES ${MQTT_CLIENT_H}
     DESTINATION ${MQTT_INSTALL_INCLUDEDIR}/client
     COMPONENT mqtt-client
 )

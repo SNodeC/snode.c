@@ -14,6 +14,7 @@ find_package(
                mcp
                mcp-client
                mqtt-client
+               mqtt-server
                mcp-client-http
                mcp-server
                mcp-server-http
@@ -38,6 +39,7 @@ target_link_libraries(
             snodec::mcp
             snodec::mcp-client
             snodec::mqtt-client
+            snodec::mqtt-server
             snodec::mcp-client-http
             snodec::mcp-server
             snodec::mcp-server-http
