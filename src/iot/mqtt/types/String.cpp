@@ -95,34 +95,36 @@ namespace iot::mqtt::types {
     }
 
     std::size_t String::deserializeUtf8(MqttContext* mqttContext, bool& error) {
-        return deserializeUtf8(mqttContext, error, UINT16_MAX);
-    }
-
-    std::size_t String::deserializeUtf8(MqttContext* mqttContext, bool& error, std::size_t maximum) {
-        const auto consumed = deserialize(mqttContext, error, maximum);
+        const auto consumed = deserialize(mqttContext);
         if (isComplete()) {
-            std::size_t pos = 0;
-            while (!error && pos < value.size()) {
-                const auto lead = static_cast<uint8_t>(value[pos++]);
-                if (lead < 0x80) {
-                    error = lead == 0;
-                } else if (lead < 0xc2 || lead > 0xf4) {
-                    error = true;
-                } else {
-                    const unsigned count = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
-                    uint32_t scalar = lead & (0x7f >> (count + 1));
-                    error = count > value.size() - pos;
-                    for (unsigned n = 0; !error && n < count; ++n) {
-                        const auto next = static_cast<uint8_t>(value[pos++]);
-                        error = (next & 0xc0) != 0x80;
-                        scalar = (scalar << 6) | (next & 0x3f);
-                    }
-                    error = error || (count == 2 && scalar < 0x800) || (count == 3 && scalar < 0x10000) ||
-                            (scalar >= 0xd800 && scalar <= 0xdfff) || scalar > 0x10ffff;
-                }
-            }
+            error = error || !isValidUtf8({value.data(), value.size()});
         }
         return consumed;
+    }
+
+    bool String::isValidUtf8(std::string_view value) {
+        bool error = value.size() > UINT16_MAX;
+        std::size_t pos = 0;
+        while (!error && pos < value.size()) {
+            const auto lead = static_cast<uint8_t>(value[pos++]);
+            if (lead < 0x80) {
+                error = lead == 0;
+            } else if (lead < 0xc2 || lead > 0xf4) {
+                error = true;
+            } else {
+                const unsigned count = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+                uint32_t scalar = lead & (0x7f >> (count + 1));
+                error = count > value.size() - pos;
+                for (unsigned n = 0; !error && n < count; ++n) {
+                    const auto next = static_cast<uint8_t>(value[pos++]);
+                    error = (next & 0xc0) != 0x80;
+                    scalar = (scalar << 6) | (next & 0x3f);
+                }
+                error = error || (count == 2 && scalar < 0x800) || (count == 3 && scalar < 0x10000) ||
+                        (scalar >= 0xd800 && scalar <= 0xdfff) || scalar > 0x10ffff;
+            }
+        }
+        return !error;
     }
 
     std::vector<char> String::serialize() const {

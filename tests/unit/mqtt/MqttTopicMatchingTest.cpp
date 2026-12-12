@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "MqttTestConnection.h"
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
@@ -14,18 +15,14 @@ int main() {
     auto broker = std::make_shared<server::broker::Broker>(2, "");
 
     // Exercise each filter both before and after the retained publication.
-    for (const auto& [filter, name, matches] :
-         std::initializer_list<std::tuple<std::string, std::string, bool>>{{"sport/+", "sport/", true},
-                                                                           {"sport/+", "sport", false},
-                                                                           {"sport", "sport/", false},
-                                                                           {"sport/", "sport", false},
-                                                                           {"sport/#", "sport", true},
-                                                                           {"#", "$SYS/x", false},
-                                                                           {"+/x", "$SYS/x", false},
-                                                                           {"$SYS/+", "$SYS/x", true},
-                                                                           {"a/+", "a/$x", true},
-                                                                           {"+/+", "/", true},
-                                                                           {"a/+/+", "a//", true}}) {
+    for (const auto& [filter, name, matches] : std::initializer_list<std::tuple<std::string, std::string, bool>>{
+             {"sport/+", "sport/", true}, {"sport/+", "sport", false}, {"sport", "sport/", false}, {"sport/", "sport", false},
+             {"sport/#", "sport", true},  {"#", "$SYS/x", false},      {"+/x", "$SYS/x", false},   {"$SYS/+", "$SYS/x", true},
+             {"a/+", "a/$x", true},       {"+/+", "/", true},          {"a/+/+", "a//", true},     {"a/+/+", "a/", false},
+             {"a/+/#", "a/", true},       {"a/#", "ab", false},        {"/#", "/", true},          {"/+", "/x", true},
+             {"+", "/", false},           {"a", "A", false},           {"$SYS/#", "$SYS", true},   {"$SYS/#", "$OTHER", false},
+             {"+/#", "$x", false},        {"ä/+", "ä/λ", true},        {"é", "e\xcc\x81", false},  {"#", "a/b", true}}) {
+        result.expectTrue(matchTopic(name, filter) == matches, filter + " direct match " + name);
         server::broker::Broker isolated(2, "");
         auto* live = isolated.newSession("live", nullptr);
         auto* late = isolated.newSession("late", nullptr);
@@ -48,6 +45,17 @@ int main() {
     for (const std::string filter : {"sport#", "a+/b", ""}) {
         result.expectTrue(broker->subscribe("client", filter, 1) == SUBSCRIPTION_FAILURE, "broker rejects invalid filter");
     }
+    for (const std::string filter : {"", "#/b", "a/#/", "a+", "a/#b", "++", "\xff"}) {
+        result.expectTrue(!matchTopic("a/b", filter), "invalid filter never matches");
+    }
+    for (const std::string topic : {"", "+", "#", "a/#", "a+b", "\xc0\x80"}) {
+        result.expectTrue(!matchTopic(topic, "#"), "invalid topic never matches");
+    }
+    const std::string nul("a\0b", 3);
+    result.expectTrue(!matchTopic(nul, "#") && !matchTopic("a", nul), "embedded null rejected");
+    const std::string longest(65535, 'a');
+    result.expectTrue(matchTopic(longest, longest) && !matchTopic(longest + "x", "#") && !matchTopic(longest, longest + "/#"),
+                      "UTF-8 byte limit applies to both inputs");
     auto* subscriber = broker->newSession("distinct", nullptr);
     broker->subscribe("distinct", "sport", 1);
     broker->subscribe("distinct", "sport/", 1);

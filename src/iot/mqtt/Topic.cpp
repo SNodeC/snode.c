@@ -41,6 +41,8 @@
 
 #include "iot/mqtt/Topic.h"
 
+#include "iot/mqtt/types/String.h"
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -59,17 +61,34 @@ namespace iot::mqtt {
     }
 
     bool isValidTopicName(std::string_view name) {
-        return !name.empty() && name.find_first_of("+#") == std::string_view::npos;
+        return !name.empty() && types::String::isValidUtf8(name) && name.find_first_of("+#") == std::string_view::npos;
     }
 
     bool isValidTopicFilter(std::string_view filter) {
-        bool valid = !filter.empty();
+        bool valid = !filter.empty() && types::String::isValidUtf8(filter);
         std::optional<std::string_view> remaining(filter);
         while (valid && remaining) {
             const auto level = takeTopicLevel(remaining);
             valid = level == "+" || (level == "#" && !remaining) || level.find_first_of("+#") == std::string_view::npos;
         }
         return valid;
+    }
+
+    bool matchTopic(std::string_view topic, std::string_view filter) {
+        bool matches = isValidTopicName(topic) && isValidTopicFilter(filter) &&
+                       !(topic.starts_with('$') && (filter.starts_with('+') || filter.starts_with('#')));
+        std::optional<std::string_view> name(topic);
+        std::optional<std::string_view> pattern(filter);
+        while (matches && pattern && *pattern != "#") {
+            const auto level = takeTopicLevel(pattern);
+            if (name) {
+                const auto actual = takeTopicLevel(name);
+                matches = level == "+" || level == actual;
+            } else {
+                matches = false;
+            }
+        }
+        return matches && (pattern || !name);
     }
 
     Topic::Topic(const std::string& name, uint8_t qoS)

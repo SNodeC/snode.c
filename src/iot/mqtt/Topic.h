@@ -55,6 +55,10 @@ namespace iot::mqtt {
 
     bool isValidTopicName(std::string_view name);
     bool isValidTopicFilter(std::string_view filter);
+    /// Match one concrete MQTT 3.1.1 name against a filter. Invalid inputs never match.
+    /// This does not establish permission to subscribe to a filter.
+    bool matchTopic(std::string_view topic, std::string_view filter);
+
     std::string_view takeTopicLevel(std::optional<std::string_view>& remaining);
 
     class Topic {

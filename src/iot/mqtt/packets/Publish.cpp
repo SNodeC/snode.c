@@ -70,7 +70,7 @@ namespace iot::mqtt::packets {
         std::size_t consumed = 0;
         const auto overhead = qoS == 0 ? 2U : 4U;
         if (!error && !topic.isComplete()) {
-            consumed += topic.deserializeUtf8(context, error, remainingLength - overhead);
+            consumed += topic.deserialize(context, error, remainingLength - overhead);
             error = error || (topic.isComplete() && !isValidTopicName(getTopic()));
         }
         if (!error && topic.isComplete()) {
