@@ -265,7 +265,9 @@ def check_policy(executable, curl):
     for modern in (False, True):
         for revoke in (False, True):
             with tempfile.TemporaryDirectory() as directory:
-                server = http_test.Server(executable, directory, False, ['--fixture-policy', '1'], curl)
+                push = revoke and not modern
+                options = ['--fixture-policy', '1', '--fixture-push', '1' if push else '0']
+                server = http_test.Server(executable, directory, False, options, curl)
                 sessions, streams = {}, {}
                 counter = 0
 
@@ -286,6 +288,7 @@ def check_policy(executable, curl):
                     if method == 'initialize':
                         sessions[user] = next(line.split(b': ', 1)[1].decode() for line in headers.splitlines()
                                               if line.lower().startswith(b'mcp-session-id:'))
+                        assert server.curl(INITIALIZED, fields(user, INITIALIZED))[0] == 202
                     if b'text/event-stream' in headers.lower():
                         body = next(line[6:] for line in body.splitlines() if line.startswith(b'data: '))
                     response = json.loads(body)
@@ -293,7 +296,7 @@ def check_policy(executable, curl):
                     return response
 
                 try:
-                    users = ('fixture', 'second')
+                    users = ('second', 'fixture')
                     if not modern:
                         for user in users:
                             call(user, 'initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
@@ -327,6 +330,9 @@ def check_policy(executable, curl):
                             admitted = 'result' in call(user, 'resources/subscribe', {'uri': private})
                         if admitted != (user == 'fixture' or revoke):
                             failures.append((modern, revoke, 'admission', user, admitted))
+                    if push:
+                        # Both streams have resource access. Only the second writer opened may receive the separate event.
+                        assert event(streams['fixture'][1]) == BELL
                     if revoke:
                         call('fixture', 'tools/call', {'name': 'access', 'arguments': {'grant': True, 'publish': True}})
                         for _, stream in streams.values():
