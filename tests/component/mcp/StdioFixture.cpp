@@ -110,6 +110,7 @@ int main(int argc, char* argv[]) {
 }
 )json");
     auto* config = utils::Config::configRoot.newSubCommand<mcp::server::Config>();
+    auto* push = config->addOption("--fixture-push", "Exercise notification readiness", "enabled", unsigned{0}, CLI::Range(0, 1));
     config->addOption("--fixture-schema",
                       "Test registration failure",
                       "kind",
@@ -166,7 +167,7 @@ int main(int argc, char* argv[]) {
                 throw 42;
             }
 
-            tests::mcp::registerFeatures(server);
+            tests::mcp::registerFeatures(server, push->as<unsigned>() != 0);
             snode::log::application("mcp.fixture").info() << "MCP fixture ready";
             if (!utils::Config::configRoot.getOption("--quiet")->as<bool>()) {
                 std::cout << "fixture direct stdout diagnostic" << std::endl;

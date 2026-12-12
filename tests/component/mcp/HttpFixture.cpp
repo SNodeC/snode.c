@@ -82,6 +82,7 @@ int main(int argc, char* argv[]) {
 )json");
     const WebApp app("mcp-http");
     auto* config = app.getConfig()->Instance::newSubCommand<mcp::server::Config>();
+    auto* push = config->addOption("--fixture-push", "Exercise notification readiness", "enabled", unsigned{0}, CLI::Range(0, 1));
     auto* policy = config->addOption("--fixture-policy", "Exercise resource policy", "enabled", unsigned{0}, CLI::Range(0, 1));
     auto* replayEvents =
         config->addOption("--fixture-replay-events", "Replay event count", "events", std::size_t{128}, CLI::Range(1, 4096));
@@ -123,7 +124,7 @@ int main(int argc, char* argv[]) {
         reply->result(ToolResult::json(principal ? mcp::server::Json{{"subject", principal->subject}, {"claims", principal->claims}}
                                                  : mcp::server::Json{{"anonymous", true}}));
     });
-    tests::mcp::registerFeatures(server);
+    tests::mcp::registerFeatures(server, push->as<unsigned>() != 0);
     if (policy->as<unsigned>()) {
         using namespace mcp::server;
         auto granted = std::make_shared<bool>(false);

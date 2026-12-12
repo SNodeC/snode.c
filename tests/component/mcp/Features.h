@@ -55,13 +55,31 @@
 
 namespace tests::mcp {
 
-    inline void registerFeatures(::mcp::server::Server& server) {
+    inline void registerFeatures(::mcp::server::Server& server, bool push) {
         using namespace ::mcp::server;
         server
             .extension({::mcp::ProtocolEra::Initialization20251125, "org.example/clock", {"notifications/org.example/clock/tick"}},
                        {{"unit", "ms"}})
             ->extension({::mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {"notifications/org.example/clock/tick"}},
                         {{"unit", "s"}});
+        if (push) {
+            server
+                .extension({::mcp::ProtocolEra::Initialization20251125,
+                            "lab/bell",
+                            {"notifications/lab/bell"},
+                            ::mcp::Extension::Policy::ServerOnly},
+                           Json::object())
+                ->setExtensionAccess([](const auto& principal, const auto&) {
+                    return !principal || principal->subject == "fixture-user";
+                })
+                ->onNotificationChannel([](const auto&, const auto&, auto send) {
+                    core::timer::Timer::singleshotTimer(
+                        [send] {
+                            send("notifications/lab/bell", {{"n", 4}});
+                        },
+                        utils::Timeval(0.01));
+                });
+        }
         const auto current = std::make_shared<std::string>("first");
         const Json schema = nlohmann::ordered_json::parse(R"json(
 {

@@ -619,6 +619,22 @@ namespace mcp::server {
         return this;
     }
 
+    Server* Server::onNotificationChannel(NotificationReady ready) {
+        if (impl->attached) {
+            throw std::logic_error("Notification callback must be configured before transport attachment");
+        }
+        impl->onReady = std::move(ready);
+        return this;
+    }
+
+    Server* Server::setExtensionAccess(ExtensionAccess access) {
+        if (impl->attached) {
+            throw std::logic_error("Extension access must be configured before transport attachment");
+        }
+        impl->extensions->access = std::move(access);
+        return this;
+    }
+
     Server* Server::setResourceAccess(ResourceAccess access) {
         if (impl->attached) {
             throw std::logic_error("Resource access must be configured before transport attachment");
@@ -767,6 +783,7 @@ namespace mcp::server {
         reply->closure = channel && era == ProtocolEra::PerRequest20260728 ? SubscriptionClosure::Cancel : SubscriptionClosure::Complete;
         reply->principal = std::move(principal);
         reply->channel = channel;
+        reply->binding = channel ? channel->binding : 0;
         if (era == ProtocolEra::Initialization20251125 || method != "subscriptions/listen") {
             reply->armDeadline();
         }
@@ -828,8 +845,6 @@ namespace mcp::server {
             } else if ((era == ProtocolEra::PerRequest20260728 && method == "server/discover") ||
                        (era == ProtocolEra::Initialization20251125 && method == "initialize")) {
                 if (era == ProtocolEra::Initialization20251125 && channel) {
-                    channel->principal = reply->principal;
-                    channel->capabilities = params["capabilities"];
                     std::erase_if(channels, [](const auto& weak) {
                         return weak.expired();
                     });
@@ -841,6 +856,12 @@ namespace mcp::server {
                         }
                         channels.push_back(channel);
                     }
+                    channel->principal = reply->principal;
+                    channel->capabilities = params["capabilities"];
+                    channel->initialized = false;
+                    channel->extensions = extensions;
+                    channel->notificationLimit = notificationLimit;
+                    ++channel->binding;
                 }
 
                 Json advertised = capabilities();
@@ -1292,6 +1313,31 @@ namespace mcp::server {
         });
     }
 
+    void Server::Impl::notification(const std::shared_ptr<Channel>& channel, const std::string& method, const Json& params) const {
+        if (method == "notifications/initialized" && !channel->initialized && !channel->extensions.expired()) {
+            channel->initialized = true;
+            ready(channel);
+        } else if (method == "notifications/progress") {
+            channel->progress(params);
+        } else if (method == "notifications/roots/list_changed") {
+            channel->rootsChanged();
+        }
+    }
+
+    void Server::Impl::ready(const std::shared_ptr<Channel>& channel) const {
+        if (onReady && channel->initialized && channel->active && channel->output && experimental(*channel)) {
+            const auto send = [weak = std::weak_ptr(channel), binding = channel->binding](const std::string& method, Json params) {
+                const auto recipient = weak.lock();
+                return recipient && recipient->notifyExtension(binding, method, std::move(params));
+            };
+            try {
+                onReady(channel->principal, channel->capabilities, send);
+            } catch (...) {
+                snode::log::framework("mcp.server", snode::log::Boundary::Application).error() << "Notification callback failed";
+            }
+        }
+    }
+
     const Json* RequestContext::getClientExtension(const std::string& identifier) const {
         const auto declarations = impl->extensions.lock();
         return declarations && mcp::detail::extensionSettings(impl->era, declarations->capabilities, identifier)
@@ -1299,30 +1345,58 @@ namespace mcp::server {
                    : nullptr;
     }
 
+    Json detail::Extensions::message(ProtocolEra era,
+                                     const Json& client,
+                                     const std::optional<Principal>& principal,
+                                     std::size_t limit,
+                                     const std::string& method,
+                                     Json params) const {
+        Json value;
+        if (limit && params.is_object() && !params.contains("_meta") && mcp::detail::permits(contracts, era, client, method)) {
+            try {
+                if (!access || access(principal, method)) {
+                    auto notification = jsonrpc::messages::Notification{method, std::optional<Json>(std::move(params))}.toJson();
+                    if (notification.dump().size() <= limit) {
+                        value = std::move(notification);
+                    }
+                }
+            } catch (...) {
+                // Invalid JSON and failed authorization checks cannot enter the transport.
+            }
+        }
+        return value;
+    }
+
+    bool detail::Channel::notifyExtension(std::uint64_t writer, const std::string& method, Json params) const {
+        bool submitted = false;
+        if (const auto declarations = extensions.lock(); declarations && initialized && active && output && binding == writer) {
+            const auto value = declarations->message(
+                ProtocolEra::Initialization20251125, capabilities, principal, notificationLimit, method, std::move(params));
+            if (!value.is_null() && active && output && binding == writer) {
+                const auto send = output;
+                send(value);
+                submitted = active && output && binding == writer;
+            }
+        }
+        return submitted;
+    }
+
     bool RequestContext::notifyExtension(const std::string& method, Json params) const {
         const auto request = impl;
-        const auto declarations = request->extensions.lock();
-        const bool negotiated =
-            declarations && mcp::detail::permits(declarations->contracts, request->era, request->clientCapabilities, method);
         request->expire();
-        const bool legacy = request->era == ProtocolEra::Initialization20251125;
         const auto channel = request->channel.lock();
-        const bool live = legacy ? channel && channel->active && channel->output : !request->done && (!channel || channel->active);
         bool submitted = false;
-        if (live && !request->cancellation && !request->subscription && request->task.expired() && request->notificationLimit &&
-            negotiated && params.is_object() && !params.contains("_meta")) {
-            try {
-                const auto message = jsonrpc::messages::Notification{method, std::optional<Json>(std::move(params))}.toJson();
-                if (message.dump().size() <= request->notificationLimit) {
-                    if (legacy) {
-                        channel->output(message);
-                    } else {
-                        request->output(message, false);
-                    }
+        if (!request->cancellation && !request->subscription && request->task.expired()) {
+            if (request->era == ProtocolEra::Initialization20251125) {
+                submitted = channel && channel->notifyExtension(request->binding, method, std::move(params));
+            } else if (const auto declarations = request->extensions.lock();
+                       declarations && !request->done && (!channel || channel->active)) {
+                const auto value = declarations->message(
+                    request->era, request->clientCapabilities, request->principal, request->notificationLimit, method, std::move(params));
+                if (!value.is_null() && !request->done && (!channel || channel->active)) {
+                    request->output(value, false);
                     submitted = !request->cancellation && (!channel || channel->active);
                 }
-            } catch (const Json::exception&) {
-                // Invalid application JSON cannot enter the transport.
             }
         }
         return submitted;

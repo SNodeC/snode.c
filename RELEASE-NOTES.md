@@ -15,6 +15,7 @@
 
 ## MCP
 
+- `Server::onNotificationChannel` supplies an eligible legacy sender after initialization without requiring a tool call. A replacement HTTP GET gets a new sender. Use `setExtensionAccess` to check live grants on every extension send.
 - Register exact methods with `Server::extension(mcp::Extension, Json)` and pass the contract list to `setExtensionNotificationHandler`. Legacy server-only notification contracts require explicit selection. HTTP sessions retire when the same credential is reauthenticated with different claims or rejected with 401.
 
 - Applications can [declare extension settings](docs/mcp/README.md#application-extensions), send negotiated notifications from a request context and receive them through the client extension handler. The 2025 binding uses the initialized channel and skips GET replay when an experimental extension is negotiated. The 2026 binding requires a live ordinary request.

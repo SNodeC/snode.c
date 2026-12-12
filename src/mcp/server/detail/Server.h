@@ -85,6 +85,13 @@ namespace mcp::server::detail {
     struct Extensions {
         Json capabilities = Json::object();
         std::vector<Extension> contracts;
+        Server::ExtensionAccess access;
+        Json message(ProtocolEra era,
+                     const Json& client,
+                     const std::optional<Principal>& principal,
+                     std::size_t limit,
+                     const std::string& method,
+                     Json params) const;
     };
 
     struct LogStream {
@@ -118,6 +125,11 @@ namespace mcp::server::detail {
         std::string credential;
         bool active = true;
         bool resourceSubscriptions = true;
+        bool initialized = false;
+        std::size_t notificationLimit = 0;
+        std::uint64_t binding = 0;
+        std::weak_ptr<const Extensions> extensions;
+        bool notifyExtension(std::uint64_t writer, const std::string& method, Json params) const;
     };
 
     struct Response final
@@ -168,6 +180,7 @@ namespace mcp::server::detail {
 
         std::map<std::string, ClientProgress> clientProgress;
         std::weak_ptr<Channel> channel;
+        std::uint64_t binding = 0;
         std::function<Completion(TaskOptions)> startTask;
         Mcp* protocol = nullptr;
         std::shared_ptr<jsonrpc::JsonRpcContext> protocolOwner;
@@ -235,6 +248,9 @@ namespace mcp::server {
         void resourceUpdated(const std::string& uri);
         ResourceAccess resourceAccess;
         bool experimental(const detail::Channel& channel) const;
+        void notification(const std::shared_ptr<detail::Channel>& channel, const std::string& method, const Json& params) const;
+        void ready(const std::shared_ptr<detail::Channel>& channel) const;
+        NotificationReady onReady;
         void log(LogLevel level, const Json& data, const std::string& logger);
         static bool checkSchema(const Json& schema, std::string& error);
         static bool validate(const Json& schema, const Json& value, std::string& error);

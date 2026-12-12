@@ -115,6 +115,16 @@ namespace mcp::server {
         /// Duplicate or reserved names and non-object settings throw std::invalid_argument.
         Server* extension(Extension contract, Json settings);
 
+        /// Event-loop only. A copy retains neither the recipient nor the server. True means local handoff.
+        using NotificationSender = std::function<bool(const std::string&, Json)>;
+        /// Borrow the principal and client capabilities for this callback. Copy only what the application needs.
+        using NotificationReady = std::function<void(const std::optional<Principal>&, const Json&, NotificationSender)>;
+        /// Before attachment, observe eligible legacy writers after notifications/initialized, including replacement GET streams.
+        Server* onNotificationChannel(NotificationReady ready);
+        /// Optional live application check on each extension method, for both protocol eras. Exceptions deny delivery.
+        using ExtensionAccess = std::function<bool(const std::optional<Principal>&, const std::string&)>;
+        Server* setExtensionAccess(ExtensionAccess access);
+
         /// Before transport attachment, install a synchronous policy for resource URIs and template names.
         /// Consult live grants on every call. Denial and exceptions hide the resource.
         using ResourceAccess = std::function<bool(const std::optional<Principal>&, const std::string&)>;

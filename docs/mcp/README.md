@@ -312,7 +312,7 @@ With a policy, the server omits registry-wide resource list change events and di
 
 ## Application extensions
 
-Declare settings before attaching a transport. Each era is independent. Settings must be a serializable object. Use a qualified metadata key with a nonempty name, for example `org.example/clock`. Duplicate declarations, standard capability names and prefixes with a reserved second label are rejected. The framework supplies the surrounding capability object and retains ownership of standard features.
+Declare settings before attaching a transport. Each era is independent. Settings must be a serializable object. Use a qualified metadata key with a nonempty name for modern contracts, for example `org.example/clock`. For legacy experimental capabilities SNode.C accepts slash-separated names with at least two components. Duplicate declarations, standard capability names and prefixes with a reserved second label are rejected. The framework supplies the surrounding capability object and retains ownership of standard features.
 
 ~~~cpp
 server.extension({mcp::ProtocolEra::Initialization20251125, "org.example/clock", {"notifications/org.example/clock/tick"}}, {{"unit", "ms"}})
@@ -338,7 +338,30 @@ The borrowed settings exist only when both sides declared the identifier and the
 
 A copy of the handler's `RequestContext` retains request data. Hold it only as long as needed on the event loop, avoid ownership cycles with the handler, and recheck live application grants before every send. There is no recipient selector. Modern messages must relate to the pending request and precede its terminal response. Stdio and streaming HTTP responses support them. JSON-only HTTP responses, detached tasks and subscription requests confer no such authority. Cancellation and deadlines end request authority. Standard subscription notifications stay on their existing explicit filters.
 
-A legacy context can continue to address its initialized channel after a reply. This requires live stdio or an open GET stream for that same HTTP session. A disconnected stream accepts nothing. A replacement GET on the same live session restores the channel. Negotiated experimental GET streams do not retain replay events. Channel termination and server shutdown invalidate delivery.
+### Legacy delivery before the first call
+
+Configure the callback and access predicate before attaching transports. This example assumes a single authorized operator, an application-owned `operatorBell` of type `mcp::server::Server::NotificationSender` and an application predicate `canReceive` that consults current grants. Keep the referenced objects alive for the lifetime of the server.
+
+~~~cpp
+server.extension({mcp::ProtocolEra::Initialization20251125, "lab/bell",
+                  {"notifications/lab/bell", "notifications/alarm"}, mcp::Extension::Policy::ServerOnly},
+                 mcp::server::Json::object())
+      ->setExtensionAccess(canReceive)
+      ->onNotificationChannel([&operatorBell](const auto& principal, const auto&, auto send) {
+          if (principal && principal->subject == "operator") {
+              operatorBell = std::move(send);
+          }
+      });
+
+// A later event on the same event loop
+if (operatorBell && !operatorBell("notifications/lab/bell", {{"n", 4}})) {
+    // Drop or defer the event according to application policy.
+}
+~~~
+
+After legacy `notifications/initialized`, SNode.C offers a sender when an eligible channel has a writer. Stdio already has one. HTTP also needs a live GET stream for that session. The callback borrows the principal and client capabilities. Copy a sender for each chosen recipient. It holds a weak reference and cannot keep the channel or server alive. A legacy request context can also continue to address its initialized writer after a reply. Disconnect, channel termination and shutdown invalidate delivery. A replacement GET provides a fresh sender and never revives old copies. Experimental GET streams skip replay.
+
+The optional extension predicate checks the principal and method on each send in both eras. Denial or an exception refuses that send. The identity is a snapshot. Check live grants and any event-specific policy in the application. Resource access rules do not automatically protect custom events. The callback conveys no authority for modern subscription traffic.
 
 A true result means submission to the existing MCP output path. Transport queues still enforce their limits and may close on overflow. There is no remote acknowledgement. The application owns rate control, payload interpretation and any stronger delivery guarantee.
 

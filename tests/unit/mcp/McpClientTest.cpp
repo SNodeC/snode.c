@@ -217,6 +217,8 @@ namespace {
             }
             if (jsonrpc::JsonRpc::isResponse(value)) {
                 channel->respond(value);
+            } else if (legacy && value.value("method", "") == "notifications/initialized") {
+                detail::Access::registry(server).notification(channel, "notifications/initialized", Json::object());
             } else if (value.contains("id") && value.value("method", "") != "never") {
                 auto reply = detail::Access::registry(server).dispatch(
                     value,

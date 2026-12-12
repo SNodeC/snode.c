@@ -360,6 +360,8 @@ namespace mcp::server::http {
                         }
                     };
                     queue = replay ? replay->append("") : ": connected\n\n";
+                    ++channel->binding;
+                    Access::registry(server).ready(channel);
                 } else if (!started) {
                     started = true;
                     if (replay) {
@@ -820,14 +822,9 @@ namespace mcp::server::http {
                             }
                         }
 
-                        if (era == ProtocolEra::Initialization20251125 && method == "notifications/progress") {
+                        if (era == ProtocolEra::Initialization20251125) {
                             if (const auto channel = state->findSession(req)) {
-                                channel->progress(params);
-                            }
-                        }
-                        if (era == ProtocolEra::Initialization20251125 && method == "notifications/roots/list_changed") {
-                            if (const auto channel = state->findSession(req)) {
-                                channel->rootsChanged();
+                                Access::registry(state->server).notification(channel, method.get_ref<const std::string&>(), params);
                             }
                         }
                         res->status(202).end();

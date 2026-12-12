@@ -57,6 +57,8 @@ def message(method, params=None, modern=True, ident=1, capabilities=None):
     return {'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': body}
 
 
+INITIALIZED = {'jsonrpc': '2.0', 'method': 'notifications/initialized'}
+BELL = {'jsonrpc': '2.0', 'method': 'notifications/lab/bell', 'params': {'n': 4}}
 CLOCK = 'org.example/clock'
 TICK = {'method': 'notifications/org.example/clock/tick', 'jsonrpc': '2.0', 'params': {'n': 7}}
 LEGACY = {'experimental': {CLOCK: {'ticks': True}}}
@@ -108,6 +110,12 @@ def stdio_client(executable, extra=()):
 
 
 def stdio(executable):
+    with stdio_client(executable, ('mcp', '--fixture-push', '1')) as client:
+        client.send(message('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                                           'clientInfo': {'name': 'bell', 'version': '1'}}, False))
+        assert client.receive()['result']['capabilities']['experimental']['lab/bell'] == {}
+        client.send(INITIALIZED)
+        assert client.receive() == BELL
     for option in ('--maximum-message-bytes', '--maximum-output-bytes'):
         with stdio_client(executable, ('mcp', option, '1024')) as client:
             client.send(message('tools/call', {'name': 'tick', 'arguments': {'large': True}}, True, 8, MODERN))
@@ -129,6 +137,7 @@ def stdio(executable):
             if not modern:
                 capabilities = call('initialize', {'protocolVersion': '2025-11-25', 'capabilities': LEGACY,
                                                    'clientInfo': {'name': 'features', 'version': '1'}})['result']['capabilities']
+                client.send(INITIALIZED)
                 assert capabilities['experimental']['org.example/clock'] == {'unit': 'ms'}
             else:
                 capabilities = call('server/discover')['result']['capabilities']
@@ -178,7 +187,7 @@ def event(response):
 def check_http(executable, curl):
     for modern in (False, True):
         with tempfile.TemporaryDirectory() as directory:
-            server = http_test.Server(executable, directory, False, curl=curl)
+            server = http_test.Server(executable, directory, False, ['--fixture-push', '1'], curl)
             try:
                 session = None
                 counter = 10
@@ -208,7 +217,9 @@ def check_http(executable, curl):
                     status, head, body = server.curl(initial, fields(initial))
                     assert status == 200 and 'result' in json.loads(body)
                     session = next(line.split(b': ', 1)[1].decode() for line in head.splitlines() if line.lower().startswith(b'mcp-session-id:'))
-                check_calls(call, modern)
+                    assert server.curl(INITIALIZED, fields(INITIALIZED))[0] == 202
+                else:
+                    check_calls(call, modern)
                 connection = http.client.HTTPConnection('127.0.0.1', server.port, timeout=4)
                 if modern:
                     value = message('subscriptions/listen', {'notifications': {'resourceSubscriptions': ['test://updates']}}, True, 'watch')
@@ -221,6 +232,8 @@ def check_http(executable, curl):
                 if modern:
                     assert event(stream)['method'] == 'notifications/subscriptions/acknowledged'
                 else:
+                    assert event(stream) == BELL
+                    check_calls(call, modern)
                     call('resources/subscribe', {'uri': 'test://updates'})
                 if modern:
                     value = message('tools/call', {'name': 'tick'}, True, 987, MODERN)

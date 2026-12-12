@@ -92,6 +92,15 @@ int main(int argc, char* argv[]) {
                       {"notifications/lab/bell", "notifications/alarm"},
                       mcp::Extension::Policy::ServerOnly},
                      Json::object());
+    std::vector<Server::NotificationSender> senders;
+    bool grant = true;
+    server
+        .onNotificationChannel([&](const auto&, const auto&, auto send) {
+            senders.push_back(std::move(send));
+        })
+        ->setExtensionAccess([&](const auto&, const auto&) {
+            return grant;
+        });
     std::shared_ptr<ToolReply> pending;
     std::optional<RequestContext> context;
     std::vector<CancelReason> cancelled;
@@ -164,12 +173,30 @@ int main(int argc, char* argv[]) {
         std::vector<Json> first, second;
         const auto open = [&](std::vector<Json>& events, bool optIn = true) {
             auto channel = std::make_shared<detail::Channel>();
-            if (optIn) {
-                channel->capabilities = {{"experimental", {{clock, Json::object()}}}};
-            }
             channel->output = [&events](const Json& message) {
                 events.push_back(message);
             };
+            auto& registry = detail::Access::registry(server);
+            const Json params{{"clientInfo", {{"name", "client"}, {"version", "1"}}},
+                              {"protocolVersion", "2025-11-25"},
+                              {"capabilities", optIn ? Json{{"experimental", {{clock, Json::object()}}}} : Json::object()}};
+            registry.dispatch(
+                {{"jsonrpc", "2.0"}, {"id", 0}, {"method", "initialize"}, {"params", params}},
+                detail::ProtocolEra::Initialization20251125,
+                [](const Json&, bool) {
+                },
+                utils::Timeval(30),
+                {},
+                channel,
+                128,
+                256);
+            const auto count = senders.size();
+            registry.notification(channel, "notifications/initialized", Json::object());
+            registry.notification(channel, "notifications/initialized", Json::object());
+            test.expectTrue(senders.size() == count + 1 && senders.back()("notifications/alarm", {{"n", 5}}) && events.size() == 1 &&
+                                events[0]["params"]["n"] == 5,
+                            "one sender before the first tool call");
+            events.clear();
             detail::Access::registry(server).dispatch(
                 {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "work"}}}},
                 detail::ProtocolEra::Initialization20251125,
@@ -194,10 +221,33 @@ int main(int argc, char* argv[]) {
         second.clear();
         test.expectTrue(retained.notifyExtension(tick, {{"n", 1}}) && first.size() == 1 && second.empty(),
                         "legacy delivery scoped to originating channel");
+        grant = false;
+        test.expectTrue(senders.size() == 2 && !senders.front()(tick, Json::object()) &&
+                            !context->notifyExtension("notifications/alarm", Json::object()),
+                        "live grants checked on both paths");
+        grant = true;
+        const auto copy = senders.back();
+        test.expectTrue(!copy(tick, Json::object()) && copy("notifications/alarm", Json::object()) && second.size() == 1 &&
+                            first.size() == 1,
+                        "copied sender preserves opt-in and recipient");
+        const auto writer = right->output;
         right->output = {};
+        test.expectTrue(!copy("notifications/alarm", Json::object()), "writer detached");
         test.expectTrue(!context->notifyExtension("notifications/alarm", Json::object()), "detached server-only delivery refused");
         test.expectTrue(!context->notifyExtension(tick, Json::object()), "no detached delivery");
+        right->output = writer;
+        ++right->binding;
+        detail::Access::registry(server).ready(right);
+        test.expectTrue(!copy("notifications/alarm", Json::object()) && !context->notifyExtension("notifications/alarm", Json::object()) &&
+                            senders.back()("notifications/alarm", Json::object()),
+                        "replacement writer cannot revive a previous sender");
+        test.expectTrue(!senders.back()("notifications/alarm", {{"data", std::string(256, 'x')}}), "channel output limit");
+        context.reset();
+        pending.reset();
+        right.reset();
+        test.expectTrue(!senders.back()("notifications/alarm", Json::object()), "sender does not keep writer alive");
         detail::Access::registry(server).endChannel(left);
+        test.expectTrue(!senders.front()(tick, Json::object()), "terminated sender");
         test.expectTrue(!retained.notifyExtension(tick, Json::object()), "shutdown revokes retained authority");
     }
     for (const Json& token : Json::array({"token", 0, -9, INT64_MAX})) {

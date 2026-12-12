@@ -322,12 +322,8 @@ namespace mcp::server {
     }
 
     void Mcp::onNotification(const jsonrpc::messages::Notification& notification) {
-        if (notification.method == "notifications/progress" && state->era == ProtocolEra::Initialization20251125 && state->channel) {
-            state->channel->progress(notification.params.value_or(Json::object()));
-        }
-        if (notification.method == "notifications/roots/list_changed" && state->era == ProtocolEra::Initialization20251125 &&
-            state->channel) {
-            state->channel->rootsChanged();
+        if (state->era == ProtocolEra::Initialization20251125 && state->channel) {
+            state->registry.notification(state->channel, notification.method, notification.params.value_or(Json::object()));
         }
         if (notification.method == "notifications/cancelled" && notification.params && notification.params->is_object()) {
             const auto found = state->pending.find(notification.params->value("requestId", Json()));
