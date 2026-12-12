@@ -44,8 +44,11 @@
 #include "mcp/detail/Serialization.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <regex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,28 +65,70 @@ namespace mcp {
             return era == ProtocolEra::Initialization20251125 ? "experimental" : "extensions";
         }
 
-        const Json* extensionSettings(ProtocolEra era, const Json& server, const Json& client, const std::string& identifier) {
+        const Json* extensionSettings(ProtocolEra era, const Json& capabilities, const std::string& identifier) {
             const auto field = extensionField(era);
             const Json* settings = nullptr;
-            if (!identifier.empty() && server.contains(field) && server.at(field).contains(identifier) &&
-                server.at(field).at(identifier).is_object() && client.contains(field) && client.at(field).contains(identifier) &&
-                client.at(field).at(identifier).is_object()) {
-                settings = &client.at(field).at(identifier);
+            if (capabilities.contains(field) && capabilities.at(field).contains(identifier)) {
+                const auto& value = capabilities.at(field).at(identifier);
+                if (value.is_object()) {
+                    settings = &value;
+                }
             }
             return settings;
         }
 
-        std::string notificationExtension(const std::string& method) {
-            constexpr std::string_view prefix = "notifications/";
-            std::string identifier;
-            if (method.starts_with(prefix) && !method.ends_with('/') && method.find("//") == std::string::npos &&
-                method.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.-") == std::string::npos) {
-                const auto slash = method.find('/', prefix.size());
-                if (slash != std::string::npos && method.find('.', prefix.size()) < slash) {
-                    identifier = method.substr(prefix.size(), method.find('/', slash + 1) - prefix.size());
+        void addExtension(std::vector<Extension>& contracts, Extension contract) {
+            // Qualified _meta keys. The second DNS label reserves all protocol-owned prefixes.
+            static const std::regex key(
+                R"(^[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?)*/[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$)");
+            static const std::regex reserved(R"(^[^./]+\.(mcp|modelcontextprotocol)[./])", std::regex::icase);
+            const auto& id = contract.identifier;
+            static const std::regex experimental(R"(^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$)");
+            const bool legacy = contract.era == ProtocolEra::Initialization20251125;
+            if (!std::regex_match(id, legacy ? experimental : key) || std::regex_search(id, reserved) ||
+                (contract.policy == Extension::Policy::ServerOnly && !legacy)) {
+                throw std::invalid_argument("Invalid extension identifier or policy");
+            }
+            static const std::regex name(R"(^notifications/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$)");
+            std::set<std::string> used{"notifications/initialized",
+                                       "notifications/cancelled",
+                                       "notifications/progress",
+                                       "notifications/message",
+                                       "notifications/resources/updated",
+                                       "notifications/resources/list_changed",
+                                       "notifications/tools/list_changed",
+                                       "notifications/prompts/list_changed",
+                                       "notifications/roots/list_changed",
+                                       "notifications/subscriptions/acknowledged",
+                                       "notifications/elicitation/complete",
+                                       "notifications/tasks/status",
+                                       "notifications/tasks"};
+            for (const auto& other : contracts) {
+                if (contract.era == other.era) {
+                    if (other.identifier == id) {
+                        throw std::invalid_argument("Duplicate extension: " + id);
+                    }
+                    used.insert(other.notifications.begin(), other.notifications.end());
                 }
             }
-            return identifier;
+            for (const auto& method : contract.notifications) {
+                if (!std::regex_match(method, name) || !used.insert(method).second) {
+                    throw std::invalid_argument("Invalid or reserved extension method: " + method);
+                }
+            }
+            contracts.push_back(std::move(contract));
+        }
+
+        bool supports(const Extension& contract, const Json& client) {
+            return contract.policy == Extension::Policy::ServerOnly || extensionSettings(contract.era, client, contract.identifier);
+        }
+
+        bool permits(
+            const std::vector<Extension>& contracts, ProtocolEra era, const Json& client, const std::string& method, const Json* server) {
+            return std::ranges::any_of(contracts, [&](const Extension& contract) {
+                return era == contract.era && std::ranges::find(contract.notifications, method) != contract.notifications.end() &&
+                       supports(contract, client) && (!server || extensionSettings(era, *server, contract.identifier));
+            });
         }
 
         Json encode(const Annotations& annotations) {

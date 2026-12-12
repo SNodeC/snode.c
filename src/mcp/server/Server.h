@@ -113,7 +113,7 @@ namespace mcp::server {
 
         /// Declare one qualified experimental (2025) or extension (2026) capability before attachment.
         /// Duplicate or reserved names and non-object settings throw std::invalid_argument.
-        Server* extension(ProtocolEra era, const std::string& identifier, Json settings);
+        Server* extension(Extension contract, Json settings);
 
         /// Before transport attachment, install a synchronous policy for resource URIs and template names.
         /// Consult live grants on every call. Denial and exceptions hide the resource.

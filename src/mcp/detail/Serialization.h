@@ -45,8 +45,14 @@
 
 namespace mcp::detail {
     const char* extensionField(ProtocolEra era);
-    const Json* extensionSettings(ProtocolEra era, const Json& server, const Json& client, const std::string& identifier);
-    std::string notificationExtension(const std::string& method);
+    const Json* extensionSettings(ProtocolEra era, const Json& capabilities, const std::string& identifier);
+    void addExtension(std::vector<Extension>& contracts, Extension contract);
+    bool supports(const Extension& contract, const Json& client);
+    bool permits(const std::vector<Extension>& contracts,
+                 ProtocolEra era,
+                 const Json& client,
+                 const std::string& method,
+                 const Json* server = nullptr);
     bool validProgress(const Progress& progress, const std::optional<double>& previous = {});
     bool validProgressToken(const Json& token);
     Progress decodeProgress(const Json& params);

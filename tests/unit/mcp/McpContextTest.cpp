@@ -85,8 +85,13 @@ int main(int argc, char* argv[]) {
     Server server("context", "test-version");
     const std::string clock = "org.example/clock";
     const std::string tick = "notifications/org.example/clock/tick";
-    server.extension(detail::ProtocolEra::PerRequest20260728, clock, Json::object())
-        ->extension(detail::ProtocolEra::Initialization20251125, clock, Json::object());
+    server.extension({detail::ProtocolEra::PerRequest20260728, clock, {tick}}, Json::object())
+        ->extension({detail::ProtocolEra::Initialization20251125, clock, {tick}}, Json::object());
+    server.extension({detail::ProtocolEra::Initialization20251125,
+                      "lab/bell",
+                      {"notifications/lab/bell", "notifications/alarm"},
+                      mcp::Extension::Policy::ServerOnly},
+                     Json::object());
     std::shared_ptr<ToolReply> pending;
     std::optional<RequestContext> context;
     std::vector<CancelReason> cancelled;
@@ -157,9 +162,11 @@ int main(int argc, char* argv[]) {
     }
     {
         std::vector<Json> first, second;
-        const auto open = [&](std::vector<Json>& events) {
+        const auto open = [&](std::vector<Json>& events, bool optIn = true) {
             auto channel = std::make_shared<detail::Channel>();
-            channel->capabilities = {{"experimental", {{clock, Json::object()}}}};
+            if (optIn) {
+                channel->capabilities = {{"experimental", {{clock, Json::object()}}}};
+            }
             channel->output = [&events](const Json& message) {
                 events.push_back(message);
             };
@@ -176,10 +183,19 @@ int main(int argc, char* argv[]) {
         };
         auto left = open(first);
         const auto retained = *context;
-        auto right = open(second);
+        auto right = open(second, false);
+        test.expectTrue(!context->getClientExtension("lab/bell") && !context->notifyExtension(tick, Json::object()) &&
+                            !context->notifyExtension("notifications/lab/bell/other", Json::object()),
+                        "server-only does not imply peer settings, bilateral support or prefix ownership");
+        test.expectTrue(context->notifyExtension("notifications/lab/bell", {{"n", 1}}) &&
+                            context->notifyExtension("notifications/alarm", {{"n", 2}}) && second.size() == 2 &&
+                            second.front()["method"] == "notifications/lab/bell" && first.empty(),
+                        "two exact experimental methods for a single recipient");
+        second.clear();
         test.expectTrue(retained.notifyExtension(tick, {{"n", 1}}) && first.size() == 1 && second.empty(),
                         "legacy delivery scoped to originating channel");
         right->output = {};
+        test.expectTrue(!context->notifyExtension("notifications/alarm", Json::object()), "detached server-only delivery refused");
         test.expectTrue(!context->notifyExtension(tick, Json::object()), "no detached delivery");
         detail::Access::registry(server).endChannel(left);
         test.expectTrue(!retained.notifyExtension(tick, Json::object()), "shutdown revokes retained authority");

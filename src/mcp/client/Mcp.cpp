@@ -346,6 +346,7 @@ namespace mcp::client {
         SamplingHandler sampling;
         RootsHandler roots;
         std::function<void(const std::string&)> elicitationComplete;
+        std::vector<Extension> contracts;
         std::function<void(const std::string&, const Json&)> extensionNotification;
         std::function<void(const Json&)> taskObserver;
         std::shared_ptr<mcp::detail::Tasks> hostedTasks = std::make_shared<mcp::detail::Tasks>();
@@ -420,7 +421,13 @@ namespace mcp::client {
         }
     }
 
-    void Mcp::setExtensionNotificationHandler(std::function<void(const std::string&, const Json&)> handler) {
+    void Mcp::setExtensionNotificationHandler(std::vector<Extension> contracts,
+                                              std::function<void(const std::string&, const Json&)> handler) {
+        std::vector<Extension> checked;
+        for (auto& contract : contracts) {
+            mcp::detail::addExtension(checked, std::move(contract));
+        }
+        state->contracts = std::move(checked);
         state->extensionNotification = std::move(handler);
     }
 
@@ -1285,8 +1292,7 @@ namespace mcp::client {
                         onCancelled(id, params.value("reason", std::string()));
                     }
                 } else if (state->ready && state->extensionNotification && !params.contains("_meta") && params.is_object() &&
-                           mcp::detail::extensionSettings(
-                               state->era, getServerCapabilities(), state->capabilities, mcp::detail::notificationExtension(method)) &&
+                           mcp::detail::permits(state->contracts, state->era, state->capabilities, method, &getServerCapabilities()) &&
                            (allowed || std::any_of(state->operations.begin(), state->operations.end(), [](const auto& operation) {
                                 return operation.second.method != "subscriptions/listen";
                             }))) {

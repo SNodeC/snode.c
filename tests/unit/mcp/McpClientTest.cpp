@@ -100,9 +100,15 @@ namespace {
         std::vector<Json> ticks;
         void watch(bool legacy) {
             setClientCapabilities({{legacy ? "experimental" : "extensions", {{"org.example/clock", Json::object()}}}});
-            setExtensionNotificationHandler([this](const std::string& method, const Json& value) {
-                ticks.push_back({{"method", method}, {"params", value}});
-            });
+            const auto era = legacy ? mcp::ProtocolEra::Initialization20251125 : mcp::ProtocolEra::PerRequest20260728;
+            setExtensionNotificationHandler({{era, "org.example/clock", {"notifications/org.example/clock/tick"}},
+                                             {mcp::ProtocolEra::Initialization20251125,
+                                              "lab/bell",
+                                              {"notifications/lab/bell", "notifications/alarm"},
+                                              mcp::Extension::Policy::ServerOnly}},
+                                            [this](const std::string& method, const Json& value) {
+                                                ticks.push_back({{"method", method}, {"params", value}});
+                                            });
         }
         bool cancelOnAcknowledged = false;
         Json unsubscribed;
@@ -307,14 +313,19 @@ int main(int argc, char* argv[]) {
     {
         mcp::server::Server server("notifications", "1");
         const std::string method = "notifications/org.example/clock/tick";
+        server.extension({mcp::ProtocolEra::Initialization20251125,
+                          "lab/bell",
+                          {"notifications/lab/bell", "notifications/alarm"},
+                          mcp::Extension::Policy::ServerOnly},
+                         Json::object());
         server.tool({"tick", {}, {{"type", "object"}}}, [&](const auto& call, const auto& reply) {
             call.context.notifyExtension(method, {{"n", 7}});
             reply->result(mcp::ToolResult::text("done"));
         });
         for (const bool legacy : {false, true}) {
-            server.extension(legacy ? mcp::ProtocolEra::Initialization20251125 : mcp::ProtocolEra::PerRequest20260728,
-                             "org.example/clock",
-                             Json::object());
+            server.extension(
+                {legacy ? mcp::ProtocolEra::Initialization20251125 : mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {method}},
+                Json::object());
             auto* client = new Peer([] {
             });
             client->watch(legacy);
@@ -330,6 +341,11 @@ int main(int argc, char* argv[]) {
             notify("notifications/org.example/other");
             notify(method);
             test.expectTrue(client->ticks.size() == (legacy ? 2 : 1), "unsupported and out-of-scope notifications suppressed");
+            notify("notifications/lab/bell");
+            notify("notifications/alarm");
+            notify("notifications/lab/bell/undeclared");
+            test.expectTrue(client->ticks.size() == (legacy ? 4 : 1),
+                            "server-only exact methods require matching server advertisement and era");
             context.onDisconnected();
         }
     }

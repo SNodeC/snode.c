@@ -57,8 +57,11 @@ namespace tests::mcp {
 
     inline void registerFeatures(::mcp::server::Server& server) {
         using namespace ::mcp::server;
-        server.extension(::mcp::ProtocolEra::Initialization20251125, "org.example/clock", {{"unit", "ms"}})
-            ->extension(::mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {{"unit", "s"}});
+        server
+            .extension({::mcp::ProtocolEra::Initialization20251125, "org.example/clock", {"notifications/org.example/clock/tick"}},
+                       {{"unit", "ms"}})
+            ->extension({::mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {"notifications/org.example/clock/tick"}},
+                        {{"unit", "s"}});
         const auto current = std::make_shared<std::string>("first");
         const Json schema = nlohmann::ordered_json::parse(R"json(
 {

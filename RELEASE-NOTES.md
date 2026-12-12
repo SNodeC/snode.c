@@ -15,6 +15,8 @@
 
 ## MCP
 
+- Register exact methods with `Server::extension(mcp::Extension, Json)` and pass the contract list to `setExtensionNotificationHandler`. Legacy server-only notification contracts require explicit selection. HTTP sessions retire when the same credential is reauthenticated with different claims or rejected with 401.
+
 - Applications can [declare extension settings](docs/mcp/README.md#application-extensions), send negotiated notifications from a request context and receive them through the client extension handler. The 2025 binding uses the initialized channel and skips GET replay when an experimental extension is negotiated. The 2026 binding requires a live ordinary request.
 - An optional [resource access predicate](docs/mcp/README.md#resource-access) controls discovery, reads, subscription admission and each update. It disables resource list change notifications and legacy replay for GET streams and streamed resource reads. Without a predicate, resources remain shared. HTTP sessions now also require matching principal identity and claims.
 

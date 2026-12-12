@@ -100,7 +100,7 @@ namespace mcp::server {
         void onCancel(OnCancel callback) const;
         /// Borrow peer settings only for a bilaterally declared extension of this request's era.
         const Json* getClientExtension(const std::string& identifier) const;
-        /// Submit notifications/<qualified identifier>[/event] on this request (modern)
+        /// Submit an explicitly registered application notification on this request (modern)
         /// or its live initialized channel (legacy). The application authorizes each send.
         /// True means local handoff only. Never use a peer declaration as authorization.
         bool notifyExtension(const std::string& method, Json params) const;

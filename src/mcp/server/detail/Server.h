@@ -82,6 +82,11 @@ namespace mcp::server::detail {
     using mcp::detail::Task;
     using mcp::detail::Tasks;
 
+    struct Extensions {
+        Json capabilities = Json::object();
+        std::vector<Extension> contracts;
+    };
+
     struct LogStream {
         LogLevel threshold = LogLevel::Info;
         utils::Timeval reset;
@@ -147,7 +152,7 @@ namespace mcp::server::detail {
         std::optional<CancelReason> cancellation;
         std::vector<RequestContext::OnCancel> observers;
         std::optional<double> lastProgress;
-        std::weak_ptr<const Json> extensions;
+        std::weak_ptr<const Extensions> extensions;
         std::size_t notificationLimit = 0;
         Json outputSchema;
         std::optional<LogStream> logging;
@@ -258,7 +263,7 @@ namespace mcp::server {
         const Entry* resolveResource(const std::string& uri, std::map<std::string, std::string>& variables) const;
 
         std::shared_ptr<detail::Tasks> tasks;
-        std::shared_ptr<Json> extensions;
+        std::shared_ptr<detail::Extensions> extensions = std::make_shared<detail::Extensions>();
         Json serverInfo;
         std::string instructions;
         std::uint64_t revision = 0;

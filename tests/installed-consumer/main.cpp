@@ -215,7 +215,7 @@ int main([[maybe_unused]] int argc, char* argv[]) {
     static_assert(std::is_same_v<decltype(std::declval<mcp::server::SocketContext&>().close()), void>);
     static_assert(sizeof(mcp::server::http::Router) >= sizeof(express::Router));
     mcp::server::Server server("installed-consumer", "test-version");
-    server.extension(mcp::ProtocolEra::PerRequest20260728, "org.example/clock", mcp::Json::object());
+    server.extension({mcp::ProtocolEra::PerRequest20260728, "org.example/clock"}, mcp::Json::object());
     server.setResourceAccess([](const auto&, const std::string& uri) {
         return !uri.empty();
     });

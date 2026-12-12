@@ -41,8 +41,20 @@
 
 #pragma once
 
+#include <string>
+#include <vector>
+
 namespace mcp {
     enum class ProtocolEra { Initialization20251125, PerRequest20260728 };
+    /// Exact application notification names for one protocol revision and capability.
+    struct Extension {
+        ProtocolEra era;
+        std::string identifier;
+        std::vector<std::string> notifications{};
+        enum class Policy { Bilateral, ServerOnly };
+        Policy policy = Policy::Bilateral; ///< ServerOnly is exclusive to legacy experimental contracts.
+    };
+
     inline constexpr const char* protocolVersion2026 = "2026-07-28";
     inline constexpr const char* protocolVersion2025 = "2025-11-25";
     inline constexpr const char* versionKey = "io.modelcontextprotocol/protocolVersion";

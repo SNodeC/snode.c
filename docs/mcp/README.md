@@ -315,8 +315,8 @@ With a policy, the server omits registry-wide resource list change events and di
 Declare settings before attaching a transport. Each era is independent. Settings must be a serializable object. Use a qualified metadata key with a nonempty name, for example `org.example/clock`. Duplicate declarations, standard capability names and prefixes with a reserved second label are rejected. The framework supplies the surrounding capability object and retains ownership of standard features.
 
 ~~~cpp
-server.extension(mcp::ProtocolEra::Initialization20251125, "org.example/clock", {{"unit", "ms"}})
-      ->extension(mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {{"unit", "s"}});
+server.extension({mcp::ProtocolEra::Initialization20251125, "org.example/clock", {"notifications/org.example/clock/tick"}}, {{"unit", "ms"}})
+      ->extension({mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {"notifications/org.example/clock/tick"}}, {{"unit", "s"}});
 ~~~
 
 The first entry appears under `initialize.result.capabilities.experimental`. The second appears under `server/discover.result.capabilities.extensions`. Discovery describes support. Modern clients express their own capabilities afresh on each request. See [2026 extension negotiation](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning#extension-negotiation).
@@ -334,7 +334,7 @@ if (principal && principal->subject == "operator" && settings && settings->value
 }
 ~~~
 
-The borrowed settings exist only when both sides declared the identifier and the peer supplied an object. Bilateral opt-in for legacy experimental notifications is an SNode.C convention. Treat peer settings as untrusted. Use a dotted prefix and the exact identifier after `notifications/`, optionally followed by event path segments. Supply object params without `_meta`. The framework reserves standard notification types and subscription metadata.
+The borrowed settings exist only when both sides declared the identifier and the peer supplied an object. SNode.C defaults to bilateral opt-in and requires it for modern extensions. The legacy experimental contract may explicitly select `mcp::Extension::Policy::ServerOnly`. This permits the declared methods without a mirror client capability. It never fabricates client settings. Check the recipient, live grants and any extra application opt-in independently. Register exact names under the SNode.C notifications/ namespace. Multiple names may belong to one identifier. Standard names and duplicate associations within a revision are rejected. Supply object params without `_meta`. The framework reserves standard notification types and subscription metadata.
 
 A copy of the handler's `RequestContext` retains request data. Hold it only as long as needed on the event loop, avoid ownership cycles with the handler, and recheck live application grants before every send. There is no recipient selector. Modern messages must relate to the pending request and precede its terminal response. Stdio and streaming HTTP responses support them. JSON-only HTTP responses, detached tasks and subscription requests confer no such authority. Cancellation and deadlines end request authority. Standard subscription notifications stay on their existing explicit filters.
 
@@ -344,6 +344,6 @@ A true result means submission to the existing MCP output path. Transport queues
 
 ### Receiving extension events
 
-A client subclass can call `setClientCapabilities` before connecting and register `setExtensionNotificationHandler` for negotiated methods. Supply the complete desired capabilities object. For example, a modern client can opt in with `{"extensions":{"org.example/clock":{"ticks":true}}}`. The observer receives the method and borrowed JSON params. Validate the settings and payload before acting. A modern message requires a pending non-subscription operation. The shared stream alone cannot identify which concurrent operation a custom message describes. Define application correlation in the extension if needed.
+A client subclass can call `setClientCapabilities` before connecting and register `setExtensionNotificationHandler({contract}, handler)` for the same explicit contracts. The client also checks actual server advertisement. Supply the complete desired capabilities object. For example, a modern client can opt in with `{"extensions":{"org.example/clock":{"ticks":true}}}`. The observer receives the method and borrowed JSON params. Validate the settings and payload before acting. A modern message requires a pending non-subscription operation. The shared stream alone cannot identify which concurrent operation a custom message describes. Define application correlation in the extension if needed.
 
 Use the existing client `request` and `onOtherResult` for additional request methods with ordinary result envelopes. There is no generic inbound server method registry, client notification emitter or decoder for novel result types. Those require a defined contract for dispatch, authorization, HTTP binding and result validation. A future extension can supply such a contract at MCP dispatch and decoding, alongside the typed features. No raw transport access is needed for the notification use case.

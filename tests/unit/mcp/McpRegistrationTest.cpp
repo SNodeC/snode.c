@@ -168,8 +168,8 @@ int main(int argc, char* argv[]) {
         return response;
     };
     const std::string identifier = "org.example/clock";
-    server.extension(detail::ProtocolEra::Initialization20251125, identifier, {{"unit", "ms"}})
-        ->extension(detail::ProtocolEra::PerRequest20260728, identifier, {{"unit", "s"}});
+    server.extension({detail::ProtocolEra::Initialization20251125, identifier}, {{"unit", "ms"}})
+        ->extension({detail::ProtocolEra::PerRequest20260728, identifier}, {{"unit", "s"}});
     for (const std::string invalid : {"tools",
                                       "resources",
                                       "logging",
@@ -183,15 +183,44 @@ int main(int argc, char* argv[]) {
                                       "org.example/clock"}) {
         bool refused = false;
         try {
-            server.extension(detail::ProtocolEra::PerRequest20260728, invalid, Json::object());
+            server.extension({detail::ProtocolEra::PerRequest20260728, invalid}, Json::object());
         } catch (const std::invalid_argument&) {
             refused = true;
         }
         test.expectTrue(refused, "invalid, reserved or duplicate extension " + invalid);
     }
+    const auto legacyEra = detail::ProtocolEra::Initialization20251125;
+    using Policy = mcp::Extension::Policy;
+    server.extension({legacyEra, "lab/bell", {"notifications/lab/bell", "notifications/alarm"}, Policy::ServerOnly}, Json::object());
+    for (const auto& method : {"notifications/alarm",
+                               "notifications/resources/updated",
+                               "notifications/progress",
+                               "notifications/tasks/status",
+                               "notifications/tools/list_changed",
+                               "notifications/initialized",
+                               "rpc.bad",
+                               "tools/call",
+                               "notifications/x//y",
+                               ""}) {
+        bool refused = false;
+        try {
+            server.extension({legacyEra, "lab/other", {method}}, Json::object());
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        test.expectTrue(refused, "invalid, standard or ambiguous method " + std::string(method));
+    }
+    bool policyRejected = false;
+    try {
+        server.extension({detail::ProtocolEra::PerRequest20260728, "lab/bell", {"notifications/alarm"}, Policy::ServerOnly},
+                         Json::object());
+    } catch (const std::invalid_argument&) {
+        policyRejected = true;
+    }
+    test.expectTrue(policyRejected, "modern notifications require bilateral negotiation");
     bool malformed = false;
     try {
-        server.extension(detail::ProtocolEra::Initialization20251125, "org.example/test", Json::array());
+        server.extension({detail::ProtocolEra::Initialization20251125, "org.example/test"}, Json::array());
     } catch (const std::invalid_argument&) {
         malformed = true;
     }
@@ -214,6 +243,8 @@ int main(int argc, char* argv[]) {
                         response["result"]["instructions"] == "server instructions",
                     "2025 initialize owns identity and instructions");
     const auto& old = response.at("result").at("capabilities");
+    test.expectTrue(old.at("experimental").at("lab/bell") == Json::object() && !old.at("experimental").contains("lab/other"),
+                    "only successful experimental declarations advertised");
     test.expectTrue(old.contains("resources") && old.at("experimental").at(identifier).at("unit") == "ms" && !old.contains("extensions"),
                     "legacy experimental namespace");
     response = call("tools/list");
@@ -234,7 +265,7 @@ int main(int argc, char* argv[]) {
     detail::Access::registry(server).attach();
     bool frozen = false;
     try {
-        server.extension(detail::ProtocolEra::PerRequest20260728, "org.example/new", Json::object());
+        server.extension({detail::ProtocolEra::PerRequest20260728, "org.example/new"}, Json::object());
     } catch (const std::logic_error&) {
         frozen = true;
     }

@@ -79,7 +79,6 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
-#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -605,26 +604,18 @@ namespace mcp::server {
         return removed;
     }
 
-    Server* Server::extension(ProtocolEra era, const std::string& identifier, Json settings) {
-        // Qualified _meta keys. The second DNS label reserves all protocol-owned prefixes.
-        static const std::regex key(
-            R"(^[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?)*/[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$)");
-        static const std::regex reserved(R"(^[^./]+\.(mcp|modelcontextprotocol)[./])", std::regex::icase);
+    Server* Server::extension(Extension contract, Json settings) {
         if (impl->attached) {
             throw std::logic_error("Extensions must be declared before transport attachment");
         }
-        if (!settings.is_object() || !std::regex_match(identifier, key) || std::regex_search(identifier, reserved)) {
-            throw std::invalid_argument("Invalid extension identifier or settings");
+        if (!settings.is_object()) {
+            throw std::invalid_argument("Invalid extension settings");
         }
         static_cast<void>(settings.dump());
-        if (!impl->extensions) {
-            impl->extensions = std::make_shared<Json>(Json::object());
-        }
-        auto& declarations = (*impl->extensions)[mcp::detail::extensionField(era)];
-        if (declarations.contains(identifier)) {
-            throw std::invalid_argument("Duplicate extension: " + identifier);
-        }
-        declarations[identifier] = std::move(settings);
+        auto& declarations = *impl->extensions;
+        mcp::detail::addExtension(declarations.contracts, std::move(contract));
+        const auto& declared = declarations.contracts.back();
+        declarations.capabilities[mcp::detail::extensionField(declared.era)][declared.identifier] = std::move(settings);
         return this;
     }
 
@@ -854,8 +845,8 @@ namespace mcp::server {
 
                 Json advertised = capabilities();
                 const auto field = mcp::detail::extensionField(era);
-                if (extensions && extensions->contains(field)) {
-                    advertised[field] = extensions->at(field);
+                if (extensions->capabilities.contains(field)) {
+                    advertised[field] = extensions->capabilities.at(field);
                 }
                 if (advertised.contains("resources") &&
                     (era == ProtocolEra::PerRequest20260728 || (channel && channel->resourceSubscriptions))) {
@@ -1296,25 +1287,23 @@ namespace mcp::server {
     }
 
     bool Server::Impl::experimental(const detail::Channel& channel) const {
-        bool negotiated = false;
-        if (extensions && extensions->contains("experimental")) {
-            const auto& declarations = extensions->at("experimental");
-            for (auto it = declarations.begin(); !negotiated && it != declarations.end(); ++it) {
-                negotiated = mcp::detail::extensionSettings(
-                                 ProtocolEra::Initialization20251125, *extensions, channel.capabilities, it.key()) != nullptr;
-            }
-        }
-        return negotiated;
+        return std::ranges::any_of(extensions->contracts, [&](const Extension& contract) {
+            return contract.era == ProtocolEra::Initialization20251125 && mcp::detail::supports(contract, channel.capabilities);
+        });
     }
 
     const Json* RequestContext::getClientExtension(const std::string& identifier) const {
         const auto declarations = impl->extensions.lock();
-        return declarations ? mcp::detail::extensionSettings(impl->era, *declarations, impl->clientCapabilities, identifier) : nullptr;
+        return declarations && mcp::detail::extensionSettings(impl->era, declarations->capabilities, identifier)
+                   ? mcp::detail::extensionSettings(impl->era, impl->clientCapabilities, identifier)
+                   : nullptr;
     }
 
     bool RequestContext::notifyExtension(const std::string& method, Json params) const {
         const auto request = impl;
-        const bool negotiated = getClientExtension(mcp::detail::notificationExtension(method)) != nullptr;
+        const auto declarations = request->extensions.lock();
+        const bool negotiated =
+            declarations && mcp::detail::permits(declarations->contracts, request->era, request->clientCapabilities, method);
         request->expire();
         const bool legacy = request->era == ProtocolEra::Initialization20251125;
         const auto channel = request->channel.lock();
