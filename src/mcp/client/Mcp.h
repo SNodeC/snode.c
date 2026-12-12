@@ -182,6 +182,8 @@ namespace mcp::client {
         void setClientTaskSupport(bool sampling, bool elicitation);
         /// Observe validated task descriptions, including statusMessage and extension metadata.
         void setTaskObserver(std::function<void(const Json&)> observer);
+        /// Observe negotiated application notifications only. Validate untrusted params in the handler.
+        void setExtensionNotificationHandler(std::function<void(const std::string&, const Json&)> handler);
         void setElicitationCompleteHandler(std::function<void(const std::string&)> handler);
         void setNegotiation(Negotiation negotiation);
         virtual void onReady(ProtocolEra era, const Json& capabilities);

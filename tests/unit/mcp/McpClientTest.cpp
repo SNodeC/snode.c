@@ -97,6 +97,13 @@ namespace {
         int statuses = 0;
         int changed = 0;
         int generic = 0;
+        std::vector<Json> ticks;
+        void watch(bool legacy) {
+            setClientCapabilities({{legacy ? "experimental" : "extensions", {{"org.example/clock", Json::object()}}}});
+            setExtensionNotificationHandler([this](const std::string& method, const Json& value) {
+                ticks.push_back({{"method", method}, {"params", value}});
+            });
+        }
         bool cancelOnAcknowledged = false;
         Json unsubscribed;
         Json lastId;
@@ -296,6 +303,35 @@ int main(int argc, char* argv[]) {
             retired.listTools();
         }
         tests::support::dispatchTick();
+    }
+    {
+        mcp::server::Server server("notifications", "1");
+        const std::string method = "notifications/org.example/clock/tick";
+        server.tool({"tick", {}, {{"type", "object"}}}, [&](const auto& call, const auto& reply) {
+            call.context.notifyExtension(method, {{"n", 7}});
+            reply->result(mcp::ToolResult::text("done"));
+        });
+        for (const bool legacy : {false, true}) {
+            server.extension(legacy ? mcp::ProtocolEra::Initialization20251125 : mcp::ProtocolEra::PerRequest20260728,
+                             "org.example/clock",
+                             Json::object());
+            auto* client = new Peer([] {
+            });
+            client->watch(legacy);
+            Context context(client, server, legacy);
+            context.onConnected();
+            client->callTool("tick");
+            test.expectTrue(client->ticks == std::vector<Json>{{{"method", method}, {"params", {{"n", 7}}}}} &&
+                                client->texts == std::vector<std::string>{"done"},
+                            "negotiated extension delivered alongside normal result");
+            const auto notify = [&](std::string name) {
+                context.onMessage(Json{{"jsonrpc", "2.0"}, {"method", name}, {"params", {{"n", 8}}}}.dump());
+            };
+            notify("notifications/org.example/other");
+            notify(method);
+            test.expectTrue(client->ticks.size() == (legacy ? 2 : 1), "unsupported and out-of-scope notifications suppressed");
+            context.onDisconnected();
+        }
     }
     {
         mcp::server::Server server("client-test", "1");

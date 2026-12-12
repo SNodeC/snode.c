@@ -58,6 +58,21 @@
 namespace mcp {
     namespace detail {
 
+        const char* extensionField(ProtocolEra era) {
+            return era == ProtocolEra::Initialization20251125 ? "experimental" : "extensions";
+        }
+
+        const Json* extensionSettings(ProtocolEra era, const Json& server, const Json& client, const std::string& identifier) {
+            const auto field = extensionField(era);
+            const Json* settings = nullptr;
+            if (!identifier.empty() && server.contains(field) && server.at(field).contains(identifier) &&
+                server.at(field).at(identifier).is_object() && client.contains(field) && client.at(field).contains(identifier) &&
+                client.at(field).at(identifier).is_object()) {
+                settings = &client.at(field).at(identifier);
+            }
+            return settings;
+        }
+
         std::string notificationExtension(const std::string& method) {
             constexpr std::string_view prefix = "notifications/";
             std::string identifier;

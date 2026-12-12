@@ -337,3 +337,9 @@ A copy of the handler's `RequestContext` retains request data. Hold it only as l
 A legacy context can continue to address its initialized channel after a reply. This requires live stdio or an open GET stream for that same HTTP session. A disconnected stream accepts nothing. A replacement GET on the same live session restores the channel. Negotiated experimental GET streams do not retain replay events. Channel termination and server shutdown invalidate delivery.
 
 A true result means submission to the existing MCP output path. Transport queues still enforce their limits and may close on overflow. There is no remote acknowledgement. The application owns rate control, payload interpretation and any stronger delivery guarantee.
+
+### Receiving extension events
+
+A client subclass can call `setClientCapabilities` before connecting and register `setExtensionNotificationHandler` for negotiated methods. Supply the complete desired capabilities object. For example, a modern client can opt in with `{"extensions":{"org.example/clock":{"ticks":true}}}`. The observer receives the method and borrowed JSON params. Validate the settings and payload before acting. A modern message requires a pending non-subscription operation. The shared stream alone cannot identify which concurrent operation a custom message describes. Define application correlation in the extension if needed.
+
+Use the existing client `request` and `onOtherResult` for additional request methods with ordinary result envelopes. There is no generic inbound server method registry, client notification emitter or decoder for novel result types. Those require a defined contract for dispatch, authorization, HTTP binding and result validation. A future extension can supply such a contract at MCP dispatch and decoding, alongside the typed features. No raw transport access is needed for the notification use case.

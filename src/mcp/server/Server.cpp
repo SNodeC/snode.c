@@ -102,10 +102,6 @@ namespace mcp::server {
     using mcp::detail::metadata;
 
     namespace {
-        const char* extensionField(ProtocolEra era) {
-            return era == ProtocolEra::Initialization20251125 ? "experimental" : "extensions";
-        }
-
         void registrationMetadata(Json& value, const Json& meta, RegistrationKind kind, const std::string& identifier) {
             try {
                 metadata(value, meta);
@@ -624,7 +620,7 @@ namespace mcp::server {
         if (!impl->extensions) {
             impl->extensions = std::make_shared<Json>(Json::object());
         }
-        auto& declarations = (*impl->extensions)[extensionField(era)];
+        auto& declarations = (*impl->extensions)[mcp::detail::extensionField(era)];
         if (declarations.contains(identifier)) {
             throw std::invalid_argument("Duplicate extension: " + identifier);
         }
@@ -872,7 +868,7 @@ namespace mcp::server {
                 }
 
                 Json advertised = capabilities();
-                const auto field = extensionField(era);
+                const auto field = mcp::detail::extensionField(era);
                 if (extensions && extensions->contains(field)) {
                     advertised[field] = extensions->at(field);
                 }
@@ -1322,10 +1318,11 @@ namespace mcp::server {
 
     bool Server::Impl::experimental(const detail::Channel& channel) const {
         bool negotiated = false;
-        if (extensions && extensions->contains("experimental") && channel.capabilities.contains("experimental")) {
-            const auto& client = channel.capabilities.at("experimental");
-            for (const auto& [name, settings] : extensions->at("experimental").items()) {
-                negotiated = negotiated || (client.contains(name) && client.at(name).is_object());
+        if (extensions && extensions->contains("experimental")) {
+            const auto& declarations = extensions->at("experimental");
+            for (auto it = declarations.begin(); !negotiated && it != declarations.end(); ++it) {
+                negotiated = mcp::detail::extensionSettings(
+                                 ProtocolEra::Initialization20251125, *extensions, channel.capabilities, it.key()) != nullptr;
             }
         }
         return negotiated;
@@ -1333,17 +1330,7 @@ namespace mcp::server {
 
     const Json* RequestContext::getClientExtension(const std::string& identifier) const {
         const auto declarations = impl->extensions.lock();
-        const auto field = extensionField(impl->era);
-        const auto& capabilities = impl->clientCapabilities;
-        const Json* settings = nullptr;
-        if (declarations && declarations->contains(field) && declarations->at(field).contains(identifier) && capabilities.contains(field) &&
-            capabilities.at(field).contains(identifier)) {
-            const auto& value = capabilities.at(field).at(identifier);
-            if (value.is_object()) {
-                settings = &value;
-            }
-        }
-        return settings;
+        return declarations ? mcp::detail::extensionSettings(impl->era, *declarations, impl->clientCapabilities, identifier) : nullptr;
     }
 
     bool RequestContext::notifyExtension(const std::string& method, Json params) const {

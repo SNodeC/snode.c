@@ -40,9 +40,12 @@
  */
 
 #pragma once
+#include "mcp/Protocol.h"
 #include "mcp/Results.h"
 
 namespace mcp::detail {
+    const char* extensionField(ProtocolEra era);
+    const Json* extensionSettings(ProtocolEra era, const Json& server, const Json& client, const std::string& identifier);
     std::string notificationExtension(const std::string& method);
     bool validProgress(const Progress& progress, const std::optional<double>& previous = {});
     bool validProgressToken(const Json& token);
