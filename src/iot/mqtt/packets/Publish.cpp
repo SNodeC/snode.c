@@ -66,28 +66,55 @@ namespace iot::mqtt::packets {
         this->retain = retain;
     }
 
-    std::size_t Publish::deserializePublish(MqttContext* context, uint32_t remainingLength, bool& complete, bool& error) {
+    std::size_t Publish::deserializePublish(MqttContext* mqttContext, uint32_t remainingLength, bool& complete, bool& error) {
         std::size_t consumed = 0;
         const auto overhead = qoS == 0 ? 2U : 4U;
-        if (!error && !topic.isComplete()) {
-            consumed += topic.deserialize(context, error, remainingLength - overhead);
-            error = error || (topic.isComplete() && !isValidTopicName(getTopic()));
-        }
-        if (!error && topic.isComplete()) {
-            if (qoS != 0 && !packetIdentifier.isComplete()) {
-                consumed += packetIdentifier.deserialize(context);
-                error = packetIdentifier.isComplete() && packetIdentifier == 0;
-            }
-            if (!error && (qoS == 0 || packetIdentifier.isComplete())) {
-                if (message.size() == 0) {
-                    message.setSize(remainingLength - overhead - topic.size());
+
+        switch (state) {
+            case 0: // V-Header
+                if (error) {
+                    break;
                 }
+                consumed += topic.deserialize(mqttContext, error, remainingLength - overhead);
+                if (error || !topic.isComplete()) {
+                    break;
+                }
+
+                if (!isValidTopicName(getTopic())) {
+                    error = true;
+                    break;
+                }
+
+                state++;
+                [[fallthrough]];
+            case 1:
+                if (qoS > 0) {
+                    consumed += packetIdentifier.deserialize(mqttContext);
+                    if (!packetIdentifier.isComplete()) {
+                        break;
+                    }
+                    if (packetIdentifier == 0) {
+                        error = true;
+                        break;
+                    }
+                }
+
+                message.setSize(remainingLength - overhead - topic.size());
+
+                state++;
+                [[fallthrough]];
+            case 2: // Payload
                 if (message.size() != 0) {
-                    consumed += message.deserialize(context);
+                    consumed += message.deserialize(mqttContext);
+                    if (!message.isComplete()) {
+                        break;
+                    }
                 }
-                complete = message.size() == 0 || message.isComplete();
-            }
+
+                complete = true;
+                break;
         }
+
         return consumed;
     }
 

@@ -79,7 +79,7 @@ namespace iot::mqtt::packets {
         bool getRetain() const;
 
     protected:
-        std::size_t deserializePublish(MqttContext* context, uint32_t remainingLength, bool& complete, bool& error);
+        std::size_t deserializePublish(MqttContext* mqttContext, uint32_t remainingLength, bool& complete, bool& error);
 
         iot::mqtt::types::UInt16 packetIdentifier;
         iot::mqtt::types::String topic;
@@ -88,6 +88,9 @@ namespace iot::mqtt::packets {
         bool dup = false;
         uint8_t qoS = 0;
         bool retain = false;
+
+    private:
+        int state = 0;
     };
 
 } // namespace iot::mqtt::packets
