@@ -54,14 +54,7 @@ set(MQTT_TYPES_H
     UIntV.h
 )
 
-add_library(mqtt-types STATIC ${MQTT_TYPES_CPP} ${MQTT_TYPES_H})
-add_library(snodec::mqtt-types ALIAS mqtt-types)
-
-set_target_properties(mqtt-types PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-target_include_directories(
-    mqtt-types PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"
-)
+target_sources(mqtt PRIVATE ${MQTT_TYPES_CPP} ${MQTT_TYPES_H})
 
 install(
     DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/

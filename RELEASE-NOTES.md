@@ -2,6 +2,8 @@
 
 ## MQTT 3.1.1 conformance
 
+- Common packet and wire type definitions now belong to `snodec::mqtt`. Both roles and WebSocket adapters use the same packet implementation. Link the common target directly when using its packet classes without a role. Upgrade the libraries together and rebuild MQTT consumers.
+
 - Rebuild MQTT consumers. `sendPublish`, `sendSubscribe` and `sendUnsubscribe` now return `Mqtt::Submission`. See [submission semantics](docs/guides/mqtt-submission.md). Custom MQTT contexts must return local admission from `bool send(const char*, std::size_t)`. The protected identifier generator is internal now.
 - A new virtual `onConnackRejected` callback reports negative broker return codes. The success callback remains acceptance-only. Both MQTT components now install the base headers required by their packet decoders.
 - `iot::mqtt::matchTopic(topic, filter)` applies the broker’s MQTT wildcard rules to one name and one filter. Malformed strings and invalid filters never match.

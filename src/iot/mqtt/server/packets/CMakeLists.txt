@@ -70,7 +70,7 @@ add_library(
 )
 add_library(snodec::mqtt-server-packets ALIAS mqtt-server-packets)
 
-target_link_libraries(mqtt-server-packets PRIVATE mqtt-packets)
+target_link_libraries(mqtt-server-packets PRIVATE mqtt)
 
 set_property(TARGET mqtt-server-packets PROPERTY POSITION_INDEPENDENT_CODE ON)
 

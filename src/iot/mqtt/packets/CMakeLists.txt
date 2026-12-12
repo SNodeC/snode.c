@@ -72,16 +72,7 @@ set(MQTT_PACKETS_H
     Unsuback.h
 )
 
-add_library(mqtt-packets STATIC ${MQTT_PACKETS_CPP} ${MQTT_PACKETS_H})
-add_library(snodec::mqtt-packets ALIAS mqtt-packets)
-
-target_link_libraries(mqtt-packets PUBLIC mqtt-types)
-
-set_property(TARGET mqtt-packets PROPERTY POSITION_INDEPENDENT_CODE ON)
-
-target_include_directories(
-    mqtt-packets PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"
-)
+target_sources(mqtt PRIVATE ${MQTT_PACKETS_CPP} ${MQTT_PACKETS_H})
 
 install(
     DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/

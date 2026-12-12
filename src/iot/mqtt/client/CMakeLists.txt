@@ -100,11 +100,7 @@ add_library(
 )
 add_library(snodec::mqtt-client-websocket ALIAS mqtt-client-websocket)
 
-target_link_libraries(
-    mqtt-client-websocket
-    PUBLIC mqtt-client websocket-client
-    PRIVATE mqtt-broker mqtt-client-packets
-)
+target_link_libraries(mqtt-client-websocket PUBLIC mqtt-client websocket-client)
 
 target_include_directories(
     mqtt-client-websocket PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"

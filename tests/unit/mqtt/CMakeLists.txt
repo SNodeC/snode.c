@@ -113,3 +113,13 @@ target_link_libraries(
 set_tests_properties(
     MqttSubmissionTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 30
 )
+
+# Common packets must link without either protocol role.
+snodec_add_test(MqttCommonPacketsTest MqttCommonPacketsTest.cpp)
+target_include_directories(MqttCommonPacketsTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    MqttCommonPacketsTest PRIVATE snodec-test-support snodec::mqtt
+)
+set_tests_properties(
+    MqttCommonPacketsTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
+)

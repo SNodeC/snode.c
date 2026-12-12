@@ -49,9 +49,6 @@ if(NLOHMANN_JSON_FOUND)
     set(MQTT_INSTALL_LIBDIR ${CMAKE_INSTALL_LIBDIR}/${MQTT_INSTALL_DIR})
     set(MQTT_RPATH ${CMAKE_INSTALL_PREFIX}/${MQTT_INSTALL_LIBDIR})
 
-    add_subdirectory(packets)
-    add_subdirectory(types)
-
     set(MQTT_CPP
         ControlPacket.cpp
         ControlPacketDeserializer.cpp
@@ -80,15 +77,16 @@ if(NLOHMANN_JSON_FOUND)
     add_library(mqtt SHARED ${MQTT_CPP} ${MQTT_H})
     add_library(snodec::mqtt ALIAS mqtt)
 
+    add_subdirectory(packets)
+    add_subdirectory(types)
+
     target_include_directories(
         mqtt PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"
                     "$<INSTALL_INTERFACE:include/snode.c>"
     )
 
     target_link_libraries(
-        mqtt
-        PRIVATE mqtt-packets
-        PUBLIC core-socket-stream ${NLOHMANN_JSON_LIBRARIES}
+        mqtt PUBLIC core-socket-stream ${NLOHMANN_JSON_LIBRARIES}
     )
 
     set_target_properties(
