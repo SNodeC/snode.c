@@ -65,6 +65,23 @@ namespace tests::mcp {
     "type": "object"
 }
 )json");
+        server.tool({"tick", {}, schema}, [](const auto& call, const auto& reply) {
+            const auto& principal = call.context.getPrincipal();
+            const auto* settings = call.context.getClientExtension("org.example/clock");
+            const bool enabled = (!principal || principal->subject == "fixture-user") && settings && settings->value("ticks", false);
+            const bool legacy = call.context.getProtocolEra() == ::mcp::ProtocolEra::Initialization20251125;
+            if (legacy && enabled) {
+                reply->result(ToolResult::text("ready"));
+            }
+            Json payload{{"n", 7}};
+            if (call.arguments.value("large", false)) {
+                payload["padding"] = std::string(4096, 'x');
+            }
+            const bool sent = enabled && call.context.notifyExtension("notifications/org.example/clock/tick", std::move(payload));
+            if (!legacy || !enabled) {
+                reply->result(ToolResult::text(sent ? "sent" : "off"));
+            }
+        });
         const CompletionHandler complete = [](const auto& request, const auto& reply) {
             reply->result(CompletionResult{{request.value + "-completed"}, 1, false});
         };

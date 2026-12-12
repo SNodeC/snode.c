@@ -147,6 +147,8 @@ namespace mcp::server::detail {
         std::optional<CancelReason> cancellation;
         std::vector<RequestContext::OnCancel> observers;
         std::optional<double> lastProgress;
+        std::weak_ptr<const Json> extensions;
+        std::size_t notificationLimit = 0;
         Json outputSchema;
         std::optional<LogStream> logging;
         std::map<std::string, InputResponse> inputResponses;
@@ -213,7 +215,8 @@ namespace mcp::server {
                                                            const utils::Timeval& timeout = utils::Timeval(30),
                                                            std::optional<Principal> principal = {},
                                                            std::shared_ptr<detail::Channel> channel = {},
-                                                           std::size_t pageSize = 128) const;
+                                                           std::size_t pageSize = 128,
+                                                           std::size_t notificationLimit = 1024 * 1024) const;
         std::shared_ptr<detail::Access::Response> dispatchRequest(const jsonrpc::messages::Request& request,
                                                                   detail::ProtocolEra era,
                                                                   detail::Access::Response::Output output,
@@ -221,10 +224,12 @@ namespace mcp::server {
                                                                   std::optional<Principal> principal = {},
                                                                   std::shared_ptr<detail::Channel> channel = {},
                                                                   Mcp* protocol = nullptr,
-                                                                  std::size_t pageSize = 128) const;
+                                                                  std::size_t pageSize = 128,
+                                                                  std::size_t notificationLimit = 1024 * 1024) const;
         Json toolInputSchema(const std::string& name) const;
         void resourceUpdated(const std::string& uri);
         ResourceAccess resourceAccess;
+        bool experimental(const detail::Channel& channel) const;
         void log(LogLevel level, const Json& data, const std::string& logger);
         static bool checkSchema(const Json& schema, std::string& error);
         static bool validate(const Json& schema, const Json& value, std::string& error);

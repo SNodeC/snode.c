@@ -316,3 +316,24 @@ server.extension(mcp::ProtocolEra::Initialization20251125, "org.example/clock", 
 ~~~
 
 The first entry appears under `initialize.result.capabilities.experimental`. The second appears under `server/discover.result.capabilities.extensions`. Discovery describes support. Modern clients express their own capabilities afresh on each request. See [2026 extension negotiation](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning#extension-negotiation).
+
+### Sending a negotiated notification
+
+The application decides whether the principal may receive each event. This example assumes that the current authenticated operator is authorized for the clock and checks the extension's own opt-in setting.
+
+~~~cpp
+const auto& principal = call.context.getPrincipal();
+const auto* settings = call.context.getClientExtension("org.example/clock");
+if (principal && principal->subject == "operator" && settings && settings->value("ticks", false)) {
+    const bool submitted = call.context.notifyExtension("notifications/org.example/clock/tick", {{"n", 7}});
+    // Account for local refusal when submitted is false.
+}
+~~~
+
+The borrowed settings exist only when both sides declared the identifier and the peer supplied an object. Bilateral opt-in for legacy experimental notifications is an SNode.C convention. Treat peer settings as untrusted. Use a dotted prefix and the exact identifier after `notifications/`, optionally followed by event path segments. Supply object params without `_meta`. The framework reserves standard notification types and subscription metadata.
+
+A copy of the handler's `RequestContext` retains request data. Hold it only as long as needed on the event loop, avoid ownership cycles with the handler, and recheck live application grants before every send. There is no recipient selector. Modern messages must relate to the pending request and precede its terminal response. Stdio and streaming HTTP responses support them. JSON-only HTTP responses, detached tasks and subscription requests confer no such authority. Cancellation and deadlines end request authority. Standard subscription notifications stay on their existing explicit filters.
+
+A legacy context can continue to address its initialized channel after a reply. This requires live stdio or an open GET stream for that same HTTP session. A disconnected stream accepts nothing. A replacement GET on the same live session restores the channel. Negotiated experimental GET streams do not retain replay events. Channel termination and server shutdown invalidate delivery.
+
+A true result means submission to the existing MCP output path. Transport queues still enforce their limits and may close on overflow. There is no remote acknowledgement. The application owns rate control, payload interpretation and any stronger delivery guarantee.

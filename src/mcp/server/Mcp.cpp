@@ -86,6 +86,7 @@ namespace mcp::server {
         bool accepted = false;
         bool closing = false;
         std::size_t pageSize;
+        std::size_t notificationLimit;
     };
 
     namespace {
@@ -127,7 +128,8 @@ namespace mcp::server {
              std::optional<ProtocolEra> era,
              std::optional<Principal> principal,
              std::size_t maximumMessageSize,
-             std::size_t pageSize)
+             std::size_t pageSize,
+             std::size_t notificationLimit)
         : Super("mcp")
         , state(std::make_shared<State>(State{this,
                                               registry,
@@ -141,7 +143,8 @@ namespace mcp::server {
                                               {},
                                               false,
                                               false,
-                                              pageSize})) {
+                                              pageSize,
+                                              notificationLimit})) {
         setBatchesEnabled(false);
         setMaximumMessageSize(maximumMessageSize);
     }
@@ -264,7 +267,7 @@ namespace mcp::server {
             reply->error(jsonrpc::messages::InvalidRequest, !valid ? "Invalid Request" : "Duplicate id or in-flight limit");
         } else {
             reply = state->registry.dispatchRequest(
-                request, era, output, state->timeout, state->principal, state->channel, this, state->pageSize);
+                request, era, output, state->timeout, state->principal, state->channel, this, state->pageSize, state->notificationLimit);
         }
         if (!reply->done && reply->task.expired()) {
             state->pending.emplace(request.id, reply);
@@ -377,8 +380,9 @@ namespace mcp::server {
                                                                      const utils::Timeval& timeout,
                                                                      std::optional<Principal> principal,
                                                                      std::shared_ptr<Channel> channel,
-                                                                     std::size_t pageSize) const {
-        auto* peer = new Mcp(*this, timeout, std::move(channel), era, std::move(principal), 1024 * 1024, pageSize);
+                                                                     std::size_t pageSize,
+                                                                     std::size_t notificationLimit) const {
+        auto* peer = new Mcp(*this, timeout, std::move(channel), era, std::move(principal), 1024 * 1024, pageSize, notificationLimit);
         const auto context = std::make_shared<Exchange>(peer);
         auto reply = peer->receive(request, std::move(output));
         reply->protocolOwner = context;

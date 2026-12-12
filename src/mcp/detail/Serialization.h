@@ -43,6 +43,7 @@
 #include "mcp/Results.h"
 
 namespace mcp::detail {
+    std::string notificationExtension(const std::string& method);
     bool validProgress(const Progress& progress, const std::optional<double>& previous = {});
     bool validProgressToken(const Json& token);
     Progress decodeProgress(const Json& params);

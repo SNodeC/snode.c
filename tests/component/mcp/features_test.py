@@ -57,6 +57,12 @@ def message(method, params=None, modern=True, ident=1, capabilities=None):
     return {'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': body}
 
 
+CLOCK = 'org.example/clock'
+TICK = {'method': 'notifications/org.example/clock/tick', 'jsonrpc': '2.0', 'params': {'n': 7}}
+LEGACY = {'experimental': {CLOCK: {'ticks': True}}}
+MODERN = {'extensions': {CLOCK: {'ticks': True}}}
+
+
 def check_calls(call, modern):
     templates = call('resources/templates/list')['result']
     assert templates['resourceTemplates'][0]['uriTemplate'] == 'test://headers/{+path}'
@@ -92,9 +98,9 @@ def check_calls(call, modern):
 
 
 @contextmanager
-def stdio_client(executable):
+def stdio_client(executable, extra=()):
     with tempfile.TemporaryDirectory() as directory:
-        client = stdio_test.Client(executable, ["--config-file", "/dev/null", "--log-console", "stderr"], directory)
+        client = stdio_test.Client(executable, ["--config-file", "/dev/null", "--log-console", "stderr", *extra], directory)
         try:
             yield client
         finally:
@@ -102,6 +108,12 @@ def stdio_client(executable):
 
 
 def stdio(executable):
+    for option in ('--maximum-message-bytes', '--maximum-output-bytes'):
+        with stdio_client(executable, ('mcp', option, '1024')) as client:
+            client.send(message('tools/call', {'name': 'tick', 'arguments': {'large': True}}, True, 8, MODERN))
+            assert client.receive()['result']['content'][0]['text'] == 'off'
+            client.send(message('tools/call', {'name': 'tick'}, True, 9, MODERN))
+            assert client.receive() == TICK and client.receive()['id'] == 9
     for modern in (False, True):
         with stdio_client(executable) as client:
             counter = 10
@@ -115,7 +127,7 @@ def stdio(executable):
                 return response
 
             if not modern:
-                capabilities = call('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                capabilities = call('initialize', {'protocolVersion': '2025-11-25', 'capabilities': LEGACY,
                                                    'clientInfo': {'name': 'features', 'version': '1'}})['result']['capabilities']
                 assert capabilities['experimental']['org.example/clock'] == {'unit': 'ms'}
             else:
@@ -124,6 +136,14 @@ def stdio(executable):
                 assert 'io.modelcontextprotocol/tasks' in capabilities['extensions']
             assert 'tools' in capabilities and capabilities['resources']['subscribe']
             check_calls(call, modern)
+            counter += 1
+            client.send(message('tools/call', {'name': 'tick'}, modern, counter, MODERN))
+            first, second = client.receive(), client.receive()
+            notice, response = (first, second) if modern else (second, first)
+            assert notice == TICK and response['id'] == counter, (notice, response)
+            if modern:
+                for capabilities in ({}, LEGACY, {'extensions': {CLOCK: []}}):
+                    assert call('tools/call', {'name': 'tick'}, capabilities)['result']['content'][0]['text'] == 'off'
             if modern:
                 client.send(message('subscriptions/listen', {'notifications': {'resourceSubscriptions': ['test://updates']}}, True, 'watch'))
                 ack = client.receive()
@@ -184,7 +204,7 @@ def check_http(executable, curl):
                     return response
 
                 if not modern:
-                    initial = message('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'features', 'version': '1'}}, False)
+                    initial = message('initialize', {'protocolVersion': '2025-11-25', 'capabilities': LEGACY, 'clientInfo': {'name': 'features', 'version': '1'}}, False)
                     status, head, body = server.curl(initial, fields(initial))
                     assert status == 200 and 'result' in json.loads(body)
                     session = next(line.split(b': ', 1)[1].decode() for line in head.splitlines() if line.lower().startswith(b'mcp-session-id:'))
@@ -202,6 +222,18 @@ def check_http(executable, curl):
                     assert event(stream)['method'] == 'notifications/subscriptions/acknowledged'
                 else:
                     call('resources/subscribe', {'uri': 'test://updates'})
+                if modern:
+                    value = message('tools/call', {'name': 'tick'}, True, 987, MODERN)
+                    status, headers, body = server.curl(value, fields(value))
+                    frames = [json.loads(line[6:]) for line in body.splitlines() if line.startswith(b'data: ')]
+                    assert status == 200 and frames[0] == TICK and frames[1]['id'] == 987, frames
+                    denied = dict(fields(value), Authorization='Bearer second')
+                    status, _, body = server.curl(value, denied)
+                    assert status == 200 and b'/clock/tick' not in body and b'off' in body
+                    assert call('tools/call', {'name': 'tick'})['result']['content'][0]['text'] == 'off'
+                else:
+                    assert call('tools/call', {'name': 'tick'})['result']['content'][0]['text'] == 'ready'
+                    assert event(stream) == TICK
                 call('tools/call', {'name': 'update'})
                 update = event(stream)
                 assert update['method'] == 'notifications/resources/updated'

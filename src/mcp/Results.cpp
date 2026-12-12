@@ -47,6 +47,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include <cmath>
@@ -56,6 +57,19 @@
 #endif
 namespace mcp {
     namespace detail {
+
+        std::string notificationExtension(const std::string& method) {
+            constexpr std::string_view prefix = "notifications/";
+            std::string identifier;
+            if (method.starts_with(prefix) && !method.ends_with('/') && method.find("//") == std::string::npos &&
+                method.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.-") == std::string::npos) {
+                const auto slash = method.find('/', prefix.size());
+                if (slash != std::string::npos && method.find('.', prefix.size()) < slash) {
+                    identifier = method.substr(prefix.size(), method.find('/', slash + 1) - prefix.size());
+                }
+            }
+            return identifier;
+        }
 
         Json encode(const Annotations& annotations) {
             Json value = Json::object();

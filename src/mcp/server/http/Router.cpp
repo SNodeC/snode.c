@@ -376,7 +376,11 @@ namespace mcp::server::http {
                         config.getDeadline(),
                         principal,
                         channel,
-                        config.getPageSize());
+                        config.getPageSize(),
+                        mode == StreamMode::Sse || era == ProtocolEra::Initialization20251125
+                            ? std::min(config.getMaximumMessageBytes(),
+                                       config.getMaximumOutputBytes() - sizeof("event: message\ndata: \n\n") + 1)
+                            : 0);
                 }
                 if (mode == StreamMode::Sse) {
                     pump();
@@ -427,8 +431,11 @@ namespace mcp::server::http {
                 const bool protectedStream =
                     Access::registry(server).resourceAccess &&
                     (operation->request.is_null() || operation->request.value("method", Json()) == "resources/read");
-                if (!protectedStream && options.replay.maximumEvents > 0 && operation->era == ProtocolEra::Initialization20251125 &&
-                    operation->mode == StreamMode::Sse && replayStreams.size() < options.replay.maximumStreams) {
+                const bool extensionStream =
+                    operation->request.is_null() && operation->channel && Access::registry(server).experimental(*operation->channel);
+                if (!protectedStream && !extensionStream && options.replay.maximumEvents > 0 &&
+                    operation->era == ProtocolEra::Initialization20251125 && operation->mode == StreamMode::Sse &&
+                    replayStreams.size() < options.replay.maximumStreams) {
                     operation->replay = std::make_unique<detail::Replay>(options.replay);
                     replayStreams.emplace(operation->replay->streamId(), operation);
                 }

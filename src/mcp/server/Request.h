@@ -98,6 +98,13 @@ namespace mcp::server {
         /// Server destruction cancels pending tasks synchronously. Referenced state must outlive the callback.
         /// Observer exceptions are contained and logged.
         void onCancel(OnCancel callback) const;
+        /// Borrow peer settings only for a bilaterally declared extension of this request's era.
+        const Json* getClientExtension(const std::string& identifier) const;
+        /// Submit notifications/<qualified identifier>[/event] on this request (modern)
+        /// or its live initialized channel (legacy). The application authorizes each send.
+        /// True means local handoff only. Never use a peer declaration as authorization.
+        bool notifyExtension(const std::string& method, Json params) const;
+
         /// Emit with shared threshold/rate/size limits; modern requests must opt in through metadata.
         bool log(LogLevel level, Json data, const std::string& logger = {}) const;
         std::optional<std::string> getTaskId() const;

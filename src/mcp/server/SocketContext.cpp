@@ -71,7 +71,8 @@ namespace mcp::server {
                                 {},
                                 {},
                                 config.getMaximumMessageBytes(),
-                                config.getPageSize())) {
+                                config.getPageSize(),
+                                std::min(config.getMaximumMessageBytes(), config.getMaximumOutputBytes() - 1))) {
     }
 
     SocketContext::SocketContext(core::socket::stream::SocketConnection* connection, Config& config, Mcp* protocol)

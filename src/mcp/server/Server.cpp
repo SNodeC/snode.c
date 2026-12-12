@@ -776,7 +776,8 @@ namespace mcp::server {
                                                                             std::optional<Principal> principal,
                                                                             std::shared_ptr<detail::Channel> channel,
                                                                             Mcp* protocol,
-                                                                            std::size_t pageSize) const {
+                                                                            std::size_t pageSize,
+                                                                            std::size_t notificationLimit) const {
         const Json& id = request.id;
         const std::string& method = request.method;
         auto reply = std::make_shared<detail::Access::Response>(
@@ -787,6 +788,8 @@ namespace mcp::server {
             std::move(output),
             timeout);
         reply->protocol = protocol;
+        reply->extensions = extensions;
+        reply->notificationLimit = notificationLimit;
         reply->toolRequest = method == "tools/call";
         reply->serverInfo = serverInfo;
         reply->closure = channel && era == ProtocolEra::PerRequest20260728 ? SubscriptionClosure::Cancel : SubscriptionClosure::Complete;
@@ -1315,6 +1318,59 @@ namespace mcp::server {
     Server* Server::log(LogLevel level, Json data, const std::string& logger) {
         impl->log(level, data, logger);
         return this;
+    }
+
+    bool Server::Impl::experimental(const detail::Channel& channel) const {
+        bool negotiated = false;
+        if (extensions && extensions->contains("experimental") && channel.capabilities.contains("experimental")) {
+            const auto& client = channel.capabilities.at("experimental");
+            for (const auto& [name, settings] : extensions->at("experimental").items()) {
+                negotiated = negotiated || (client.contains(name) && client.at(name).is_object());
+            }
+        }
+        return negotiated;
+    }
+
+    const Json* RequestContext::getClientExtension(const std::string& identifier) const {
+        const auto declarations = impl->extensions.lock();
+        const auto field = extensionField(impl->era);
+        const auto& capabilities = impl->clientCapabilities;
+        const Json* settings = nullptr;
+        if (declarations && declarations->contains(field) && declarations->at(field).contains(identifier) && capabilities.contains(field) &&
+            capabilities.at(field).contains(identifier)) {
+            const auto& value = capabilities.at(field).at(identifier);
+            if (value.is_object()) {
+                settings = &value;
+            }
+        }
+        return settings;
+    }
+
+    bool RequestContext::notifyExtension(const std::string& method, Json params) const {
+        const auto request = impl;
+        const bool negotiated = getClientExtension(mcp::detail::notificationExtension(method)) != nullptr;
+        request->expire();
+        const bool legacy = request->era == ProtocolEra::Initialization20251125;
+        const auto channel = request->channel.lock();
+        const bool live = legacy ? channel && channel->active && channel->output : !request->done && (!channel || channel->active);
+        bool submitted = false;
+        if (live && !request->cancellation && !request->subscription && request->task.expired() && request->notificationLimit &&
+            negotiated && params.is_object() && !params.contains("_meta")) {
+            try {
+                const auto message = jsonrpc::messages::Notification{method, std::optional<Json>(std::move(params))}.toJson();
+                if (message.dump().size() <= request->notificationLimit) {
+                    if (legacy) {
+                        channel->output(message);
+                    } else {
+                        request->output(message, false);
+                    }
+                    submitted = !request->cancellation && (!channel || channel->active);
+                }
+            } catch (const Json::exception&) {
+                // Invalid application JSON cannot enter the transport.
+            }
+        }
+        return submitted;
     }
 
     bool RequestContext::log(LogLevel level, Json data, const std::string& logger) const {

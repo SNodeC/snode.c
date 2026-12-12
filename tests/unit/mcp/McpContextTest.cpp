@@ -83,6 +83,10 @@ int main(int argc, char* argv[]) {
     tests::support::TestResult test;
     core::SNodeC::init(argc, argv);
     Server server("context", "test-version");
+    const std::string clock = "org.example/clock";
+    const std::string tick = "notifications/org.example/clock/tick";
+    server.extension(detail::ProtocolEra::PerRequest20260728, clock, Json::object())
+        ->extension(detail::ProtocolEra::Initialization20251125, clock, Json::object());
     std::shared_ptr<ToolReply> pending;
     std::optional<RequestContext> context;
     std::vector<CancelReason> cancelled;
@@ -113,9 +117,11 @@ int main(int argc, char* argv[]) {
         }
     });
     const auto dispatch = [&](Json token, bool finish = false, int timeout = 30000) {
-        Json params{{"name", "work"},
-                    {"arguments", {{"finish", finish}, {"overdue", timeout == 0}}},
-                    {"_meta", {{detail::versionKey, detail::protocolVersion2026}, {detail::capabilitiesKey, Json::object()}}}};
+        Json params{
+            {"name", "work"},
+            {"arguments", {{"finish", finish}, {"overdue", timeout == 0}}},
+            {"_meta",
+             {{detail::versionKey, detail::protocolVersion2026}, {detail::capabilitiesKey, {{"extensions", {{clock, Json::object()}}}}}}}};
         if (token != "absent") {
             params["_meta"]["progressToken"] = std::move(token);
         }
@@ -128,6 +134,56 @@ int main(int argc, char* argv[]) {
             },
             utils::Timeval(static_cast<double>(timeout) / 1000.0));
     };
+    {
+        auto operation = dispatch("absent");
+        test.expectTrue(context->getClientExtension(clock) && !context->getClientExtension("org.example/other"), "per-request settings");
+        for (const auto& method : {"notifications/resources/updated",
+                                   "notifications/org.example/other",
+                                   "notifications/clock",
+                                   "notifications/org.example/clock/",
+                                   "notifications/org.example/clock//tick",
+                                   "tools/call"}) {
+            test.expectTrue(!context->notifyExtension(method, Json::object()), "invalid, unsupported and framework methods rejected");
+        }
+        test.expectTrue(!context->notifyExtension(tick, Json::array()) &&
+                            !context->notifyExtension(tick, {{"_meta", {{detail::subscriptionKey, 1}}}}) &&
+                            !context->notifyExtension(tick, {{"bytes", std::string(1048576, 'x')}}) && messages.empty(),
+                        "payload and byte limits");
+        test.expectTrue(context->notifyExtension(tick, {{"n", 1}}) && messages.size() == 1 && messages[0]["method"] == tick &&
+                            !messages[0].contains("id"),
+                        "live modern request receives notification");
+        pending->result(ToolResult::text("done"));
+        test.expectTrue(!context->notifyExtension(tick, Json::object()), "modern completion revokes authority");
+    }
+    {
+        std::vector<Json> first, second;
+        const auto open = [&](std::vector<Json>& events) {
+            auto channel = std::make_shared<detail::Channel>();
+            channel->capabilities = {{"experimental", {{clock, Json::object()}}}};
+            channel->output = [&events](const Json& message) {
+                events.push_back(message);
+            };
+            detail::Access::registry(server).dispatch(
+                {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "work"}}}},
+                detail::ProtocolEra::Initialization20251125,
+                [](const Json&, bool) {
+                },
+                utils::Timeval(30),
+                {},
+                channel);
+            pending->result(ToolResult::text("ready"));
+            return channel;
+        };
+        auto left = open(first);
+        const auto retained = *context;
+        auto right = open(second);
+        test.expectTrue(retained.notifyExtension(tick, {{"n", 1}}) && first.size() == 1 && second.empty(),
+                        "legacy delivery scoped to originating channel");
+        right->output = {};
+        test.expectTrue(!context->notifyExtension(tick, Json::object()), "no detached delivery");
+        detail::Access::registry(server).endChannel(left);
+        test.expectTrue(!retained.notifyExtension(tick, Json::object()), "shutdown revokes retained authority");
+    }
     for (const Json& token : Json::array({"token", 0, -9, INT64_MAX})) {
         messages.clear();
         auto state = dispatch(token, true);
@@ -161,6 +217,7 @@ int main(int argc, char* argv[]) {
         const auto before = cancelled.size();
         state->cancel(reason);
         state->cancel(reason);
+        test.expectTrue(!context->notifyExtension(tick, Json::object()), "cancel revokes authority");
         test.expectTrue(cancelled.size() == before + 1 && cancelled.back() == reason, "one cancellation despite repeated teardown");
         int delivered = 0;
         context->onCancel([&](CancelReason late) {

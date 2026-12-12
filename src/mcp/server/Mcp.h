@@ -75,7 +75,8 @@ namespace mcp::server {
             std::optional<detail::ProtocolEra> era = {},
             std::optional<Principal> principal = {},
             std::size_t maximumMessageSize = 1024 * 1024,
-            std::size_t pageSize = 128);
+            std::size_t pageSize = 128,
+            std::size_t notificationLimit = 1024 * 1024);
         ~Mcp() final;
 
         void onConnected() final;
