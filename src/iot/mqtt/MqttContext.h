@@ -60,10 +60,10 @@ namespace iot::mqtt {
 
     class MqttContext {
     public:
+        /// Takes sole ownership of the protocol and binds it to this context.
         explicit MqttContext(Mqtt* mqtt);
-        //        MqttContext(const MqttContext&) = default;
-
-        //        MqttContext& operator=(const MqttContext&) = default;
+        MqttContext(const MqttContext&) = delete;
+        MqttContext& operator=(const MqttContext&) = delete;
 
         virtual ~MqttContext();
 

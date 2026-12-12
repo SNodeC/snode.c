@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -75,6 +76,9 @@ namespace {
         std::vector<char> input;
         std::size_t offset = 0;
     };
+
+    static_assert(!std::is_copy_constructible_v<BufferContext>);
+    static_assert(!std::is_copy_assignable_v<BufferContext>);
 
     void appendString(std::vector<char>& data, const std::string& value) {
         data.push_back(static_cast<char>((value.size() >> 8) & 0xff));

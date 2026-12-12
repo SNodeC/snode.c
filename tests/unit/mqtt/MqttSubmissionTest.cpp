@@ -74,6 +74,7 @@ int main() {
     using namespace tests::mqtt;
     using Status = Mqtt::Submission::Status;
     tests::support::TestResult result;
+    result.expectTrue(Mqtt::Submission{}.status == Status::Rejected, "an empty result cannot indicate admission");
     {
         FullSocket transport(2, "full");
         auto* sender = new Sender("sender", "id", 0, "");

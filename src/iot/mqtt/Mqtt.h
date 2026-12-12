@@ -120,8 +120,8 @@ namespace iot::mqtt {
         /// Local admission only. Pending identifies a transaction until its terminal acknowledgement.
         struct Submission {
             enum class Status { Submitted, Pending, NotReady, Invalid, Exhausted, Rejected };
-            Status status;
-            uint16_t packetIdentifier = 0; ///< Nonzero only for Pending.
+            Status status = Status::Rejected; ///< Only a successful send can report admission.
+            uint16_t packetIdentifier = 0;    ///< Nonzero only for Pending.
         };
 
         /// QoS 0 returns Submitted without reserving an identifier.

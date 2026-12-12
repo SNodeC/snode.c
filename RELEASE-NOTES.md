@@ -8,6 +8,7 @@ All five MCP libraries now use the independent SONAME `.so.9`. The server protoc
 
 ## MQTT 3.1.1 conformance
 
+- MQTT contexts own their protocol instance and cannot be copied. A default-constructed submission reports `Rejected` until assigned a send result.
 - CONNECT now reports the clean-session flag, reflection and protocol level consistently for constructed and received packets. The bridge bit stays on the wire. Derived packet code should use the getters in place of the removed protected `cleanSession` and `reflect` fields.
 - Common packet and wire type definitions now belong to `snodec::mqtt`. Both roles and WebSocket adapters use the same packet implementation. Link the common target directly when using its packet classes without a role. Upgrade the libraries together and rebuild MQTT consumers.
 
