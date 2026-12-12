@@ -1,0 +1,20 @@
+# MQTT 3.1.1 submissions
+
+After the session is established, inspect the result of a send in the event loop.
+
+~~~cpp
+const auto sent = sendPublish("room/value", bytes, 2, false);
+if (sent.status == Submission::Status::Pending) {
+    pending.emplace(sent.packetIdentifier, "room/value");
+}
+~~~
+
+`Submitted` means QoS 0 was handed off without an identifier. `Pending` carries the identifier to match in `onPuback` (QoS 1), `onPubcomp` (QoS 2), `onSuback` or `onUnsuback`. `onPubrec` is intermediate. Inspect SUBACK return codes for each requested filter. Remove completed application records in the callback, before submitting more work.
+
+`NotReady` means no established session. `Invalid` covers bad topic names, filters, QoS or sizes and empty lists. `Rejected` reports local transport refusal. TCP reports write admission. The WebSocket API reports handoff only. Neither implies delivery or application processing. Only `Pending` returns a nonzero identifier.
+
+`Exhausted` means all 65,535 sender identifiers are occupied. Retry after completion. No request waits, queues or writes on this result. The broker logs refused live forwards and preserves unsent offline backlog for retry when an identifier becomes available. The allocator checks map sizes in constant time and probes ordered maps from a rotating cursor. Each probe costs logarithmic time, at most 65,535 probes after wrap or restore. Release points a blocked cursor at a known hole. Subscription state costs one map entry per outstanding request. No second index or inbound identifier reservation is needed.
+
+Discard pending subscription requests at disconnect. A persistent session resends outstanding PUBLISH with DUP and PUBREL with their original identifiers and sequence. A successful clean CONNECT discards saved state. Incoming QoS 2 uses an independent namespace.
+
+Use `iot::mqtt::matchTopic("room/value", "room/+")` from `iot/mqtt/Topic.h` for a concrete name. A root wildcard excludes names beginning with a dollar sign. A final multi-level wildcard also matches the parent. Subscription authorization is a separate policy.

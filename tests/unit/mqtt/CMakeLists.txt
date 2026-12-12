@@ -103,3 +103,13 @@ target_link_libraries(
 set_tests_properties(
     MqttPublishLengthTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 10
 )
+
+snodec_add_test(MqttSubmissionTest MqttSubmissionTest.cpp)
+target_include_directories(MqttSubmissionTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(
+    MqttSubmissionTest PRIVATE snodec-test-support snodec::mqtt-server
+                               snodec::mqtt-client
+)
+set_tests_properties(
+    MqttSubmissionTest PROPERTIES LABELS "unit;mqtt" TIMEOUT 30
+)

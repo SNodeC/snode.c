@@ -76,8 +76,8 @@ namespace iot::mqtt {
         return readFromPeer(chunk, chunklen);
     }
 
-    void SocketContext::send(const char* chunk, std::size_t chunklen) {
-        sendToPeer(chunk, chunklen);
+    bool SocketContext::send(const char* chunk, std::size_t chunklen) {
+        return sendToPeer(chunk, chunklen);
     }
 
     void SocketContext::end() {

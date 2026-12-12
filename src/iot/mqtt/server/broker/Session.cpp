@@ -73,7 +73,8 @@ namespace iot::mqtt::server::broker {
         return *log_;
     }
 
-    void Session::sendPublish(Message& message, uint8_t qoS, bool retain) {
+    bool Session::sendPublish(Message& message, uint8_t qoS, bool retain) {
+        bool accepted = true;
         const auto& log = this->log();
         log.info() << "TopicName: " << message.getTopic();
         log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
@@ -84,10 +85,16 @@ namespace iot::mqtt::server::broker {
             log.debug() << "OriginClientId: " << message.getOriginClientId();
 
             if ((mqtt->getReflect() || mqtt->getClientId() != message.getOriginClientId())) {
-                mqtt->sendPublish(message.getTopic(),
-                                  message.getMessage(),
-                                  std::min(message.getQoS(), qoS),
-                                  !mqtt->getReflect() ? message.getOriginRetain() || retain : retain);
+                const auto result = mqtt->sendPublish(message.getTopic(),
+                                                      message.getMessage(),
+                                                      std::min(message.getQoS(), qoS),
+                                                      !mqtt->getReflect() ? message.getOriginRetain() || retain : retain);
+                using Status = iot::mqtt::Mqtt::Submission::Status;
+                accepted = result.status == Status::Submitted || result.status == Status::Pending;
+                if (!accepted) {
+                    log.error() << "PUBLISH refused for " << mqtt->getClientId()
+                                << ", submission status=" << static_cast<int>(result.status);
+                }
             } else {
                 log.info() << "Suppress reflection to origin to avoid message looping";
             }
@@ -97,22 +104,19 @@ namespace iot::mqtt::server::broker {
             // - QoS 1/2 publications may be queued for later delivery (persisted sessions).
             const uint8_t effectiveQoS = static_cast<uint8_t>(std::min(message.getQoS(), qoS));
             if (effectiveQoS > 0) {
-                message.setQoS(effectiveQoS);
                 messageQueue.emplace_back(message);
+                messageQueue.back().setQoS(effectiveQoS);
             } else {
                 log.info() << "Drop QoS0 message for inactive session";
             }
         }
+        return accepted;
     }
 
     void Session::publishQueued() {
-        log().info() << "send queued messages ...";
-        for (iot::mqtt::server::broker::Message& message : messageQueue) {
-            sendPublish(message, message.getQoS(), false);
+        while (isActive() && !messageQueue.empty() && sendPublish(messageQueue.front(), messageQueue.front().getQoS(), false)) {
+            messageQueue.pop_front();
         }
-        log().info() << "... done";
-
-        messageQueue.clear();
     }
 
     Session* Session::renew(iot::mqtt::server::Mqtt* mqtt) {

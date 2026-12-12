@@ -67,6 +67,8 @@ namespace iot::mqtt {
     }
 
     void MqttContext::onDisconnected() {
+        mqtt->session = nullptr;
+        mqtt->subscriptions.clear();
         mqtt->onDisconnected();
     }
 

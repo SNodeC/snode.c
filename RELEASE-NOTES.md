@@ -2,6 +2,8 @@
 
 ## MQTT 3.1.1 conformance
 
+- Rebuild MQTT consumers. `sendPublish`, `sendSubscribe` and `sendUnsubscribe` now return `Mqtt::Submission`. See [submission semantics](docs/guides/mqtt-submission.md). Custom MQTT contexts must return local admission from `bool send(const char*, std::size_t)`. The protected identifier generator is internal now.
+- `iot::mqtt::matchTopic(topic, filter)` applies the broker’s MQTT wildcard rules to one name and one filter. Malformed strings and invalid filters never match.
 - Client and server PUBLISH decoding now preserves binary payloads beyond 65,535 bytes and checks the topic and packet identifier against the declared Remaining Length.
 - Topic matching now preserves empty levels. Older subscription stores recorded `sport/` and `sport` as the same filter. Clients that need the trailing empty level must resubscribe to `sport/` after upgrading.
 - The session store now writes pending PUBREL packets under `pubrel_map`, including their replay order. Existing stores using `pubrel_packetidentifier_set` still load in their recorded order.

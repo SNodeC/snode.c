@@ -67,7 +67,7 @@ namespace iot::mqtt::server::broker {
         Session();
         explicit Session(iot::mqtt::server::Mqtt* mqtt);
 
-        void sendPublish(iot::mqtt::server::broker::Message& message, uint8_t qoS, bool retain);
+        bool sendPublish(iot::mqtt::server::broker::Message& message, uint8_t qoS, bool retain);
 
         void publishQueued();
 

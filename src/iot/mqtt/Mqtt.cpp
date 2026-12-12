@@ -46,6 +46,7 @@
 #include "iot/mqtt/ControlPacketDeserializer.h"
 #include "iot/mqtt/SemanticLog.h"
 #include "iot/mqtt/Session.h"
+#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/packets/Puback.h"
 #include "iot/mqtt/packets/Pubcomp.h"
 #include "iot/mqtt/packets/Publish.h"
@@ -257,34 +258,30 @@ namespace iot::mqtt {
         }
     }
 
-    void Mqtt::send(const ControlPacket& controlPacket) const {
+    bool Mqtt::send(const ControlPacket& controlPacket) const {
         log().debug() << controlPacket.getName() << " send: client=" << clientId;
 
-        send(controlPacket.serialize());
+        return send(controlPacket.serialize());
     }
 
-    void Mqtt::send(const std::vector<char>& data) const {
+    bool Mqtt::send(const std::vector<char>& data) const {
         log().hexDump(logger::LogLevel::Trace, "Send data (full message)", std::as_bytes(std::span(data)));
 
-        mqttContext->send(data.data(), data.size());
+        return mqttContext->send(data.data(), data.size());
     }
 
-    void Mqtt::sendPublish(const std::string& topic, const std::string& message, uint8_t qoS, bool retain) const {
-        const uint16_t packetIdentifier = qoS != 0 ? getPacketIdentifier() : 0;
-
-        send(iot::mqtt::packets::Publish(packetIdentifier, topic, message, qoS, false, retain));
-
-        log().debug() << "Topic: " << topic;
-        log().hexDump(logger::LogLevel::Trace, "Message", message);
-        log().debug() << "QoS: " << static_cast<uint16_t>(qoS);
-        log().debug() << "PacketIdentifier: " << packetIdentifier;
-        log().debug() << "DUP: " << false;
-        log().debug() << "Retain: " << retain;
-
-        if (qoS >= 1) {
-            session->outgoingPublishMap.try_emplace(
-                packetIdentifier, session->nextSequence++, packets::Publish(packetIdentifier, topic, message, qoS, true, retain));
+    Mqtt::Submission Mqtt::sendPublish(const std::string& topic, const std::string& message, uint8_t qoS, bool retain) const {
+        auto result = prepare(qoS <= 2 && isValidTopicName(topic) && message.size() <= 268435455U - topic.size() - (qoS ? 4 : 2), qoS != 0);
+        if (result.status == Submission::Status::Submitted || result.status == Submission::Status::Pending) {
+            const auto id = result.packetIdentifier;
+            if (!send(packets::Publish(id, topic, message, qoS, false, retain))) {
+                result = {Submission::Status::Rejected};
+            } else if (id != 0) {
+                session->outgoingPublishMap.try_emplace(
+                    id, session->nextSequence++, packets::Publish(id, topic, message, qoS, true, retain));
+            }
         }
+        return result;
     }
 
     void Mqtt::sendPuback(uint16_t packetIdentifier) const { // Server & Client
@@ -362,37 +359,31 @@ namespace iot::mqtt {
         return deliver;
     }
 
-    void Mqtt::_onPuback(const iot::mqtt::packets::Puback& puback) {
-        if (puback.getPacketIdentifier() == 0) {
-            log().error() << "PackageIdentifier missing";
+    void Mqtt::_onPuback(const packets::Puback& puback) {
+        const auto id = puback.getPacketIdentifier();
+        if (id == 0) {
             mqttContext->close();
-        } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << puback.getPacketIdentifier()
-                          << std::dec;
-
-            session->outgoingPublishMap.erase(puback.getPacketIdentifier());
+        } else if (auto it = session->outgoingPublishMap.find(id);
+                   it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 1) {
+            session->outgoingPublishMap.erase(it);
+            released(id);
+            onPuback(puback);
         }
-
-        onPuback(puback);
     }
 
-    void Mqtt::_onPubrec(const iot::mqtt::packets::Pubrec& pubrec) {
-        if (pubrec.getPacketIdentifier() == 0) {
-            log().error() << "PackageIdentifier missing";
+    void Mqtt::_onPubrec(const packets::Pubrec& pubrec) {
+        const auto id = pubrec.getPacketIdentifier();
+        if (id == 0) {
             mqttContext->close();
-        } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << pubrec.getPacketIdentifier()
-                          << std::dec;
-
-            session->outgoingPublishMap.erase(pubrec.getPacketIdentifier());
-            if (session->pubrelSequence.try_emplace(pubrec.getPacketIdentifier(), session->nextSequence).second) {
-                ++session->nextSequence;
-            }
-
-            sendPubrel(pubrec.getPacketIdentifier());
+        } else if (session->pubrelSequence.contains(id)) {
+            sendPubrel(id);
+        } else if (auto it = session->outgoingPublishMap.find(id);
+                   it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 2) {
+            session->pubrelSequence.emplace(id, session->nextSequence++);
+            session->outgoingPublishMap.erase(it);
+            sendPubrel(id);
+            onPubrec(pubrec);
         }
-
-        onPubrec(pubrec);
     }
 
     void Mqtt::_onPubrel(const iot::mqtt::packets::Pubrel& pubrel) {
@@ -415,19 +406,14 @@ namespace iot::mqtt {
         onPubrel(pubrel);
     }
 
-    void Mqtt::_onPubcomp(const iot::mqtt::packets::Pubcomp& pubcomp) {
-        if (pubcomp.getPacketIdentifier() == 0) {
-            log().error() << "PackageIdentifier missing";
+    void Mqtt::_onPubcomp(const packets::Pubcomp& pubcomp) {
+        const auto id = pubcomp.getPacketIdentifier();
+        if (id == 0) {
             mqttContext->close();
-        } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << pubcomp.getPacketIdentifier()
-                          << std::dec;
-
-            session->outgoingPublishMap.erase(pubcomp.getPacketIdentifier());
-            session->pubrelSequence.erase(pubcomp.getPacketIdentifier());
+        } else if (session->pubrelSequence.erase(id)) {
+            released(id);
+            onPubcomp(pubcomp);
         }
-
-        onPubcomp(pubcomp);
     }
 
     void Mqtt::printVP(const iot::mqtt::ControlPacket& packet) const {
@@ -463,15 +449,40 @@ namespace iot::mqtt {
         return utils::hexDump(data);
     }
 
-    uint16_t Mqtt::getPacketIdentifier() const {
-        do {
-            ++_packetIdentifier;
-            if (_packetIdentifier == 0) {
-                _packetIdentifier = 1;
-            }
-        } while (session->outgoingPublishMap.contains(_packetIdentifier) || session->pubrelSequence.contains(_packetIdentifier));
+    bool Mqtt::occupied(uint16_t id) const {
+        return subscriptions.contains(id) || session->outgoingPublishMap.contains(id) || session->pubrelSequence.contains(id);
+    }
 
-        return _packetIdentifier;
+    bool Mqtt::full() const {
+        return subscriptions.size() + session->outgoingPublishMap.size() + session->pubrelSequence.size() >= UINT16_MAX;
+    }
+
+    void Mqtt::released(uint16_t id) const {
+        // At saturation the newly freed slot avoids a walk around the namespace.
+        if (occupied(nextIdentifier)) {
+            nextIdentifier = id;
+        }
+    }
+
+    Mqtt::Submission Mqtt::prepare(bool valid, bool acknowledged) const {
+        using Status = Submission::Status;
+        Submission result{Status::Submitted};
+        if (!sessionActive || !session) {
+            result.status = Status::NotReady;
+        } else if (!valid) {
+            result.status = Status::Invalid;
+        } else if (acknowledged) {
+            if (full()) {
+                result.status = Status::Exhausted;
+            } else {
+                // At least one slot is free. Only sender transactions occupy this namespace.
+                do {
+                    result = {Status::Pending, nextIdentifier};
+                    nextIdentifier = nextIdentifier == UINT16_MAX ? 1 : nextIdentifier + 1;
+                } while (occupied(result.packetIdentifier));
+            }
+        }
+        return result;
     }
 
 } // namespace iot::mqtt

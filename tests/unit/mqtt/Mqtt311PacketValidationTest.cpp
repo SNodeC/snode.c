@@ -54,7 +54,8 @@ namespace {
             return count;
         }
 
-        void send(const char*, std::size_t) override {
+        bool send(const char*, std::size_t) override {
+            return true;
         }
 
         core::socket::stream::SocketConnection* getSocketConnection() const override {

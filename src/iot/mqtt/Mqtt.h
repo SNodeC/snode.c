@@ -73,6 +73,7 @@ namespace iot::mqtt {
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -115,7 +116,15 @@ namespace iot::mqtt {
         void initSession(Session* session, utils::Timeval keepAlive);
 
     public:
-        void sendPublish(const std::string& topic, const std::string& message, uint8_t qoS, bool retain) const;
+        /// Local admission only. Pending identifies a transaction until its terminal acknowledgement.
+        struct Submission {
+            enum class Status { Submitted, Pending, NotReady, Invalid, Exhausted, Rejected };
+            Status status;
+            uint16_t packetIdentifier = 0; ///< Nonzero only for Pending.
+        };
+
+        /// QoS 0 returns Submitted without reserving an identifier.
+        Submission sendPublish(const std::string& topic, const std::string& message, uint8_t qoS, bool retain) const;
         void sendPuback(uint16_t packetIdentifier) const;
         void sendPubrec(uint16_t packetIdentifier) const;
         void sendPubrel(uint16_t packetIdentifier) const;
@@ -134,9 +143,7 @@ namespace iot::mqtt {
         void _onPubrel(const iot::mqtt::packets::Pubrel& pubrel);
         void _onPubcomp(const iot::mqtt::packets::Pubcomp& pubcomp);
 
-        uint16_t getPacketIdentifier() const;
-
-        void send(const iot::mqtt::ControlPacket& controlPacket) const;
+        bool send(const iot::mqtt::ControlPacket& controlPacket) const;
 
         virtual void distributePublish(const iot::mqtt::packets::Publish& publish) = 0;
 
@@ -145,7 +152,7 @@ namespace iot::mqtt {
         static std::string toHexString(const std::string& data);
 
     private:
-        void send(const std::vector<char>& data) const;
+        bool send(const std::vector<char>& data) const;
         const logger::BoundaryLogger& log() const;
         void sessionEstablished(bool resumed);
         void sessionRejected(const std::string& rejectedClientId = {});
@@ -161,7 +168,14 @@ namespace iot::mqtt {
         iot::mqtt::FixedHeader fixedHeader;
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr;
 
-        mutable uint16_t _packetIdentifier = 0;
+        Submission prepare(bool valid, bool acknowledged = true) const;
+        bool occupied(uint16_t id) const;
+        bool full() const;
+        void released(uint16_t id) const;
+
+        mutable uint16_t nextIdentifier = 1;
+        // Connection-scoped: expected SUBACK return count, or zero for UNSUBACK.
+        mutable std::map<uint16_t, std::size_t> subscriptions;
 
         core::timer::Timer keepAliveTimer;
 
@@ -170,7 +184,7 @@ namespace iot::mqtt {
 
         int state = 0;
 
-        Session* session = nullptr;
+        mutable Session* session = nullptr;
         bool protocolStarted = false;
         bool sessionActive = false;
         bool sessionWasRejected = false;

@@ -121,8 +121,10 @@ namespace iot::mqtt::client {
                          const std::string& username,
                          const std::string& password,
                          bool loopPrevention = false) const;
-        void sendSubscribe(const std::list<Topic>& topics) const;
-        void sendUnsubscribe(const std::list<std::string>& topics) const;
+        /// Pending until the matching SUBACK or connection termination.
+        Submission sendSubscribe(const std::list<Topic>& topics) const;
+        /// Pending until the matching UNSUBACK or connection termination.
+        Submission sendUnsubscribe(const std::list<std::string>& topics) const;
         void sendPingreq() const;
         void sendDisconnect() const;
 
@@ -142,6 +144,7 @@ namespace iot::mqtt::client {
     private:
         std::string sessionStoreFileName;
         iot::mqtt::Session session;
+        mutable bool cleanSession = false;
 
         core::timer::Timer pingTimer;
     };

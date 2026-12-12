@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
+#include "MqttTestConnection.h"
+#include "iot/mqtt/Topic.h"
+#include "iot/mqtt/client/Mqtt.h"
+#include "iot/mqtt/packets/Connack.h"
+#include "iot/mqtt/packets/Puback.h"
+#include "iot/mqtt/packets/Pubcomp.h"
+#include "iot/mqtt/packets/Pubrec.h"
+#include "iot/mqtt/packets/Pubrel.h"
+#include "iot/mqtt/packets/Suback.h"
+#include "iot/mqtt/packets/Subscribe.h"
+#include "iot/mqtt/packets/Unsuback.h"
+#include "iot/mqtt/server/Mqtt.h"
+#include "iot/mqtt/server/broker/Broker.h"
+#include "tests/support/TestResult.h"
+
+#include <filesystem>
+#include <unistd.h>
+
+namespace {
+    using namespace iot::mqtt;
+    class Sender final : public client::Mqtt {
+    public:
+        using Mqtt::Mqtt;
+        std::vector<uint16_t> completed;
+        std::vector<uint16_t> received;
+        void onPuback(const packets::Puback& packet) override {
+            completed.push_back(packet.getPacketIdentifier());
+        }
+        void onPubcomp(const packets::Pubcomp& packet) override {
+            completed.push_back(packet.getPacketIdentifier());
+        }
+        void onSuback(const packets::Suback& packet) override {
+            completed.push_back(packet.getPacketIdentifier());
+        }
+        void onUnsuback(const packets::Unsuback& packet) override {
+            completed.push_back(packet.getPacketIdentifier());
+        }
+        void onPublish(const packets::Publish& packet) override {
+            received.push_back(packet.getPacketIdentifier());
+        }
+    };
+} // namespace
+
+int main() {
+    using namespace tests::mqtt;
+    using Status = Mqtt::Submission::Status;
+    tests::support::TestResult result;
+    FakeSocketConnection socket(1, "socket");
+    const std::list<Topic> filters{{"room/+", 1}};
+    const std::list<std::string> names{"room/+"};
+    auto* client = new Sender("sender", "id", 0, "");
+    BufferContext wire(client, socket, {});
+    result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady &&
+                          client->sendUnsubscribe(names).status == Status::NotReady &&
+                          client->sendPublish("t", "", 0, false).status == Status::NotReady && wire.output.empty(),
+                      "no sends before CONNACK");
+    wire.receive(packets::Connack(0, 0).serialize());
+    result.expectTrue(client->sendPublish("+", "", 1, false).status == Status::Invalid &&
+                          client->sendPublish("t", "", 3, false).status == Status::Invalid &&
+                          client->sendSubscribe({}).status == Status::Invalid &&
+                          client->sendUnsubscribe({"a#"}).status == Status::Invalid && wire.output.empty(),
+                      "bad submissions never hit wire");
+    for (uint16_t offset : {0, 4}) {
+        const auto fire = client->sendPublish("t", "", 0, false);
+        result.expectTrue(fire.status == Status::Submitted && !fire.packetIdentifier, "QoS 0 has no identifier");
+        wire.output.clear();
+        const auto sub = client->sendSubscribe(filters);
+        result.expectTrue(sub.status == Status::Pending && sub.packetIdentifier == offset + 1 &&
+                              wire.output == packets::Subscribe(sub.packetIdentifier, filters).serialize(),
+                          "id matches subscription on wire");
+        result.expectTrue(client->sendPublish("t", "", 1, false).packetIdentifier == offset + 2 &&
+                              client->sendUnsubscribe(names).packetIdentifier == offset + 3 &&
+                              client->sendPublish("t", "", 2, false).packetIdentifier == offset + 4,
+                          "shared sequence");
+    }
+    wire.output.clear();
+    wire.receive(packets::Pubcomp(4).serialize());
+    wire.receive(packets::Pubrec(2).serialize());
+    wire.receive(packets::Puback(4).serialize());
+    wire.receive(packets::Unsuback(1).serialize());
+    wire.receive(packets::Suback(3, {1}).serialize());
+    result.expectTrue(client->completed.empty() && wire.output.empty(), "unrelated responses leave live transactions intact");
+    for (int i = 0; i < 2; ++i) {
+        wire.output.clear();
+        wire.receive(packets::Pubrec(4).serialize());
+        result.expectTrue(wire.output == packets::Pubrel(4).serialize(), "duplicate PUBREC retransmits PUBREL");
+    }
+    wire.receive(packets::Publish(4, "t", "incoming", 2, false, false).serialize());
+    wire.receive(packets::Pubrel(4).serialize());
+    result.expectTrue(client->received == std::vector<uint16_t>{4}, "independent inbound QoS2 id");
+    bool unique = true;
+    for (unsigned i = 9; i <= UINT16_MAX; ++i) {
+        const auto pending = client->sendUnsubscribe(names);
+        unique = unique && pending.status == Status::Pending && pending.packetIdentifier == i;
+    }
+    wire.output.clear();
+    result.expectTrue(unique && client->sendSubscribe(filters).status == Status::Exhausted &&
+                          client->sendPublish("t", "", 1, false).status == Status::Exhausted &&
+                          client->sendUnsubscribe(names).status == Status::Exhausted && wire.output.empty(),
+                      "bounded exhaustion, no write");
+    result.expectTrue(client->sendPublish("t", "", 0, false).status == Status::Submitted, "QoS 0 independent of exhaustion");
+    wire.receive(packets::Pubcomp(4).serialize());
+    wire.receive(packets::Pubcomp(4).serialize());
+    result.expectTrue(client->sendSubscribe(filters).packetIdentifier == 4, "wrap past all occupied operation kinds to released PUBREL");
+    for (unsigned round = 0; round < 2; ++round) {
+        wire.receive(packets::Unsuback(7).serialize());
+        wire.receive(packets::Puback(2).serialize());
+        wire.receive(packets::Suback(1, {0x80}).serialize());
+        wire.receive(packets::Pubrec(8).serialize());
+        wire.receive(packets::Pubcomp(8).serialize());
+    }
+    result.expectTrue(client->completed == std::vector<uint16_t>{4, 7, 2, 1, 8},
+                      "correlate terminal replies once, including rejected subscription");
+    wire.accept = false;
+    result.expectTrue(client->sendPublish("t", "", 1, false).status == Status::Rejected &&
+                          client->sendSubscribe(filters).status == Status::Rejected,
+                      "failed writes release identifiers");
+    wire.accept = true;
+    for (int i = 0; i < 4; ++i) {
+        result.expectTrue(client->sendSubscribe(filters).status == Status::Pending, "all four slots reusable");
+    }
+    wire.onDisconnected();
+    result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady, "disconnect invalidates sender");
+    const auto file = std::filesystem::temp_directory_path() / ("mqtt-" + std::to_string(getpid()) + ".json");
+    for (int i = 0; i < 4; ++i) {
+        auto* sender = new Sender("session", "id", 0, file.string());
+        BufferContext context(sender, socket, {});
+        sender->sendConnect(i == 2, "", "", 0, false, "", "");
+        context.output.clear();
+        context.receive(packets::Connack(0, i == 1).serialize());
+        if (i == 1) {
+            auto replay = packets::Publish(1, "t", "data", 1, true, false).serialize();
+            const auto rel = packets::Pubrel(2).serialize();
+            replay.insert(replay.end(), rel.begin(), rel.end());
+            result.expectTrue(context.output == replay && sender->sendSubscribe(filters).packetIdentifier == 3,
+                              "replay only PUBLISH and PUBREL, old SUBSCRIBE was connection scoped");
+        } else {
+            result.expectTrue(context.output.empty() && sender->sendPublish("t", "data", 1, false).packetIdentifier == 1,
+                              "clean start and subsequent connection retain no prior identifiers");
+            sender->sendPublish("t", "", 2, false);
+            context.receive(packets::Pubrec(2).serialize());
+            sender->sendSubscribe(filters);
+        }
+        sender->sendDisconnect();
+        result.expectTrue(context.ended && sender->sendUnsubscribe(names).status == Status::NotReady, "no submissions after DISCONNECT");
+    }
+    std::filesystem::remove(file);
+    return result.processResult();
+}

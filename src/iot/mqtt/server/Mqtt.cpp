@@ -168,7 +168,11 @@ namespace iot::mqtt::server {
     }
 
     void Mqtt::deliverPacket(iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer) {
+        const bool saturated = session && full();
         static_cast<iot::mqtt::server::ControlPacketDeserializer*>(controlPacketDeserializer)->deliverPacket(this); // NOLINT
+        if (saturated && session && !full()) {
+            broker->restartSession(clientId);
+        }
     }
 
     void Mqtt::initSession(const utils::Timeval& keepAlive) {
@@ -193,8 +197,8 @@ namespace iot::mqtt::server {
                 sendConnack(MQTT_CONNACK_ACCEPT, MQTT_SESSION_PRESENT);
 
                 initSession(broker->renewSession(clientId, this), keepAlive);
-                broker->restartSession(clientId);
                 sessionEstablished(true);
+                broker->restartSession(clientId);
             }
         } else {
             log.info() << "No session found for ClientId = " << clientId;

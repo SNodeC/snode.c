@@ -86,8 +86,9 @@ namespace iot::mqtt {
     }
 
     template <typename WSSubProtocolRole>
-    void SubProtocol<WSSubProtocolRole>::send(const char* chunk, std::size_t chunklen) {
+    bool SubProtocol<WSSubProtocolRole>::send(const char* chunk, std::size_t chunklen) {
         WSSubProtocolRole::sendMessage(chunk, chunklen);
+        return true;
     }
 
     template <typename WSSubProtocolRole>

@@ -113,8 +113,11 @@ namespace tests::mqtt {
             return count;
         }
 
-        void send(const char* chunk, std::size_t length) override {
-            output.insert(output.end(), chunk, chunk + static_cast<std::ptrdiff_t>(length));
+        bool send(const char* chunk, std::size_t length) override {
+            if (accept) {
+                output.insert(output.end(), chunk, chunk + static_cast<std::ptrdiff_t>(length));
+            }
+            return accept;
         }
 
         core::socket::stream::SocketConnection* getSocketConnection() const override {
@@ -139,6 +142,7 @@ namespace tests::mqtt {
             }
         }
 
+        bool accept = true;
         bool ended = false;
         bool closed = false;
         std::vector<char> output;

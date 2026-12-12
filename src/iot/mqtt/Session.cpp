@@ -104,20 +104,28 @@ namespace iot::mqtt {
         const auto sequenceOf = [this](const nlohmann::json& entry) {
             return entry.contains("sequence") ? entry.at("sequence").get<uint64_t>() : nextSequence++;
         };
+        const auto available = [this](const nlohmann::json& id) {
+            return id.is_number_integer() && id > 0 && id <= UINT16_MAX && !outgoingPublishMap.contains(id.get<uint16_t>()) &&
+                   !pubrelSequence.contains(id.get<uint16_t>());
+        };
         if (json.contains("publish_map")) {
             for (const auto& entry : json.at("publish_map")) {
-                if (entry.contains("packet_identifier")) {
+                if (entry.contains("packet_identifier") && available(entry.at("packet_identifier"))) {
                     outgoingPublishMap.try_emplace(entry.at("packet_identifier"), sequenceOf(entry), readPublish(entry));
                 }
             }
         }
         if (json.contains("pubrel_map")) {
             for (const auto& entry : json.at("pubrel_map")) {
-                pubrelSequence.emplace(entry.at("packet_identifier"), sequenceOf(entry));
+                if (available(entry.at("packet_identifier"))) {
+                    pubrelSequence.emplace(entry.at("packet_identifier"), sequenceOf(entry));
+                }
             }
         } else if (json.contains("pubrel_packetidentifier_set")) {
             for (const auto& id : json.at("pubrel_packetidentifier_set")) {
-                pubrelSequence.emplace(id, nextSequence++);
+                if (available(id)) {
+                    pubrelSequence.emplace(id, nextSequence++);
+                }
             }
         }
         if (json.contains("incoming_publish_map")) {
