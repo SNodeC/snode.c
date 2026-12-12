@@ -253,6 +253,7 @@ namespace mcp::server {
         const Entry* resolveResource(const std::string& uri, std::map<std::string, std::string>& variables) const;
 
         std::shared_ptr<detail::Tasks> tasks;
+        std::shared_ptr<Json> extensions;
         Json serverInfo;
         std::string instructions;
         std::uint64_t revision = 0;

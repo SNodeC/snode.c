@@ -79,6 +79,7 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -101,6 +102,10 @@ namespace mcp::server {
     using mcp::detail::metadata;
 
     namespace {
+        const char* extensionField(ProtocolEra era) {
+            return era == ProtocolEra::Initialization20251125 ? "experimental" : "extensions";
+        }
+
         void registrationMetadata(Json& value, const Json& meta, RegistrationKind kind, const std::string& identifier) {
             try {
                 metadata(value, meta);
@@ -604,6 +609,29 @@ namespace mcp::server {
         return removed;
     }
 
+    Server* Server::extension(ProtocolEra era, const std::string& identifier, Json settings) {
+        // Qualified _meta keys. The second DNS label reserves all protocol-owned prefixes.
+        static const std::regex key(
+            R"(^[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z]([A-Za-z0-9-]*[A-Za-z0-9])?)*/[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$)");
+        static const std::regex reserved(R"(^[^./]+\.(mcp|modelcontextprotocol)[./])", std::regex::icase);
+        if (impl->attached) {
+            throw std::logic_error("Extensions must be declared before transport attachment");
+        }
+        if (!settings.is_object() || !std::regex_match(identifier, key) || std::regex_search(identifier, reserved)) {
+            throw std::invalid_argument("Invalid extension identifier or settings");
+        }
+        static_cast<void>(settings.dump());
+        if (!impl->extensions) {
+            impl->extensions = std::make_shared<Json>(Json::object());
+        }
+        auto& declarations = (*impl->extensions)[extensionField(era)];
+        if (declarations.contains(identifier)) {
+            throw std::invalid_argument("Duplicate extension: " + identifier);
+        }
+        declarations[identifier] = std::move(settings);
+        return this;
+    }
+
     Server* Server::setResourceAccess(ResourceAccess access) {
         if (impl->attached) {
             throw std::logic_error("Resource access must be configured before transport attachment");
@@ -841,6 +869,10 @@ namespace mcp::server {
                 }
 
                 Json advertised = capabilities();
+                const auto field = extensionField(era);
+                if (extensions && extensions->contains(field)) {
+                    advertised[field] = extensions->at(field);
+                }
                 if (advertised.contains("resources") &&
                     (era == ProtocolEra::PerRequest20260728 || (channel && channel->resourceSubscriptions))) {
                     advertised["resources"]["subscribe"] = true;

@@ -167,7 +167,40 @@ int main(int argc, char* argv[]) {
 
         return response;
     };
+    const std::string identifier = "org.example/clock";
+    server.extension(detail::ProtocolEra::Initialization20251125, identifier, {{"unit", "ms"}})
+        ->extension(detail::ProtocolEra::PerRequest20260728, identifier, {{"unit", "s"}});
+    for (const std::string invalid : {"tools",
+                                      "resources",
+                                      "logging",
+                                      "bad./name",
+                                      "3bad/key",
+                                      "test/_bad",
+                                      "x/key/x",
+                                      "dev.mcp/name",
+                                      "org.modelcontextprotocol.api/name",
+                                      "io.modelcontextprotocol/tasks",
+                                      "org.example/clock"}) {
+        bool refused = false;
+        try {
+            server.extension(detail::ProtocolEra::PerRequest20260728, invalid, Json::object());
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        test.expectTrue(refused, "invalid, reserved or duplicate extension " + invalid);
+    }
+    bool malformed = false;
+    try {
+        server.extension(detail::ProtocolEra::Initialization20251125, "org.example/test", Json::array());
+    } catch (const std::invalid_argument&) {
+        malformed = true;
+    }
+    test.expectTrue(malformed, "settings must be an object");
     Json response = call("server/discover");
+    const auto& modern = response.at("result").at("capabilities");
+    test.expectTrue(modern.contains("tools") && modern.at("extensions").contains("io.modelcontextprotocol/tasks") &&
+                        modern.at("extensions").at(identifier).at("unit") == "s" && !modern.contains("experimental"),
+                    "modern extension namespace");
     test.expectTrue(response["result"]["instructions"] == "server instructions" &&
                         response["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"] == "application-version",
                     "modern discovery uses application identity and instructions");
@@ -180,6 +213,9 @@ int main(int argc, char* argv[]) {
                         response["result"]["serverInfo"]["version"] == "application-version" &&
                         response["result"]["instructions"] == "server instructions",
                     "2025 initialize owns identity and instructions");
+    const auto& old = response.at("result").at("capabilities");
+    test.expectTrue(old.contains("resources") && old.at("experimental").at(identifier).at("unit") == "ms" && !old.contains("extensions"),
+                    "legacy experimental namespace");
     response = call("tools/list");
     test.expectTrue(response["result"]["tools"].size() == 1 && response["result"]["tools"][0]["name"] == "echo" &&
                         response["result"]["tools"][0]["title"] == "display title",
@@ -196,6 +232,13 @@ int main(int argc, char* argv[]) {
                     "typed resource preserves text and blob entries");
     detail::Access::registry(server).attach();
     detail::Access::registry(server).attach();
+    bool frozen = false;
+    try {
+        server.extension(detail::ProtocolEra::PerRequest20260728, "org.example/new", Json::object());
+    } catch (const std::logic_error&) {
+        frozen = true;
+    }
+    test.expectTrue(frozen, "extension declarations fixed after attachment");
     server.tool({"later", {}, schema}, handler);
     response = call("tools/list");
     test.expectTrue(response["result"]["tools"].size() == 2, "registration remains available after attachment");

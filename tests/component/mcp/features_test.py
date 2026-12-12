@@ -115,7 +115,14 @@ def stdio(executable):
                 return response
 
             if not modern:
-                assert call('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'features', 'version': '1'}})['result']
+                capabilities = call('initialize', {'protocolVersion': '2025-11-25', 'capabilities': {},
+                                                   'clientInfo': {'name': 'features', 'version': '1'}})['result']['capabilities']
+                assert capabilities['experimental']['org.example/clock'] == {'unit': 'ms'}
+            else:
+                capabilities = call('server/discover')['result']['capabilities']
+                assert capabilities['extensions']['org.example/clock'] == {'unit': 's'}
+                assert 'io.modelcontextprotocol/tasks' in capabilities['extensions']
+            assert 'tools' in capabilities and capabilities['resources']['subscribe']
             check_calls(call, modern)
             if modern:
                 client.send(message('subscriptions/listen', {'notifications': {'resourceSubscriptions': ['test://updates']}}, True, 'watch'))

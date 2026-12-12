@@ -42,6 +42,7 @@
 #ifndef MCP_SERVER_SERVER_H
 #define MCP_SERVER_SERVER_H
 
+#include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/server/Prompt.h" // IWYU pragma: export
 #include "mcp/server/Reply.h"
@@ -109,6 +110,10 @@ namespace mcp::server {
         /// Task admission/retention policy, configured on the event loop; returns this.
         Server* setTasksPerRequestor(std::size_t maximum);
         Server* setMaximumTaskTtlMs(std::uint64_t milliseconds);
+
+        /// Declare one qualified experimental (2025) or extension (2026) capability before attachment.
+        /// Duplicate or reserved names and non-object settings throw std::invalid_argument.
+        Server* extension(ProtocolEra era, const std::string& identifier, Json settings);
 
         /// Before transport attachment, install a synchronous policy for resource URIs and template names.
         /// Consult live grants on every call. Denial and exceptions hide the resource.

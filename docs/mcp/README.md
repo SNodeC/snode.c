@@ -305,3 +305,14 @@ server.setResourceAccess([](const auto& principal, const std::string& uri) {
 The server checks listing, completion, read admission, subscription admission and each recipient before issuing an update. Exceptions deny access. Denied resources behave like unknown ones. Legacy subscription fails and modern acknowledgement omits denied URIs. An admitted interest stays dormant while denied or absent and can resume when access returns. Unsubscribe, cancellation or channel termination releases interest. The policy must consult current grants and enforce expiry itself using the identity snapshot. A handler must also recheck before returning sensitive data from deferred work if access may change. Already admitted transport bytes cannot be recalled.
 
 With a policy, the server omits registry-wide resource list change events and disables replay for legacy GET and streamed resource reads. A disconnect ends that GET stream's interests. Reconnect and subscribe again. Other legacy operations keep their replay settings. An HTTP session requires matching credentials, subject and claims.
+
+## Application extensions
+
+Declare settings before attaching a transport. Each era is independent. Settings must be a serializable object. Use a qualified metadata key with a nonempty name, for example `org.example/clock`. Duplicate declarations, standard capability names and prefixes with a reserved second label are rejected. The framework supplies the surrounding capability object and retains ownership of standard features.
+
+~~~cpp
+server.extension(mcp::ProtocolEra::Initialization20251125, "org.example/clock", {{"unit", "ms"}})
+      ->extension(mcp::ProtocolEra::PerRequest20260728, "org.example/clock", {{"unit", "s"}});
+~~~
+
+The first entry appears under `initialize.result.capabilities.experimental`. The second appears under `server/discover.result.capabilities.extensions`. Discovery describes support. Modern clients express their own capabilities afresh on each request. See [2026 extension negotiation](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning#extension-negotiation).
