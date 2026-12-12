@@ -115,6 +115,7 @@ if(NLOHMANN_JSON_FOUND)
         PATTERN "cmake" EXCLUDE
         PATTERN "server" EXCLUDE
         PATTERN "client" EXCLUDE
+        PATTERN "detail" EXCLUDE
         PATTERN "types" EXCLUDE
         PATTERN "packets" EXCLUDE
     )

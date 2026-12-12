@@ -47,8 +47,13 @@
 #include "iot/mqtt/types/StringRaw.h" // IWYU pragma: export
 #include "iot/mqtt/types/UInt16.h"    // IWYU pragma: export
 
+namespace iot::mqtt {
+    class MqttContext;
+}
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 

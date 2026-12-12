@@ -97,21 +97,23 @@ namespace iot::mqtt::types {
     std::size_t String::deserializeUtf8(MqttContext* mqttContext, bool& error) {
         const auto consumed = deserialize(mqttContext);
         if (isComplete()) {
-            error = error || !isValidUtf8({value.data(), value.size()});
+            error = error || !isValid({value.data(), value.size()});
         }
         return consumed;
     }
 
+    bool String::isValid(std::string_view value) {
+        return value.size() <= UINT16_MAX && value.find('\0') == std::string_view::npos && isValidUtf8(value);
+    }
+
     bool String::isValidUtf8(std::string_view value) {
-        bool error = value.size() > UINT16_MAX;
+        bool error = false;
         std::size_t pos = 0;
         while (!error && pos < value.size()) {
             const auto lead = static_cast<uint8_t>(value[pos++]);
-            if (lead < 0x80) {
-                error = lead == 0;
-            } else if (lead < 0xc2 || lead > 0xf4) {
+            if ((lead >= 0x80 && lead < 0xc2) || lead > 0xf4) {
                 error = true;
-            } else {
+            } else if (lead >= 0xc2) {
                 const unsigned count = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
                 uint32_t scalar = lead & (0x7f >> (count + 1));
                 error = count > value.size() - pos;

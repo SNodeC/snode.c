@@ -41,6 +41,8 @@
 
 #include "iot/mqtt/server/broker/Message.h"
 
+#include "iot/mqtt/detail/MessageJson.h"
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <nlohmann/json.hpp>
@@ -95,7 +97,7 @@ namespace iot::mqtt::server::broker {
 
         json["origin_client_id"] = originClientId;
         json["topic"] = topic;
-        json["message"] = message;
+        json["message"] = detail::messageJson(message);
         json["qos"] = qoS;
 
         return json;
@@ -105,7 +107,7 @@ namespace iot::mqtt::server::broker {
         if (!json.empty()) {
             originClientId = json["origin_client_id"];
             topic = json["topic"];
-            message = json["message"];
+            message = detail::readMessage(json.at("message"));
             qoS = json["qos"];
         }
 

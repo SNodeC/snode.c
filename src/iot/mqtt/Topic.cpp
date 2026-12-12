@@ -61,11 +61,11 @@ namespace iot::mqtt {
     }
 
     bool isValidTopicName(std::string_view name) {
-        return !name.empty() && types::String::isValidUtf8(name) && name.find_first_of("+#") == std::string_view::npos;
+        return !name.empty() && types::String::isValid(name) && name.find_first_of("+#") == std::string_view::npos;
     }
 
     bool isValidTopicFilter(std::string_view filter) {
-        bool valid = !filter.empty() && types::String::isValidUtf8(filter);
+        bool valid = !filter.empty() && types::String::isValid(filter);
         std::optional<std::string_view> remaining(filter);
         while (valid && remaining) {
             const auto level = takeTopicLevel(remaining);

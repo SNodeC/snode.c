@@ -41,6 +41,10 @@
 
 #include "Session.h"
 
+#include "iot/mqtt/detail/MessageJson.h"
+#include "iot/mqtt/types/String.h"
+#include "utils/base64.h"
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
@@ -51,6 +55,36 @@
 
 namespace iot::mqtt {
 
+    namespace detail {
+        static std::string encodePayload(const std::string& payload) {
+            return base64::base64_encode(reinterpret_cast<const unsigned char*>(payload.data()), payload.size());
+        }
+
+        nlohmann::json messageJson(const std::string& payload) {
+            nlohmann::json message;
+            if (types::String::isValidUtf8(payload)) {
+                message = payload;
+            } else {
+                message["base64"] = encodePayload(payload);
+            }
+            return message;
+        }
+
+        std::string readMessage(const nlohmann::json& message) {
+            std::string payload;
+            if (message.is_object()) {
+                const auto& encoded = message.at("base64").get_ref<const std::string&>();
+                payload = base64::base64_decode(encoded);
+                if (encodePayload(payload) != encoded) {
+                    throw nlohmann::json::type_error::create(302, "Invalid stored MQTT payload", &message);
+                }
+            } else {
+                payload = message.get<std::string>();
+            }
+            return payload;
+        }
+    } // namespace detail
+
     Session::Session(const nlohmann::json& json) {
         fromJson(json);
     }
@@ -59,7 +93,7 @@ namespace iot::mqtt {
         nlohmann::json publishJson(const packets::Publish& publish) {
             return {{"packet_identifier", publish.getPacketIdentifier()},
                     {"topic", publish.getTopic()},
-                    {"message", publish.getMessage()},
+                    {"message", detail::messageJson(publish.getMessage())},
                     {"dup", publish.getDup()},
                     {"qos", publish.getQoS()},
                     {"retain", publish.getRetain()}};
@@ -68,7 +102,7 @@ namespace iot::mqtt {
         packets::Publish readPublish(const nlohmann::json& entry) {
             return {entry.at("packet_identifier"),
                     entry.at("topic"),
-                    entry.at("message"),
+                    detail::readMessage(entry.at("message")),
                     entry.at("qos"),
                     entry.at("dup"),
                     entry.at("retain")};

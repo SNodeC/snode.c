@@ -17,6 +17,8 @@ if (sent.status == Submission::Status::Pending) {
 
 Discard pending subscription requests at disconnect. A persistent session resends outstanding PUBLISH with DUP and PUBREL with their original identifiers and sequence. A successful clean CONNECT discards saved state. Incoming QoS 2 uses an independent namespace.
 
+The session store, queued publications and retained messages preserve arbitrary bytes. Valid UTF-8 payloads keep the JSON string representation, including embedded zero bytes and strings longer than 65,535 bytes. Other payloads use a `message` object containing a `base64` string. Older readers cannot restore that object. The wire payload is unchanged.
+
 Use `iot::mqtt::matchTopic("room/value", "room/+")` from `iot/mqtt/Topic.h` for a concrete name. A root wildcard excludes names beginning with a dollar sign. A final multi-level wildcard also matches the parent. Subscription authorization is a separate policy.
 
 Override `void onConnackRejected(const iot::mqtt::packets::Connack& packet)` to record `packet.getReturnCode()` during the callback. Only an accepted connection invokes `onConnack`. A transport failure before CONNACK invokes neither callback. Transport reconnect policy remains with the endpoint.

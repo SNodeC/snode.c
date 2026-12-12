@@ -44,6 +44,10 @@
 
 #include "iot/mqtt/types/UInt16.h"
 
+namespace iot::mqtt {
+    class MqttContext;
+}
+
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstddef>
@@ -68,6 +72,9 @@ namespace iot::mqtt::types {
 
         std::size_t deserialize(iot::mqtt::MqttContext* mqttContext) override;
         std::size_t deserializeUtf8(iot::mqtt::MqttContext* mqttContext, bool& error);
+        /// MQTT length-prefixed UTF-8 string, excluding U+0000.
+        static bool isValid(std::string_view value);
+        /// Unicode encoding only, without MQTT field constraints.
         static bool isValidUtf8(std::string_view value);
         std::size_t deserialize(MqttContext* mqttContext, bool& error, std::size_t maximum);
         std::vector<char> serialize() const override;

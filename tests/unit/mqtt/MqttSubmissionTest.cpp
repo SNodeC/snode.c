@@ -161,6 +161,7 @@ int main() {
     }
     wire.onDisconnected();
     result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady, "disconnect invalidates sender");
+    const std::string payload{"data\0\xff", 6};
     const auto file = std::filesystem::temp_directory_path() / ("mqtt-" + std::to_string(getpid()) + ".json");
     for (int i = 0; i < 4; ++i) {
         auto* sender = new Sender("session", "id", 0, file.string());
@@ -169,13 +170,13 @@ int main() {
         context.output.clear();
         context.receive(packets::Connack(0, i == 1).serialize());
         if (i == 1) {
-            auto replay = packets::Publish(1, "t", "data", 1, true, false).serialize();
+            auto replay = packets::Publish(1, "t", payload, 1, true, false).serialize();
             const auto rel = packets::Pubrel(2).serialize();
             replay.insert(replay.end(), rel.begin(), rel.end());
             result.expectTrue(context.output == replay && sender->sendSubscribe(filters).packetIdentifier == 3,
                               "replay only PUBLISH and PUBREL, old SUBSCRIBE was connection scoped");
         } else {
-            result.expectTrue(context.output.empty() && sender->sendPublish("t", "data", 1, false).packetIdentifier == 1,
+            result.expectTrue(context.output.empty() && sender->sendPublish("t", payload, 1, false).packetIdentifier == 1,
                               "clean start and subsequent connection retain no prior identifiers");
             sender->sendPublish("t", "", 2, false);
             context.receive(packets::Pubrec(2).serialize());
