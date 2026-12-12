@@ -132,11 +132,14 @@ int main() {
     {
         iot::mqtt::packets::Connect normal("client", 60, true, "", "", 0, false, "", "", false);
         const auto wire = normal.serialize();
+        result.expectTrue(normal.getCleanSession() && normal.getReflect(), "outgoing clean session and reflection flags");
         result.expectEqual(0x04, static_cast<uint8_t>(wire[8]), "client CONNECT without loop prevention sends level 0x04");
     }
     {
         iot::mqtt::packets::Connect bridge("client", 60, true, "", "", 0, false, "", "", true);
         const auto wire = bridge.serialize();
+        result.expectTrue(bridge.getCleanSession() && !bridge.getReflect(), "outgoing bridge clean session and reflection flags");
+        result.expectEqual(0x04, bridge.getLevel(), "outgoing bridge exposes the same protocol level as its receiver");
         result.expectEqual(0x84, static_cast<uint8_t>(wire[8]), "client CONNECT with loop prevention sends private bridge level 0x84");
     }
 

@@ -76,8 +76,6 @@ namespace iot::mqtt::server::packets {
                 if (!level.isComplete()) {
                     break;
                 }
-                reflect = (level & 0x80) == 0; // msb in level == 1 -> do not reflect message to origin (try_private in mosquitto)
-                level = level & ~0x80;
 
                 state++;
                 [[fallthrough]];
@@ -88,7 +86,6 @@ namespace iot::mqtt::server::packets {
                 }
 
                 reserved = (connectFlags & 0x01) != 0;
-                cleanSession = (connectFlags & 0x02) != 0;
                 willFlag = (connectFlags & 0x04) != 0;
                 willQoS = (connectFlags & 0x18) >> 3;
                 willRetain = (connectFlags & 0x20) != 0;

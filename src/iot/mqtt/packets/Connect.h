@@ -114,8 +114,6 @@ namespace iot::mqtt::packets {
         bool willRetain = false;
         uint8_t willQoS = 0;
         bool willFlag = false;
-        bool cleanSession = false;
-        bool reflect = true;
         bool reserved = false;
     };
 

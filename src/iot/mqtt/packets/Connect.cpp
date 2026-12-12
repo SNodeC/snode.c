@@ -122,7 +122,7 @@ namespace iot::mqtt::packets {
     }
 
     uint8_t Connect::getLevel() const {
-        return level;
+        return level & 0x7f;
     }
 
     uint8_t Connect::getConnectFlags() const {
@@ -158,11 +158,11 @@ namespace iot::mqtt::packets {
     }
 
     bool Connect::getCleanSession() const {
-        return cleanSession;
+        return (connectFlags & 0x02) != 0;
     }
 
     bool Connect::getReflect() const {
-        return reflect;
+        return (level & 0x80) == 0;
     }
 
     std::string Connect::getWillTopic() const {

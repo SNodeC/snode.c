@@ -2,6 +2,7 @@
 
 ## MQTT 3.1.1 conformance
 
+- CONNECT now reports the clean-session flag, reflection and protocol level consistently for constructed and received packets. The bridge bit stays on the wire. Derived packet code should use the getters in place of the removed protected `cleanSession` and `reflect` fields.
 - Common packet and wire type definitions now belong to `snodec::mqtt`. Both roles and WebSocket adapters use the same packet implementation. Link the common target directly when using its packet classes without a role. Upgrade the libraries together and rebuild MQTT consumers.
 
 - Rebuild MQTT consumers. `sendPublish`, `sendSubscribe` and `sendUnsubscribe` now return `Mqtt::Submission`. See [submission semantics](docs/guides/mqtt-submission.md). Custom MQTT contexts must return local admission from `bool send(const char*, std::size_t)`. The protected identifier generator is internal now.

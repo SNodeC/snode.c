@@ -16,7 +16,8 @@ int main() {
     using namespace iot::mqtt::packets;
     tests::support::TestResult result;
     const Connect connect("sender", 0, true, "", "", 0, false, "", "", false);
-    result.expectTrue(connect.getClientId() == "sender" && connect.getConnectFlags() == 0x02, "common CONNECT");
+    result.expectTrue(connect.getClientId() == "sender" && connect.getConnectFlags() == 0x02 && connect.getCleanSession(),
+                      "common CONNECT");
     result.expectTrue(Connack(0, 0).serialize() == std::vector<char>{0x20, 2, 0, 0}, "common CONNACK");
     result.expectTrue(Subscribe(1, {{"a", 1}}).getPacketIdentifier() == Suback(1, {1}).getPacketIdentifier(), "subscription ids");
     result.expectTrue(Unsubscribe(2, {"a"}).getPacketIdentifier() == Unsuback(2).getPacketIdentifier(), "unsubscription ids");
