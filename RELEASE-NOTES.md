@@ -1,5 +1,11 @@
 # Unreleased
 
+## Compatibility
+
+This change requires an A-level release. Recompile and link affected consumers. Custom MQTT transports must report admission and derived code must leave packet identifier ownership to MQTT. The framework SONAME still follows the development version until release preparation. Keep these builds isolated from released libraries.
+
+All five MCP libraries now use the independent SONAME `.so.9`. The server protocol constructor and internal dispatch signatures changed. Rebuild the HTTP bindings and consumers together. Framework VERSION is unchanged.
+
 ## MQTT 3.1.1 conformance
 
 - CONNECT now reports the clean-session flag, reflection and protocol level consistently for constructed and received packets. The bridge bit stays on the wire. Derived packet code should use the getters in place of the removed protected `cleanSession` and `reflect` fields.
