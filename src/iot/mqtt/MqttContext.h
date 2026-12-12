@@ -68,6 +68,7 @@ namespace iot::mqtt {
         virtual ~MqttContext();
 
         virtual std::size_t recv(char* chunk, std::size_t chunklen) = 0;
+        /// True if this packet was accepted, even when further writes must wait.
         virtual bool send(const char* chunk, std::size_t chunklen) = 0;
 
         virtual core::socket::stream::SocketConnection* getSocketConnection() const = 0;

@@ -87,8 +87,10 @@ namespace iot::mqtt {
 
     template <typename WSSubProtocolRole>
     bool SubProtocol<WSSubProtocolRole>::send(const char* chunk, std::size_t chunklen) {
+        const auto* connection = getSocketConnection();
+        const auto queued = connection->getTotalQueued();
         WSSubProtocolRole::sendMessage(chunk, chunklen);
-        return true;
+        return connection->getTotalQueued() - queued > chunklen; // Includes WebSocket framing.
     }
 
     template <typename WSSubProtocolRole>

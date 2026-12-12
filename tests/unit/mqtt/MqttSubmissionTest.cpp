@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "MqttTestConnection.h"
+#include "iot/mqtt/SocketContext.h"
 #include "iot/mqtt/Topic.h"
 #include "iot/mqtt/client/Mqtt.h"
 #include "iot/mqtt/packets/Connack.h"
@@ -19,9 +20,33 @@
 
 namespace {
     using namespace iot::mqtt;
+    class FullSocket final : public tests::mqtt::FakeSocketConnection {
+    public:
+        using FakeSocketConnection::FakeSocketConnection;
+        bool sendToPeer(const char*, std::size_t length) override {
+            if (enabled) {
+                queued += length;
+            }
+            return false; // No more capacity, including after a successful enqueue.
+        }
+        std::size_t getTotalQueued() const override {
+            return queued;
+        }
+        std::size_t readFromPeer(char* chunk, std::size_t length) override {
+            const auto count = std::min(length, input.size());
+            std::copy_n(input.begin(), count, chunk);
+            input.erase(input.begin(), input.begin() + static_cast<std::ptrdiff_t>(count));
+            return count;
+        }
+        bool enabled = true;
+        std::size_t queued = 0;
+        std::vector<char> input;
+    };
+
     class Sender final : public client::Mqtt {
     public:
         using Mqtt::Mqtt;
+        using Mqtt::mqttContext;
         std::vector<uint16_t> completed;
         std::vector<uint16_t> received;
         void onPuback(const packets::Puback& packet) override {
@@ -46,6 +71,20 @@ int main() {
     using namespace tests::mqtt;
     using Status = Mqtt::Submission::Status;
     tests::support::TestResult result;
+    {
+        FullSocket transport(2, "full");
+        auto* sender = new Sender("sender", "id", 0, "");
+        SocketContext context(&transport, sender);
+        transport.input = packets::Connack(0, 0).serialize();
+        sender->mqttContext->onReceivedFromPeer();
+        const auto sent = sender->sendPublish("t", "data", 1, false);
+        transport.input = packets::Puback(1).serialize();
+        sender->mqttContext->onReceivedFromPeer();
+        result.expectTrue(sent.status == Status::Pending && sent.packetIdentifier == 1 && sender->completed == std::vector<uint16_t>{1},
+                          "crossing the high watermark preserves the accepted transaction");
+        transport.enabled = false;
+        result.expectTrue(sender->sendPublish("t", "data", 1, false).status == Status::Rejected, "disabled writer refused the packet");
+    }
     FakeSocketConnection socket(1, "socket");
     const std::list<Topic> filters{{"room/+", 1}};
     const std::list<std::string> names{"room/+"};

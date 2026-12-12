@@ -21,7 +21,7 @@ namespace tests::mqtt {
         }
     };
 
-    class FakeSocketConnection final : public core::socket::stream::SocketConnection {
+    class FakeSocketConnection : public core::socket::stream::SocketConnection {
     public:
         FakeSocketConnection(std::uint64_t id, const std::string& name)
             : SocketConnection(-1, id, name, nullptr) {

@@ -77,7 +77,10 @@ namespace iot::mqtt {
     }
 
     bool SocketContext::send(const char* chunk, std::size_t chunklen) {
-        return sendToPeer(chunk, chunklen);
+        // sendToPeer reports remaining capacity even when it accepted this packet.
+        const auto queued = getTotalQueued();
+        sendToPeer(chunk, chunklen);
+        return getTotalQueued() - queued == chunklen;
     }
 
     void SocketContext::end() {
