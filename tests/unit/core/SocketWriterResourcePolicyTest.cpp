@@ -320,6 +320,7 @@ int main() {
         result.expectEqual(0, source.suspends, "source remains active below high watermark");
         result.expectTrue(!writer.enqueue("6"), "high-watermark boundary is queued and reports false");
         result.expectEqual(1, source.suspends, "source suspends at high watermark");
+        result.expectTrue(!writer.enqueue("") && writer.totalQueued() == 6, "empty send reports pressure without enqueuing data");
 
         result.expectTrue(!writer.enqueue("12345"), "bytes beyond the configured maximum are queued and report false");
         result.expectTrue(writer.totalQueued() == 11, "all accepted bytes contribute to the queued counter");
@@ -339,6 +340,7 @@ int main() {
         result.expectTrue(writer.queuedBytes() == 0, "the complete queue drains");
         result.expectEqual(1, source.resumes, "source resumes below the low watermark");
         result.expectEqual(1, writer.drains, "one drain notification below the low watermark despite repeated pressured sends");
+        result.expectTrue(writer.enqueue("") && writer.totalQueued() == 11, "empty send reports capacity once the writer drains");
         result.expectTrue(writer.written == "12345612345", "all bytes are written once and in order after false returns");
         result.expectTrue(!writer.enqueue("123456"), "a new chunk at the watermark queues and reports false");
         processOneEventLoopTick();

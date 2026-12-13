@@ -177,22 +177,18 @@ namespace core::socket::stream {
         } else if (!isEnabled()) {
             log().warn("Send while not enabled");
         } else {
-            const std::size_t queued = queuedBytes();
-            const bool wasEmpty = queued == 0;
-
             if (chunkLen != 0) {
+                const std::size_t queued = queuedBytes();
                 if (writePuffer.size() != queued && chunkLen > writePuffer.capacity() - writePuffer.size()) {
                     writePuffer.erase(writePuffer.begin(), writePuffer.end() - static_cast<std::ptrdiff_t>(queued));
                 }
                 writePuffer.insert(writePuffer.end(), chunk, chunk + chunkLen);
                 totalQueued += chunkLen;
+                if (queued == 0 && !writeActivationBlocked) {
+                    resume();
+                }
+                suspendSourceAtHighWatermark();
             }
-
-            if (wasEmpty && chunkLen != 0 && !writeActivationBlocked) {
-                resume();
-            }
-
-            suspendSourceAtHighWatermark();
             writable = queuedBytes() < effectiveWriteQueueHighWatermark;
         }
 

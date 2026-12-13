@@ -96,6 +96,7 @@ int main() {
     const std::list<std::string> names{"room/+"};
     auto* client = new Sender("sender", "id", 0, "");
     BufferContext wire(client, socket, {});
+    result.expectTrue(client->pendingTransactions() == 0, "inactive sender has no live transactions");
     result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady &&
                           client->sendUnsubscribe(names).status == Status::NotReady &&
                           client->sendPublish("t", "", 0, false).status == Status::NotReady && wire.output.empty(),
@@ -131,6 +132,7 @@ int main() {
         wire.receive(packets::Pubrec(4).serialize());
         result.expectTrue(wire.output == packets::Pubrel(4).serialize(), "duplicate PUBREC retransmits PUBREL");
     }
+    result.expectTrue(client->pendingTransactions() == 8, "PUBREC preserves sender occupancy, QoS 0 does not reserve a slot");
     wire.receive(packets::Publish(4, "t", "incoming", 2, false, false).serialize());
     wire.receive(packets::Pubrel(4).serialize());
     result.expectTrue(client->received == std::vector<uint16_t>{4}, "independent inbound QoS2 id");
@@ -166,6 +168,7 @@ int main() {
         result.expectTrue(client->sendSubscribe(filters).status == Status::Pending, "all four slots reusable");
     }
     wire.onDisconnected();
+    result.expectTrue(client->pendingTransactions() == 0, "disconnect releases active occupancy");
     result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady, "disconnect invalidates sender");
     const std::string payload{"data\0\xff", 6};
     const auto file = std::filesystem::temp_directory_path() / ("mqtt-" + std::to_string(getpid()) + ".json");
@@ -189,6 +192,7 @@ int main() {
         auto replay = packets::Publish(1, "t", payload, 1, true, false).serialize();
         const auto rel = packets::Pubrel(2).serialize();
         replay.insert(replay.end(), rel.begin(), rel.end());
+        result.expectTrue(sender->pendingTransactions() == 2, "replayed sender exchanges count independently of incoming state");
         result.expectTrue(context.output == replay, "persistent senders replay PUBLISH and PUBREL regardless of Session Present");
         if (!resumed) {
             context.receive(packets::Publish(1, "t", "current", 2, false, false).serialize());
@@ -199,6 +203,7 @@ int main() {
                           "incoming identifier belongs to the broker session that owns the exchange");
         context.receive(packets::Puback(1).serialize());
         context.receive(packets::Pubcomp(2).serialize());
+        result.expectTrue(sender->pendingTransactions() == 0, "replayed exchanges release their slots on terminal acknowledgement");
     }
     std::filesystem::remove(file);
     for (int i = 0; i < 4; ++i) {

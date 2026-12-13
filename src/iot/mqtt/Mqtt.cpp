@@ -493,8 +493,12 @@ namespace iot::mqtt {
         --blockCount(id);
     }
 
+    std::size_t Mqtt::pendingTransactions() const {
+        return sessionActive && session ? subscriptions.size() + session->outgoingPublishMap.size() + session->pubrelSequence.size() : 0;
+    }
+
     bool Mqtt::full() const {
-        return subscriptions.size() + session->outgoingPublishMap.size() + session->pubrelSequence.size() >= UINT16_MAX;
+        return pendingTransactions() >= UINT16_MAX;
     }
 
     Mqtt::Submission Mqtt::prepare(bool valid, bool acknowledged) const {

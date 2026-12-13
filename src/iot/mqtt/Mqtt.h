@@ -124,6 +124,9 @@ namespace iot::mqtt {
             uint16_t packetIdentifier = 0;    ///< Nonzero only for Pending.
         };
 
+        /// Outstanding sender exchanges, including restored PUBLISH and PUBREL. Zero without an active session.
+        std::size_t pendingTransactions() const;
+
         /// QoS 0 returns Submitted without reserving an identifier.
         Submission sendPublish(const std::string& topic, const std::string& message, uint8_t qoS, bool retain) const;
         void sendPuback(uint16_t packetIdentifier) const;
