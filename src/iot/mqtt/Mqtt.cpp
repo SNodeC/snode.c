@@ -250,6 +250,10 @@ namespace iot::mqtt {
 
     void Mqtt::sessionEstablished(bool resumed) {
         if (!sessionActive && !sessionWasRejected) {
+            if (!resumed) {
+                // A new peer session can reuse incoming identifiers. Our own sender obligations survive (MQTT 4.4).
+                session->incomingPublishMap.clear();
+            }
             sessionActive = true;
             log().info() << (resumed ? "mqtt session resumed: client=" : "mqtt session established: client=") << clientId;
         }

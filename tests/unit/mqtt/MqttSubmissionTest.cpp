@@ -52,6 +52,7 @@ namespace {
         using Mqtt::mqttContext;
         std::vector<uint16_t> completed;
         std::vector<uint16_t> received;
+        std::string message;
         void onPuback(const packets::Puback& packet) override {
             completed.push_back(packet.getPacketIdentifier());
         }
@@ -66,6 +67,7 @@ namespace {
         }
         void onPublish(const packets::Publish& packet) override {
             received.push_back(packet.getPacketIdentifier());
+            message = packet.getMessage();
         }
     };
 } // namespace
@@ -167,6 +169,38 @@ int main() {
     result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady, "disconnect invalidates sender");
     const std::string payload{"data\0\xff", 6};
     const auto file = std::filesystem::temp_directory_path() / ("mqtt-" + std::to_string(getpid()) + ".json");
+    for (const bool resumed : {true, false}) {
+        {
+            auto* sender = new Sender("first", "id", 0, file.string());
+            BufferContext context(sender, socket, {});
+            sender->sendConnect(false, "", "", 0, false, "", "");
+            context.receive(packets::Connack(0, 0).serialize());
+            sender->sendPublish("t", payload, 1, false);
+            sender->sendPublish("t", "next", 2, false);
+            context.receive(packets::Pubrec(2).serialize());
+            context.receive(packets::Publish(1, "t", "previous", 2, false, false).serialize());
+            result.expectTrue(sender->received.empty(), "incoming QoS 2 awaits PUBREL");
+        }
+        auto* sender = new Sender("second", "id", 0, file.string());
+        BufferContext context(sender, socket, {});
+        sender->sendConnect(false, "", "", 0, false, "", "");
+        context.output.clear();
+        context.receive(packets::Connack(0, resumed).serialize());
+        auto replay = packets::Publish(1, "t", payload, 1, true, false).serialize();
+        const auto rel = packets::Pubrel(2).serialize();
+        replay.insert(replay.end(), rel.begin(), rel.end());
+        result.expectTrue(context.output == replay, "persistent senders replay PUBLISH and PUBREL regardless of Session Present");
+        if (!resumed) {
+            context.receive(packets::Publish(1, "t", "current", 2, false, false).serialize());
+        }
+        context.receive(packets::Pubrel(1).serialize());
+        context.receive(packets::Pubrel(1).serialize());
+        result.expectTrue(sender->received == std::vector<uint16_t>{1} && sender->message == (resumed ? "previous" : "current"),
+                          "incoming identifier belongs to the broker session that owns the exchange");
+        context.receive(packets::Puback(1).serialize());
+        context.receive(packets::Pubcomp(2).serialize());
+    }
+    std::filesystem::remove(file);
     for (int i = 0; i < 4; ++i) {
         auto* sender = new Sender("session", "id", 0, file.string());
         BufferContext context(sender, socket, {});
