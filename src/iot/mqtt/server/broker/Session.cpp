@@ -153,7 +153,7 @@ namespace iot::mqtt::server::broker {
         return json;
     }
 
-    void Session::fromJson(const nlohmann::json& json) {
+    void Session::fromJson(nlohmann::json json) {
         std::deque<Message> queued;
         const auto& entries = json.at("message_queue");
         if (!entries.is_null()) {
@@ -161,6 +161,7 @@ namespace iot::mqtt::server::broker {
                 queued.emplace_back().fromJson(entry);
             }
         }
+        json.erase("message_queue");
         iot::mqtt::Session::fromJson(json);
         messageQueue.swap(queued);
     }

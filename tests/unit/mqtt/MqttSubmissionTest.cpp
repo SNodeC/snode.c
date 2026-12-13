@@ -190,13 +190,13 @@ int main() {
     connect(false, false, true);
     connect(true, false, true);
     result.expectTrue(failures == 1 && std::filesystem::file_size(file) > 0, "first use and explicit empty session round-trip");
-    for (const auto& corrupt : {"{", R"({"publish_map":[{}]})"}) {
+    for (const auto& corrupt : {"{", R"({"publish_map":[{}]})", R"({"publish_ma":[{"packet_identifier":5}]})"}) {
         std::ofstream(file) << corrupt;
         connect(true, false, false);
         result.expectTrue(std::filesystem::file_size(file) == std::string_view(corrupt).size(), "failed restore preserves the store");
     }
     connect(false, true, true);
-    result.expectTrue(failures == 3 && !std::filesystem::exists(file), "intentional clean start discards saved state");
+    result.expectTrue(failures == 4 && !std::filesystem::exists(file), "intentional clean start discards saved state");
     {
         auto* sender = new Sender("store", "id", 0, file.string(), [&failures] {
             ++failures;
@@ -205,9 +205,9 @@ int main() {
         context.process();
         std::filesystem::create_directory(file);
     }
-    result.expectTrue(failures == 4 && std::filesystem::is_directory(file), "save failure is reported without overwriting a replacement");
+    result.expectTrue(failures == 5 && std::filesystem::is_directory(file), "save failure is reported without overwriting a replacement");
     connect(true, false, false);
-    result.expectTrue(failures == 5, "unusable store blocks session resumption");
+    result.expectTrue(failures == 6, "unusable store blocks session resumption");
     std::filesystem::remove(file);
     for (const bool resumed : {true, false}) {
         {

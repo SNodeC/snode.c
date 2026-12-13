@@ -7,6 +7,7 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 - Canonical source: `/home/voc/projects/snodec/snode.c/`.
 - Manual builds: `/home/voc/projects/snodec/build/qtcreator/snode.c/<configuration>/`.
 - Persistent agent builds: `/home/voc/projects/snodec/build/codex/snode.c/<configuration>/`.
+- MQTTMCP qualification reuses `mqttmcp-79fcd5d-gcc` and `mqttmcp-79fcd5d-asan` under the persistent agent build root. Each stages its matching SDK in `stage/`. The directory names identify the original baseline. Check the source revision before reusing a stage.
 - The stream write-queue measurements use `stream-write-queue-clang-release` in the persistent agent build root, with Clang 21, Release, and tests enabled. Task-controlled temporary compiler files use `/tmp/codex/build/snode.c/stream-write-queue/tmp/`.
 - The complete copy-ownership work reuses that Release build with the control TUI and its tests enabled. Its temporary compiler files use `/tmp/codex/build/snode.c/full-ownership/tmp/`; measurements and preserved baseline DSOs are recorded under `local/docs/performance/copy-ownership-implementation-2026-12-04/`.
 - Keep the committed formatting and analysis baseline self-contained. The CMake formatting modules retain repository-specific discovery adjustments: include `ci/*.cmake` and exclude the vendored `json-schema-validator` sources. Formatting remains an explicit target, separate from ordinary compilation.

@@ -167,6 +167,9 @@ namespace iot::mqtt {
                         require(sequences.emplace(rank, sequence).second, entry);
                     }
                 }
+            } else {
+                // Older stores included completed incoming identifiers, which are no longer retained.
+                require(key == "pubcomp_packetidentifier_set", entries);
             }
         }
         for (const auto& entry : sequences) {

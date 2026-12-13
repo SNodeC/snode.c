@@ -53,6 +53,7 @@
 #include <cstdio>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 // IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 // IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
@@ -75,8 +76,8 @@ namespace iot::mqtt::server::broker {
 
                     sessionStoreFile >> sessionStoreJson;
 
-                    for (const auto& [clientId, sessionJson] : sessionStoreJson["session_store"].items()) {
-                        sessionStore[clientId].fromJson(sessionJson);
+                    for (auto&& [clientId, sessionJson] : sessionStoreJson["session_store"].items()) {
+                        sessionStore[clientId].fromJson(std::move(sessionJson));
                     }
                     retainTree.fromJson(sessionStoreJson["retain_tree"]);
                     subscriptionTree.fromJson(sessionStoreJson["subscription_tree"]);
