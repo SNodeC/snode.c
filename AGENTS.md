@@ -14,6 +14,8 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 
 ## Release compatibility
 
+The next coordinated SNode.C and MQTTSuite release is `v5.1.0` (B). The supported application programming model remains unchanged. Rebuild consumers against matching headers and libraries. There is no requirement to run existing 5.0.x binaries. VERSION, SOVERSION and package dependency changes belong to the separately authorized release preparation.
+
 Starting with `v4.0.0`, use `vA.B.C` according to the action required of existing consumers to remain compatible:
 
 - **Major (A)** — Existing consumers must change their source code to work with the new version.
