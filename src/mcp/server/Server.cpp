@@ -199,10 +199,12 @@ namespace mcp::server {
 
         if (!done) {
             std::string validationError;
+            bool substituted = false;
             if (value.value("resultType", Json()) != "input_required" && !outputSchema.is_null() &&
                 value.value("isError", Json()) != true &&
                 (!value.contains("structuredContent") ||
                  !Access::Registry::validate(outputSchema, value["structuredContent"], validationError))) {
+                substituted = true;
                 value = {{"isError", true}, {"content", {{{"type", "text"}, {"text", "Tool output failed its registered schema"}}}}};
             }
 
@@ -227,18 +229,10 @@ namespace mcp::server {
                 value["_meta"]["io.modelcontextprotocol/serverInfo"] = serverInfo;
             }
 
-            if (const auto current = channel.lock()) {
-                current->forget(*this);
+            completion = finish(jsonrpc::messages::Result{id, std::move(value)}.toJson());
+            if (substituted) {
+                completion = Completion::Rejected;
             }
-
-            done = true;
-            completion = Completion::Accepted;
-            if (task.expired()) {
-                timer.cancel();
-            }
-            clientProgress.clear();
-            observers.clear();
-            output(jsonrpc::messages::Result{id, std::move(value)}.toJson(), true);
         }
 
         return completion;
@@ -408,23 +402,23 @@ namespace mcp::server {
         }
 
         if (!done) {
-            Json response = Mcp::errorResponse(id, era, code, message, std::move(data));
-
-            if (const auto current = channel.lock()) {
-                current->forget(*this);
-            }
-
-            done = true;
-            completion = Completion::Accepted;
-            if (task.expired()) {
-                timer.cancel();
-            }
-            clientProgress.clear();
-            observers.clear();
-            output(response, true);
+            completion = finish(Mcp::errorResponse(id, era, code, message, std::move(data)));
         }
 
         return completion;
+    }
+
+    Completion detail::Response::finish(Json response) {
+        if (const auto current = channel.lock()) {
+            current->forget(*this);
+        }
+        done = true;
+        if (task.expired()) {
+            timer.cancel();
+        }
+        clientProgress.clear();
+        observers.clear();
+        return output(response, true) ? Completion::Accepted : Completion::Rejected;
     }
 
     void detail::Response::notify(const std::string& method, Json params) {

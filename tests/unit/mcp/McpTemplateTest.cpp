@@ -90,6 +90,7 @@ int main(int argc, char* argv[]) {
             detail::Access::registry(server).dispatch(
                 {{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}}, era, [&](const Json& value, bool) {
                     result = value;
+                    return true;
                 });
 
             return result;

@@ -65,7 +65,7 @@ namespace mcp::detail {
 
     /// The execution owner supplies transport and completion; Tasks owns task lifecycle.
     struct TaskExecution {
-        using Output = std::function<void(const Json&, bool)>;
+        using Output = std::function<bool(const Json&, bool)>;
         virtual ~TaskExecution();
         std::optional<std::string> taskId() const;
         bool taskStatus(TaskState state, const std::string& message);
@@ -120,7 +120,7 @@ namespace mcp::detail {
         bool status(const std::shared_ptr<Task>& task, TaskState state, const std::string& message);
 
     private:
-        void output(const std::shared_ptr<Task>& task, const Json& value, bool terminal);
+        bool output(const std::shared_ptr<Task>& task, const Json& value, bool terminal);
         void publish(const std::shared_ptr<Task>& task);
         void expire(const std::string& id, CancelReason reason = CancelReason::Deadline);
         void result(const std::shared_ptr<Task>& task, const std::shared_ptr<TaskExecution>& reply);

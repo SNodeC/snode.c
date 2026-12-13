@@ -432,6 +432,7 @@ false
         if (!value.is_null()) {
             ++messages;
         }
+        return true;
     };
     Access::registry(server).dispatch(request("server/discover"), mcp::server::detail::ProtocolEra::PerRequest20260728, output);
     test.expectTrue(response["result"]["supportedVersions"] ==
@@ -539,6 +540,7 @@ false
     auto ending = Access::registry(server).dispatch(
         request("subscriptions/listen"), mcp::server::detail::ProtocolEra::PerRequest20260728, [&shutdown](const Json& value, bool) {
             shutdown.push_back(value);
+            return true;
         });
     ending->cancel(mcp::server::CancelReason::Shutdown);
     test.expectTrue(shutdown.size() == 2 && shutdown.back()["result"]["resultType"] == "complete" &&

@@ -175,6 +175,7 @@ namespace mcp::server::http {
                 CachePolicy::None,
                 [response](const Json& value, bool) {
                     response->status(WireServer::httpStatus(value)).json(value);
+                    return true;
                 },
                 utils::Timeval(30))
                 .error(code, text);
@@ -286,35 +287,46 @@ namespace mcp::server::http {
                 return accepted;
             }
 
-            void feed(const Json& value, bool terminal) {
-                if (!closed || replay) {
+            bool feed(const Json& value, bool terminal) {
+                const bool live = !closed && response->isConnected();
+                bool accepted = false;
+                if (live || replay) {
                     ended = terminal;
-                    if (mode == StreamMode::Sse) {
-                        if (!value.is_null()) {
-                            const std::string wire =
-                                replay ? replay->append(value.dump()) : "event: message\ndata: " + value.dump() + "\n\n";
-                            if (!closed) {
-                                queue += wire;
+                    if (mode == StreamMode::Sse && !value.is_null()) {
+                        const std::string wire = replay ? replay->append(value.dump()) : "event: message\ndata: " + value.dump() + "\n\n";
+                        const auto limit = config.getMaximumOutputBytes();
+                        if (live && wire.size() <= limit - std::min(queue.size(), limit)) {
+                            queue += wire;
+                            accepted = true;
+                        } else {
+                            accepted = replay && !replay->expired() && wire.size() <= limit;
+                            if (live) {
+                                snode::log::framework("mcp.server", snode::log::Boundary::Context).error() << "HTTP output limit exceeded";
+                                error(EMSGSIZE);
                             }
                         }
-
-                        if (queue.size() > config.getMaximumOutputBytes()) {
-                            snode::log::framework("mcp.server", snode::log::Boundary::Context).error() << "HTTP output limit exceeded";
-                            error(EMSGSIZE);
-                        }
-                    } else if (terminal) {
-                        if (!value.is_null() && response->isConnected()) {
+                    } else if (mode == StreamMode::Json && terminal) {
+                        if (!value.is_null()) {
                             const std::string bytes = value.dump();
                             if (bytes.size() > config.getMaximumOutputBytes()) {
-                                fail(response, request, era, -32603, "Output limit exceeded");
+                                const auto error =
+                                    Mcp::errorResponse(request.at("id"), era, -32603, "Output limit exceeded", nullptr).dump();
+                                if (error.size() <= config.getMaximumOutputBytes()) {
+                                    response->status(500).type("application/json").send(error);
+                                } else {
+                                    response->status(500).end();
+                                }
                             } else {
+                                const auto* context = response->getSocketContext();
+                                const auto queued = context->getTotalQueued();
                                 response->status(WireServer::httpStatus(value)).type("application/json").send(bytes);
+                                accepted = context->getTotalQueued() - queued >= bytes.size();
                             }
                         }
-
                         stop();
                     }
                 }
+                return accepted;
             }
 
             void pump() {
@@ -372,9 +384,8 @@ namespace mcp::server::http {
                         request,
                         era,
                         [weak](const Json& value, bool terminal) {
-                            if (const auto current = weak.lock()) {
-                                current->feed(value, terminal);
-                            }
+                            const auto current = weak.lock();
+                            return current && current->feed(value, terminal);
                         },
                         config.getDeadline(),
                         principal,
@@ -383,7 +394,8 @@ namespace mcp::server::http {
                         mode == StreamMode::Sse || era == ProtocolEra::Initialization20251125
                             ? std::min(config.getMaximumMessageBytes(),
                                        config.getMaximumOutputBytes() - sizeof("event: message\ndata: \n\n") + 1)
-                            : 0);
+                            : 0,
+                        config.getMaximumMessageBytes());
                 }
                 if (mode == StreamMode::Sse) {
                     pump();

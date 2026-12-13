@@ -92,6 +92,7 @@ int main(int argc, char* argv[]) {
                 era,
                 [&](const mcp::Json& value, bool) {
                     output = value;
+                    return true;
                 },
                 utils::Timeval(30),
                 {},

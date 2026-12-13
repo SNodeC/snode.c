@@ -120,6 +120,7 @@ int main(int argc, char* argv[]) {
                     if (!value.is_null()) {
                         messages->push_back(value);
                     }
+                    return true;
                 },
                 utils::Timeval(30),
                 principal,

@@ -96,6 +96,7 @@ int main(int argc, char* argv[]) {
                         streamed.push_back(value);
                     }
                     result = value;
+                    return true;
                 },
                 utils::Timeval(30),
                 {},

@@ -163,6 +163,7 @@ int main(int argc, char* argv[]) {
                                                          : detail::ProtocolEra::PerRequest20260728,
                                                   [&](const Json& value, bool) {
                                                       response = value;
+                                                      return true;
                                                   });
 
         return response;

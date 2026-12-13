@@ -96,6 +96,7 @@ int main(int argc, char* argv[]) {
             detail::Access::registry(server).dispatch(
                 {{"jsonrpc", "2.0"}, {"id", 3}, {"method", "completion/complete"}, {"params", params}}, era, [&](const Json& value, bool) {
                     result = value;
+                    return true;
                 });
             const auto completion = result["result"]["completion"];
             test.expectTrue(contextPassed && completion["values"].size() == 100 && completion["hasMore"] == true &&

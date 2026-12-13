@@ -151,6 +151,7 @@ int main(int argc, char* argv[]) {
         detail::Access::registry(server).dispatch(
             {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", params}}, era, [&](const Json& value, bool) {
                 result = value;
+                return true;
             });
 
         return result;
@@ -188,6 +189,7 @@ int main(int argc, char* argv[]) {
 
             detail::Access::registry(server).dispatch(request, era, [&](const Json& value, bool) {
                 response = value;
+                return true;
             });
             test.expectTrue(era == detail::ProtocolEra::PerRequest20260728
                                 ? response["result"]["resultType"] == "input_required" && response["result"]["requestState"].is_string()
@@ -208,6 +210,7 @@ int main(int argc, char* argv[]) {
             detail::ProtocolEra::Initialization20251125,
             [&messages](const Json& value, bool) {
                 messages.push_back(value);
+                return true;
             },
             timeout,
             {},
@@ -255,6 +258,7 @@ int main(int argc, char* argv[]) {
                                                   detail::ProtocolEra::PerRequest20260728,
                                                   [&modern](const Json& value, bool) {
                                                       modern = value;
+                                                      return true;
                                                   });
         const bool valid = content["label"].is_string();
         test.expectTrue(valid ? modern["result"]["content"][0]["text"] == "saved" && resumes == prior + 1
@@ -326,6 +330,7 @@ int main(int argc, char* argv[]) {
                                               detail::ProtocolEra::PerRequest20260728,
                                               [&](const Json& value, bool) {
                                                   modernTimed = value;
+                                                  return true;
                                               });
     test.expectTrue(modernTimed["result"]["resultType"] == "input_required", "modern input returns during initial dispatch");
     const auto answerInput = [&](const std::vector<Json>& messages) {

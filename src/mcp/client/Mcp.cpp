@@ -756,10 +756,13 @@ namespace mcp::client {
                     state->options.elicitationTimeout);
                 state->inputs.push_back(receiver);
                 receiver->output = [weak = std::weak_ptr<detail::InputState>(receiver)](const Json& message, bool) {
-                    if (const auto current = weak.lock(); current && !current->done) {
+                    const auto current = weak.lock();
+                    const bool active = current && !current->done;
+                    if (active) {
                         auto complete = std::exchange(current->callback, {});
                         complete(message);
                     }
+                    return active;
                 };
                 const Json params = receiver->request.value("params", Json::object());
                 const std::string category = receiver->request.at("method") == "sampling/createMessage" ? "sampling" : "elicitation";

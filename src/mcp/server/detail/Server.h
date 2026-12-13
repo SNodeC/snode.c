@@ -135,7 +135,7 @@ namespace mcp::server::detail {
     struct Response final
         : mcp::detail::TaskExecution
         , std::enable_shared_from_this<Response> {
-        using Output = std::function<void(const Json&, bool)>;
+        Completion finish(Json response);
 
         Response(Json id, ProtocolEra era, CachePolicy cachePolicy, Output output, const utils::Timeval& timeout);
 
@@ -234,7 +234,8 @@ namespace mcp::server {
                                                            std::optional<Principal> principal = {},
                                                            std::shared_ptr<detail::Channel> channel = {},
                                                            std::size_t pageSize = 128,
-                                                           std::size_t notificationLimit = 1024 * 1024) const;
+                                                           std::size_t notificationLimit = 1024 * 1024,
+                                                           std::size_t maximumMessageSize = 1024 * 1024) const;
         std::shared_ptr<detail::Access::Response> dispatchRequest(const jsonrpc::messages::Request& request,
                                                                   detail::ProtocolEra era,
                                                                   detail::Access::Response::Output output,

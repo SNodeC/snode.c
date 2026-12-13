@@ -92,6 +92,7 @@ int main(int argc, char* argv[]) {
                                                          : detail::ProtocolEra::PerRequest20260728,
                                                   [&response](const Json& value, bool) {
                                                       response = value;
+                                                      return true;
                                                   });
     };
     for (bool legacy : {false, true}) {
@@ -145,6 +146,7 @@ int main(int argc, char* argv[]) {
                                               detail::ProtocolEra::Initialization20251125,
                                               [&response](const Json& value, bool) {
                                                   response = value;
+                                                  return true;
                                               });
     test.expectTrue(response["result"]["isError"] == true, "legacy validates canonical value before content-only encoding");
     const Json referenceSchema = nlohmann::ordered_json::parse(R"json(
@@ -169,11 +171,12 @@ int main(int argc, char* argv[]) {
 )json");
     Server references("references", "test-version");
     Json output = {{"word", "π"}};
+    mcp::Completion outcome = mcp::Completion::Inactive;
     int calls = 0;
     references.tool({"reference", {}, referenceSchema, std::optional<Json>(referenceSchema)},
-                    [&output, &calls](const auto&, const auto& reply) {
+                    [&output, &calls, &outcome](const auto&, const auto& reply) {
                         ++calls;
-                        reply->result(ToolResult::json(output));
+                        outcome = reply->result(ToolResult::json(output));
                     });
     for (bool legacy : {false, true}) {
         for (bool validInput : {true, false}) {
@@ -190,10 +193,15 @@ int main(int argc, char* argv[]) {
                               legacy ? detail::ProtocolEra::Initialization20251125 : detail::ProtocolEra::PerRequest20260728,
                               [&response](const Json& value, bool) {
                                   response = value;
+                                  return true;
                               });
                 test.expectTrue(calls == before + (validInput ? 1 : 0), "reference validation runs before the handler in both eras");
                 test.expectTrue(response.contains("result") && response["result"].value("isError", false) == !(validInput && validOutput),
                                 "input and structured output validation report tool errors in both eras");
+                if (validInput) {
+                    test.expectTrue(outcome == (validOutput ? mcp::Completion::Accepted : mcp::Completion::Rejected),
+                                    "a schema error is a terminal substitution, not acceptance of the original result");
+                }
                 if (validInput && validOutput) {
                     test.expectTrue(response["result"]["structuredContent"] == output, "validated structured output is preserved");
                 }
@@ -201,6 +209,31 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    for (const bool deferred : {false, true}) {
+        Server refusing("refusal", "1");
+        std::shared_ptr<ToolReply> waiting;
+        int terminals = 0;
+        refusing.tool({"consume", {}, objectSchema}, [&](const auto&, const auto& reply) {
+            waiting = reply;
+            if (!deferred) {
+                outcome = reply->result(ToolResult::text("value"));
+            }
+        });
+        detail::Access::registry(refusing).dispatch(
+            {{"jsonrpc", "2.0"}, {"id", "long-id"}, {"method", "tools/call"}, {"params", {{"name", "consume"}}}},
+            detail::ProtocolEra::Initialization20251125,
+            [&](const Json& value, bool terminal) {
+                test.expectTrue(terminal && value.at("id") == "long-id" && value.contains("result"), "complete terminal envelope");
+                ++terminals;
+                return false;
+            });
+        if (deferred) {
+            outcome = waiting->result(ToolResult::text("value"));
+        }
+        test.expectTrue(outcome == mcp::Completion::Rejected && waiting->result(ToolResult::text("again")) == mcp::Completion::Inactive &&
+                            terminals == 1,
+                        "local refusal is terminal for immediate and deferred replies");
+    }
     core::SNodeC::free();
 
     return test.processResult();

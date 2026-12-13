@@ -111,7 +111,8 @@ namespace mcp {
     /// Whether a once-only completion was accepted on the event-loop thread.
     enum class Completion {
         Accepted, ///< This call completed the request or accepted an input request.
-        Inactive  ///< The request had already completed or been cancelled.
+        Inactive, ///< The request had already completed or been cancelled.
+        Rejected  ///< Terminal server reply refused locally or substituted. The request is finished.
     };
     /// Application and era-specific MCP errors; JSON-RPC envelope codes belong to jsonrpc.
     enum class ErrorCode : int {

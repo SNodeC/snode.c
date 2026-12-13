@@ -227,6 +227,7 @@ namespace {
                         if (!message.is_null()) {
                             onMessage(message.dump());
                         }
+                        return true;
                     },
                     utils::Timeval(30),
                     {},

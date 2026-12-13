@@ -89,6 +89,7 @@ int main(int argc, char* argv[]) {
                {"clientInfo", {{"name", "test"}, {"version", "1"}}}}}},
             mcp::ProtocolEra::Initialization20251125,
             [](const Json&, bool) {
+                return true;
             },
             utils::Timeval(30),
             {},
@@ -105,6 +106,7 @@ int main(int argc, char* argv[]) {
                                          if (!value.is_null()) {
                                              messages.push_back(value);
                                          }
+                                         return true;
                                      });
         };
         auto opted = listen(2, {{"toolsListChanged", true}, {"resourcesListChanged", true}, {"promptsListChanged", true}}, modern);

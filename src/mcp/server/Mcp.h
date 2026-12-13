@@ -98,7 +98,7 @@ namespace mcp::server {
         bool validateResult(const jsonrpc::messages::Result& result) const final;
         void onResult(const jsonrpc::messages::Result& result) final;
         void onError(const jsonrpc::messages::Error& error) final;
-        void output(const Json& value, bool terminal, const detail::Response::Output& sink, const Json& id);
+        bool output(const Json& value, bool terminal, const detail::Response::Output& sink, const Json& id);
         void finish();
 
         struct State;

@@ -90,6 +90,7 @@ int main(int argc, char* argv[]) {
                 modern ? mcp::ProtocolEra::PerRequest20260728 : mcp::ProtocolEra::Initialization20251125,
                 [&](const Json& value, bool) {
                     result = value;
+                    return true;
                 },
                 utils::Timeval(30),
                 mcp::Principal{second ? "second" : "first", {}},

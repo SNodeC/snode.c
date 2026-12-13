@@ -71,7 +71,8 @@ namespace mcp::server {
         Reply(Reply&&) = delete;                 ///< Non-transferable handle; share ownership through std::shared_ptr instead.
         Reply& operator=(Reply&&) = delete;      ///< Non-transferable handle; share ownership through std::shared_ptr instead.
 
-        /// Complete once with the matching result kind on the event-loop thread.
+        /// Complete once on the event loop. Accepted means the intended result reached local output or task storage.
+        /// Rejected is terminal, including schema substitution or output refusal. Neither guarantees remote delivery.
         Completion result(Result result);
         /// Complete once with an application error on the event-loop thread.
         Completion error(ErrorCode code, std::string message, Json data = nullptr);

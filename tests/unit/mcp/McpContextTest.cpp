@@ -145,6 +145,7 @@ int main(int argc, char* argv[]) {
             detail::ProtocolEra::PerRequest20260728,
             [&](const Json& message, bool) {
                 messages.push_back(message);
+                return true;
             },
             utils::Timeval(static_cast<double>(timeout) / 1000.0));
     };
@@ -184,6 +185,7 @@ int main(int argc, char* argv[]) {
                 {{"jsonrpc", "2.0"}, {"id", 0}, {"method", "initialize"}, {"params", params}},
                 detail::ProtocolEra::Initialization20251125,
                 [](const Json&, bool) {
+                    return true;
                 },
                 utils::Timeval(30),
                 {},
@@ -201,6 +203,7 @@ int main(int argc, char* argv[]) {
                 {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", "work"}}}},
                 detail::ProtocolEra::Initialization20251125,
                 [](const Json&, bool) {
+                    return true;
                 },
                 utils::Timeval(30),
                 {},

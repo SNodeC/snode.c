@@ -151,9 +151,11 @@ int main(int argc, char* argv[]) {
                 const auto era = modern ? detail::ProtocolEra::PerRequest20260728 : detail::ProtocolEra::Initialization20251125;
                 detail::Access::registry(classes).dispatch(request, era, [&](const Json& value, bool) {
                     actual = value;
+                    return true;
                 });
                 detail::Access::registry(lambdas).dispatch(request, era, [&](const Json& value, bool) {
                     expected = value;
+                    return true;
                 });
                 test.expectTrue(actual.dump() == expected.dump(), method + " class/lambda wire equivalence");
             }

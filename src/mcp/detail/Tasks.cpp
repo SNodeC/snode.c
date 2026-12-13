@@ -207,11 +207,9 @@ namespace mcp::detail {
                 const auto send = execution->output;
                 const std::weak_ptr<Task> current = task;
                 execution->output = [weak, current](const Json& value, bool terminal) {
-                    if (const auto store = weak.lock()) {
-                        if (const auto record = current.lock()) {
-                            store->output(record, value, terminal);
-                        }
-                    }
+                    const auto store = weak.lock();
+                    const auto record = current.lock();
+                    return store && record && store->output(record, value, terminal);
                 };
                 Json handle = modern ? task->info(false) : Json{{"task", task->info(false)}};
                 if (modern) {
@@ -220,8 +218,12 @@ namespace mcp::detail {
                 } else {
                     handle["_meta"]["io.modelcontextprotocol/related-task"] = {{"taskId", id}};
                 }
-                accepted = Completion::Accepted;
-                send(jsonrpc::messages::Result{execution->id, std::move(handle)}.toJson(), true);
+                if (send(jsonrpc::messages::Result{execution->id, std::move(handle)}.toJson(), true)) {
+                    accepted = Completion::Accepted;
+                } else {
+                    accepted = Completion::Rejected;
+                    expire(id, CancelReason::Disconnected);
+                }
             }
         }
         return accepted;
@@ -300,8 +302,9 @@ namespace mcp::detail {
         }
     }
 
-    void Tasks::output(const std::shared_ptr<Task>& task, const Json& message, bool terminal) {
-        if (!closing && !task->terminal() && entries.contains(task->state["taskId"].get<std::string>())) {
+    bool Tasks::output(const std::shared_ptr<Task>& task, const Json& message, bool terminal) {
+        bool accepted = !closing && !task->terminal() && entries.contains(task->state["taskId"].get<std::string>());
+        if (accepted) {
             if (!terminal) {
                 if (task->execution->era == ProtocolEra::Initialization20251125) {
                     task->execution->sendTaskMessage(message);
@@ -313,6 +316,7 @@ namespace mcp::detail {
                     value["result"]["_meta"]["io.modelcontextprotocol/related-task"] = {{"taskId", task->state.at("taskId")}};
                 }
                 if (!value.is_null() && value.dump().size() > 1048576) {
+                    accepted = false;
                     value = {{"error", {{"code", -32603}, {"message", "Task result limit exceeded"}}}};
                 }
                 task->payload = value;
@@ -324,6 +328,7 @@ namespace mcp::detail {
                 publish(task);
             }
         }
+        return accepted;
     }
 
     void Tasks::publish(const std::shared_ptr<Task>& task) {

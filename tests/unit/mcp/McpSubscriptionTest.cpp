@@ -79,6 +79,7 @@ int main(int argc, char* argv[]) {
         if (!value.is_null()) {
             messages.push_back(value);
         }
+        return true;
     };
     Json params{{"_meta", {{detail::versionKey, detail::protocolVersion2026}, {detail::capabilitiesKey, Json::object()}}},
                 {"notifications", {{"resourceSubscriptions", {"test://one"}}, {"resourcesListChanged", true}}}};
@@ -110,6 +111,7 @@ int main(int argc, char* argv[]) {
             detail::ProtocolEra::Initialization20251125,
             [&](const Json& value, bool) {
                 result = value;
+                return true;
             },
             utils::Timeval(30),
             {},
