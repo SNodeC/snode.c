@@ -67,8 +67,8 @@
 #include "log/LogScopeOwner.h"
 #include "log/Logger.h"
 
-#include <cerrno>
-#include <cstdio>
+#include <fcntl.h>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -76,6 +76,9 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <sstream>
+#include <system_error>
+#include <unistd.h>
+#include <utility>
 
 // IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 
@@ -103,65 +106,74 @@ namespace iot::mqtt::client {
         }
     } // namespace
 
-    Mqtt::Mqtt(const std::string& connectionName, const std::string& clientId, uint16_t keepAlive, const std::string& sessionStoreFileName)
+    Mqtt::Mqtt(const std::string& connectionName,
+               const std::string& clientId,
+               uint16_t keepAlive,
+               const std::string& sessionStoreFileName,
+               std::function<void()> onSessionStoreError)
         : Super(connectionName, clientId)
         , keepAlive(keepAlive)
-        , sessionStoreFileName(sessionStoreFileName) { // NOLINT
-        if (!sessionStoreFileName.empty()) {
-            std::ifstream sessionStoreFile(sessionStoreFileName);
+        , sessionStoreFileName(sessionStoreFileName)
+        , onSessionStoreError(std::move(onSessionStoreError)) {
+    }
 
-            if (sessionStoreFile.is_open()) {
-                try {
-                    nlohmann::json sessionStoreJson;
-
-                    sessionStoreFile >> sessionStoreJson;
-
-                    session.fromJson(sessionStoreJson);
-
-                    iot::mqtt::semantic::mqttClientLog().debug() << connectionName << ": ... Persistent session data loaded successful";
-                } catch (const nlohmann::json::exception&) {
-                    iot::mqtt::semantic::mqttClientLog().debug() << connectionName << ": ... Starting with empty session: Session store '"
-                                                                 << sessionStoreFileName << "' empty or corrupted";
-
-                    session.clear();
-                }
-
-                sessionStoreFile.close();
-                std::remove(sessionStoreFileName.data()); // NOLINT
-
-                iot::mqtt::semantic::mqttClientLog().info() << connectionName << ": Restoring saved session done";
-            } else {
-                const int errnum = errno;
-                iot::mqtt::semantic::mqttClientLog().sysError(
-                    logger::LogLevel::Warn, errnum, "{}: ... Could not read session store '{}'", connectionName, sessionStoreFileName);
-            }
-        } else {
-            iot::mqtt::semantic::mqttClientLog().info() << connectionName << ": Session not reloaded: Session store filename empty";
+    void Mqtt::storeError(const char* operation) const {
+        iot::mqtt::semantic::mqttClientLog().error()
+            << connectionName << ": Cannot " << operation << " MQTT session store '" << sessionStoreFileName << "'";
+        if (onSessionStoreError) {
+            onSessionStoreError();
         }
     }
 
-    Mqtt::~Mqtt() {
+    bool Mqtt::restoreSession(bool resumed) {
+        session.emplace();
         if (!sessionStoreFileName.empty()) {
-            const nlohmann::json sessionJson = session.toJson();
-
-            std::ofstream sessionStoreFile(sessionStoreFileName);
-
-            if (sessionStoreFile.is_open()) {
-                if (!sessionJson.empty()) {
-                    sessionStoreFile << sessionJson;
+            std::error_code error;
+            const auto status = std::filesystem::symlink_status(sessionStoreFileName, error);
+            if (status.type() == std::filesystem::file_type::not_found) {
+                if (resumed) {
+                    session.reset();
                 }
-
-                sessionStoreFile.close();
+            } else if (!std::filesystem::is_regular_file(status)) {
+                session.reset();
             } else {
-                const int errnum = errno;
-                iot::mqtt::semantic::mqttClientLog().sysError(
-                    logger::LogLevel::Debug, errnum, "{}: Could not write session store '{}'", connectionName, sessionStoreFileName);
+                if (!cleanSession) {
+                    std::ifstream input(sessionStoreFileName);
+                    try {
+                        session->fromJson(nlohmann::json::parse(input));
+                        if (input.bad()) {
+                            session.reset();
+                        }
+                    } catch (const nlohmann::json::exception&) {
+                        session.reset();
+                    }
+                }
+                if (session && !std::filesystem::remove(sessionStoreFileName, error)) {
+                    session.reset();
+                }
             }
-        } else {
-            iot::mqtt::semantic::mqttClientLog().info() << connectionName << ": Session not saved: Session store filename empty";
         }
+        return session.has_value();
+    }
 
+    Mqtt::~Mqtt() {
         pingTimer.cancel();
+        if (session && !cleanSession && !sessionStoreFileName.empty()) {
+            // The previous file was consumed on acceptance. Never truncate a replacement or follow a changed path.
+            const auto data = session->toJson().dump();
+            const int fd = ::open(sessionStoreFileName.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            bool saved = false;
+            if (fd >= 0) {
+                const auto written = ::write(fd, data.data(), data.size());
+                saved = ::close(fd) == 0 && written >= 0 && static_cast<std::size_t>(written) == data.size();
+                if (!saved) {
+                    ::unlink(sessionStoreFileName.c_str());
+                }
+            }
+            if (!saved) {
+                storeError("save");
+            }
+        }
     }
 
     bool Mqtt::onSignal([[maybe_unused]] int sig) {
@@ -240,12 +252,12 @@ namespace iot::mqtt::client {
             log.error() << "Negative ack received";
             sessionRejected();
             onConnackRejected(connack);
+        } else if (!restoreSession(connack.getSessionPresent())) {
+            sessionRejected();
+            storeError("restore");
+            mqttContext->close();
         } else {
-            if (cleanSession) {
-                session.clear();
-                sessionStoreFileName.clear();
-            }
-            initSession(&session, keepAlive);
+            initSession(&*session, keepAlive);
             sessionEstablished(connack.getSessionPresent());
 
             if (keepAlive > 0) {

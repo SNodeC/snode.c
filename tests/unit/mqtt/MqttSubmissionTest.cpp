@@ -18,6 +18,7 @@
 #include "tests/support/TestResult.h"
 
 #include <filesystem>
+#include <fstream>
 #include <string_view>
 #include <unistd.h>
 
@@ -172,6 +173,42 @@ int main() {
     result.expectTrue(client->sendSubscribe(filters).status == Status::NotReady, "disconnect invalidates sender");
     const std::string payload{"data\0\xff", 6};
     const auto file = std::filesystem::temp_directory_path() / ("mqtt-" + std::to_string(getpid()) + ".json");
+    int failures = 0;
+    const auto connect = [&](bool resumed, bool clean, bool expected) {
+        auto* sender = new Sender("store", "id", 0, file.string(), [&failures] {
+            ++failures;
+        });
+        BufferContext context(sender, socket, {});
+        sender->sendConnect(clean, "", "", 0, false, "", "");
+        context.receive(packets::Connack(0, resumed).serialize());
+        result.expectTrue(context.closed != expected &&
+                              (sender->sendPublish("t", "test", 0, false).status == Status::Submitted) == expected,
+                          "only a valid session can admit publications");
+    };
+    connect(true, false, false);
+    result.expectTrue(failures == 1 && !std::filesystem::exists(file), "missing state cannot silently resume a broker session");
+    connect(false, false, true);
+    connect(true, false, true);
+    result.expectTrue(failures == 1 && std::filesystem::file_size(file) > 0, "first use and explicit empty session round-trip");
+    for (const auto& corrupt : {"{", R"({"publish_map":[{}]})"}) {
+        std::ofstream(file) << corrupt;
+        connect(true, false, false);
+        result.expectTrue(std::filesystem::file_size(file) == std::string_view(corrupt).size(), "failed restore preserves the store");
+    }
+    connect(false, true, true);
+    result.expectTrue(failures == 3 && !std::filesystem::exists(file), "intentional clean start discards saved state");
+    {
+        auto* sender = new Sender("store", "id", 0, file.string(), [&failures] {
+            ++failures;
+        });
+        BufferContext context(sender, socket, packets::Connack(0, 0).serialize());
+        context.process();
+        std::filesystem::create_directory(file);
+    }
+    result.expectTrue(failures == 4 && std::filesystem::is_directory(file), "save failure is reported without overwriting a replacement");
+    connect(true, false, false);
+    result.expectTrue(failures == 5, "unusable store blocks session resumption");
+    std::filesystem::remove(file);
     for (const bool resumed : {true, false}) {
         {
             auto* sender = new Sender("first", "id", 0, file.string());

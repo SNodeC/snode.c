@@ -74,7 +74,9 @@ namespace iot::mqtt {
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
+#include <functional>
 #include <list>
+#include <optional>
 #include <string>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -85,10 +87,13 @@ namespace iot::mqtt::client {
     public:
         using Super = iot::mqtt::Mqtt;
 
+        /// A configured store is consumed on acceptance and saved on teardown. The optional error callback
+        /// must outlive the client and must not throw. It can run from the destructor after disconnection.
         explicit Mqtt(const std::string& connectionName,
                       const std::string& clientId,
                       uint16_t keepAlive,
-                      const std::string& sessionStoreFileName);
+                      const std::string& sessionStoreFileName,
+                      std::function<void()> onSessionStoreError = {});
 
         ~Mqtt() override;
 
@@ -144,8 +149,11 @@ namespace iot::mqtt::client {
         uint16_t keepAlive = 0;
 
     private:
+        bool restoreSession(bool resumed);
+        void storeError(const char* operation) const;
         std::string sessionStoreFileName;
-        iot::mqtt::Session session;
+        std::function<void()> onSessionStoreError;
+        std::optional<iot::mqtt::Session> session;
         mutable bool cleanSession = false;
 
         core::timer::Timer pingTimer;
