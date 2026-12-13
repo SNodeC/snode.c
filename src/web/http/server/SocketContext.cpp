@@ -146,6 +146,12 @@ namespace web::http::server {
         return this;
     }
 
+    void SocketContext::setOnRequestAborted(std::function<void()> onAborted) {
+        if (!pendingRequests.empty()) {
+            pendingRequests.front().onAborted = std::move(onAborted);
+        }
+    }
+
     void SocketContext::deliverRequest() {
         if (!pendingRequests.empty()) {
             const std::shared_ptr<Request> pendingRequest = pendingRequests.front().request;
@@ -296,6 +302,9 @@ namespace web::http::server {
             if (!request.terminal) {
                 requestTerminal(request, "aborted");
                 request.terminal = true;
+                if (request.onAborted) {
+                    request.onAborted();
+                }
             }
         }
 

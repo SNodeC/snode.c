@@ -87,11 +87,15 @@ namespace web::http::server {
 
         SocketContext* setOnDisconnected(std::function<void()> onDisconnectEventReceiver);
 
+        /// Observe loss of the current request. Completing its response releases the callback.
+        void setOnRequestAborted(std::function<void()> onAborted);
+
     private:
         struct PendingRequest {
             std::shared_ptr<Request> request;
             std::size_t id;
             bool terminal;
+            std::function<void()> onAborted{};
         };
 
         void deliverRequest();

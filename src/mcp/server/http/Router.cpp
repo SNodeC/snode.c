@@ -61,6 +61,7 @@
 #include "mcp/server/detail/Server.h"
 #include "mcp/server/http/detail/Replay.h"
 #include "web/http/http_utils.h"
+#include "web/http/server/SocketContext.h"
 
 #include <cmath>
 
@@ -386,22 +387,21 @@ namespace mcp::server::http {
                 }
                 if (mode == StreamMode::Sse) {
                     pump();
-                }
-
-                if (!closed) {
-                    timer = core::timer::Timer::intervalTimer(
-                        [weak] {
-                            if (const auto current = weak.lock(); current && !current->closed) {
-                                if (!current->response->isConnected()) {
-                                    current->stop();
-                                }
-
-                                if (current->mode == StreamMode::Sse) {
+                    if (!closed) {
+                        timer = core::timer::Timer::intervalTimer(
+                            [weak] {
+                                if (const auto current = weak.lock()) {
                                     current->pump();
                                 }
-                            }
-                        },
-                        utils::Timeval(0.005));
+                            },
+                            utils::Timeval(0.005));
+                    }
+                } else if (!closed) {
+                    response->getSocketContext()->setOnRequestAborted([weak] {
+                        if (const auto current = weak.lock()) {
+                            current->stop();
+                        }
+                    });
                 }
             }
         };

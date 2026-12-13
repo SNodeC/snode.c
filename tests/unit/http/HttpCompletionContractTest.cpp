@@ -113,6 +113,36 @@ namespace {
         test.expectTrue(queuedPayload.expired(), "destroying the HTTP context releases the unstarted request and its callbacks");
     }
 
+    void pendingResponse(TestResult& test) {
+        struct Connection : TestSocketConnection {
+            using SocketConnection::finishContextSwitch;
+        } connection;
+        struct Context : web::http::server::SocketContext {
+            using core::socket::stream::SocketContext::readFromPeer;
+            using SocketContext::SocketContext;
+        };
+        int requests = 0;
+        int aborted = 0;
+        auto* context = new Context(&connection, [&](const auto&, const auto& response) {
+            const int id = ++requests;
+            response->getSocketContext()->setOnRequestAborted([&, id] {
+                aborted += id;
+            });
+            if (id == 1) {
+                response->end();
+            }
+        });
+        connection.setSocketContext(context);
+        const auto input = connection.input;
+        context->readFromPeer();
+        connection.input = input;
+        context->readFromPeer();
+        Context replacement(&connection, {});
+        connection.setSocketContext(&replacement);
+        connection.finishContextSwitch();
+        test.expectTrue(requests == 2 && aborted == 2, "detachment synchronously aborts only the unfinished HTTP request");
+    }
+
     void serverNotification(
         TestResult& test,
         bool upgrade,
@@ -160,6 +190,7 @@ namespace {
 int main(int argc, char** argv) {
     TestResult test;
     core::SNodeC::init(argc, argv);
+    pendingResponse(test);
     web::http::server::SocketContextUpgradeFactory::link("unavailable", []() -> web::http::server::SocketContextUpgradeFactory* {
         return new UnavailableProtocol;
     });
