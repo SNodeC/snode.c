@@ -1,3 +1,8 @@
+snodec_add_test(Base64Test Base64Test.cpp)
+target_include_directories(Base64Test PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(Base64Test PRIVATE snodec-test-support snodec::utils)
+set_tests_properties(Base64Test PROPERTIES LABELS "unit;utils;base64" TIMEOUT 5)
+
 snodec_add_test(
     ConfigFormatterCommentMetadataTest ConfigFormatterCommentMetadataTest.cpp
 )

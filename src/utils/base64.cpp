@@ -47,11 +47,14 @@
 
 #include <cctype>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace base64 {
+
+    constexpr std::string_view base64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     std::string serverWebSocketKey(const std::string& clientWebSocketKey) {
         const std::string GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -67,9 +70,6 @@ namespace base64 {
     }
 
     std::string base64_encode(const unsigned char* bytes_to_encode, std::size_t length) {
-        static const std::string base64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                                                "abcdefghijklmnopqrstuvwxyz"
-                                                "0123456789+/";
         std::string ret;
         int i = 0;
         unsigned char char_array_3[3];
@@ -113,9 +113,6 @@ namespace base64 {
     }
 
     std::string base64_decode(const std::string& encoded_string) {
-        static const std::string base64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                                                "abcdefghijklmnopqrstuvwxyz"
-                                                "0123456789+/";
         std::string::size_type in_len = encoded_string.size();
         std::string::size_type i = 0;
         std::string::size_type in_ = 0;
