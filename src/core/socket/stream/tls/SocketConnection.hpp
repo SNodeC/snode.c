@@ -160,7 +160,7 @@ namespace core::socket::stream::tls {
         tlsFatalError = true;
         transitionTo(TlsTransportState::Fatal);
         errno = errnum;
-        SocketConnection::close();
+        this->closeWithError(errnum);
     }
 
     template <typename PhysicalSocket, typename Config>
@@ -287,7 +287,7 @@ namespace core::socket::stream::tls {
                         return;
                     }
                     owner->transitionTo(TlsTransportState::Fatal);
-                    owner->SocketConnection::close();
+                    owner->closeWithError(ETIMEDOUT);
                     onTimeout();
                 },
                 [lifecycle, onStatus](int sslErr) { // onStatus
@@ -295,8 +295,9 @@ namespace core::socket::stream::tls {
                     if (owner == nullptr) {
                         return;
                     }
+                    const int error = errno != 0 ? errno : EPROTO;
                     owner->transitionTo(TlsTransportState::Fatal);
-                    owner->SocketConnection::close();
+                    owner->closeWithError(error);
                     onStatus(sslErr);
                 },
                 sslInitTimeout,
@@ -452,7 +453,7 @@ namespace core::socket::stream::tls {
     void SocketConnection<PhysicalSocket, Config>::markTlsShutdownFailure(int errnum) {
         discardTlsShutdownHandoff();
         tlsShutdownFailurePending = true;
-        tlsShutdownFailureErrno = errnum;
+        this->recordDisconnectError(errnum);
         tlsFatalError = true;
         errno = errnum;
         transitionTo(TlsTransportState::Fatal);
@@ -529,8 +530,9 @@ namespace core::socket::stream::tls {
                 if (owner == nullptr) {
                     return;
                 }
+                const int error = errno != 0 ? errno : EPROTO;
                 ssl_log(owner->Super::log(), "SSL/TLS: Shutdown handshake failed", sslErr);
-                owner->markTlsShutdownFailure(errno != 0 ? errno : EPROTO);
+                owner->markTlsShutdownFailure(error);
             },
             sslShutdownTimeout,
             [shutdownInProgress, lifecycle]() {

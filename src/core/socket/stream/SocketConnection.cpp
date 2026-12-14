@@ -83,6 +83,21 @@ namespace core::socket::stream {
     SocketConnection::~SocketConnection() {
     }
 
+    void SocketConnection::recordDisconnectError(int errnum) {
+        if (disconnectError == 0) {
+            disconnectError = errnum;
+        }
+    }
+
+    void SocketConnection::closeWithError(int errnum) {
+        recordDisconnectError(errnum);
+        close();
+    }
+
+    int SocketConnection::getDisconnectError() const noexcept {
+        return disconnectError;
+    }
+
     void SocketConnection::setSocketContext(const std::shared_ptr<SocketContextFactory>& socketContextFactory) {
         SocketContext* socketContext = socketContextFactory->create(this);
 

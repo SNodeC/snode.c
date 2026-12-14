@@ -108,9 +108,8 @@ namespace core::socket::stream {
         std::size_t size = 0;
         std::size_t cursor = 0;
 
-        bool shutdownInProgress = false;
-
     protected:
+        bool shutdownInProgress = false;
         utils::Timeval terminateTimeout;
     };
 

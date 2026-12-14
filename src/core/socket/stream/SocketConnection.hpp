@@ -49,6 +49,7 @@
 #include "utils/PreserveErrno.h"
 #include "utils/system/signal.h"
 
+#include <cerrno>
 #include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -412,11 +413,13 @@ namespace core::socket::stream {
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::onWriteError(int errnum) {
+        recordDisconnectError(errnum == 0 ? EIO : errnum);
         socketContext->onWriteError(errnum);
     }
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::onReadError(int errnum) {
+        recordDisconnectError(errnum);
         socketContext->onReadError(errnum);
     }
 
@@ -446,13 +449,13 @@ namespace core::socket::stream {
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::readTimeout() {
         this->log().warn("Read timeout");
-        close();
+        closeWithError(SocketReader::shutdownInProgress || SocketWriter::shutdownInProgress ? 0 : ETIMEDOUT);
     }
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::writeTimeout() {
         this->log().warn("Write timeout");
-        close();
+        closeWithError(ETIMEDOUT);
     }
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
