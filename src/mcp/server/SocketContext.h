@@ -43,6 +43,7 @@
 #define MCP_SERVER_SOCKETCONTEXT_H
 
 #include "jsonrpc/SocketContext.h"
+#include "mcp/Types.h"
 
 namespace mcp::server {
     class Server;
@@ -72,10 +73,10 @@ namespace mcp::server {
     private:
         SocketContext(core::socket::stream::SocketConnection* connection, Config& config, Mcp* protocol);
         void sendMessage(const std::string& message) final;
+        bool writeMessage(const Json& value);
 
         Config& config;
         Mcp* protocol;
-        bool failed = false;
     };
 
 } // namespace mcp::server

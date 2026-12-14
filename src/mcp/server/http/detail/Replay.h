@@ -55,6 +55,7 @@ namespace mcp::server::http::detail {
     public:
         explicit Replay(ReplayOptions options);
         const std::string& streamId() const;
+        std::string nextId() const;
         std::string append(const std::string& data);
         std::optional<std::string> after(const std::string& id);
         void prune(const utils::Timeval& now = utils::Timeval::currentTime());

@@ -48,6 +48,7 @@
 #include "core/SNodeC.h"
 #include "core/file/File.h"
 #include "core/socket/State.h"
+#include "core/socket/stream/SocketConnection.h"
 #include "core/timer/Timer.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Reply.h"
@@ -79,6 +80,7 @@
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
+#include <string>
 #include <unistd.h>
 #include <vector>
 
@@ -87,16 +89,17 @@
 using mcp::server::ToolResult;
 
 namespace {
-    std::atomic<int> writeWouldBlockFd{-1};
+    std::atomic<int> injectedFd{-1};
+    int injectedError = EAGAIN;
 } // namespace
 
-// Report a single transient failure after the protocol writer has been armed.
+// Report one write error after the protocol writer has been armed.
 extern "C" ssize_t write(int fd, const void* bytes, std::size_t size) {
     static const auto real = reinterpret_cast<decltype(&::write)>(dlsym(RTLD_NEXT, "write"));
     int expected = fd;
     ssize_t result = -1;
-    if (fd >= 0 && writeWouldBlockFd.compare_exchange_strong(expected, -1)) {
-        errno = EAGAIN;
+    if (fd >= 0 && injectedFd.compare_exchange_strong(expected, -1)) {
+        errno = injectedError;
     } else {
         result = real(fd, bytes, size);
     }
@@ -121,21 +124,30 @@ int main(int argc, char* argv[]) {
     int result = 1;
     int failure = 0;
     core::file::File output;
-    const bool injectWriteWouldBlock = std::getenv("SNODEC_TEST_STDIO_WRITE_EAGAIN") != nullptr;
+    const auto* error = std::getenv("SNODEC_TEST_STDIO_WRITE_ERRNO");
+    const bool injectWriteError = error != nullptr || std::getenv("SNODEC_TEST_STDIO_WRITE_EAGAIN") != nullptr;
     const net::stdio::stream::Server<::mcp::server::SocketContextFactory, ::mcp::server::Server&, ::mcp::server::Config&> endpoint(
         "mcp-stdio", server, *config);
     endpoint.getConfig()->Instance::forceUnrequired();
     endpoint.getConfig()->Connection::setReadTimeout(0)->setWriteTimeout(0)->setMaximumWriteQueueBytes(1);
     try {
         const auto address = apps::mcp::configureStdio(endpoint, output, failure);
-        if (injectWriteWouldBlock) {
-            writeWouldBlockFd = output.getFd();
+        if (injectWriteError) {
+            injectedError = error != nullptr ? std::atoi(error) : EAGAIN;
+            injectedFd = output.getFd();
         }
+        endpoint.setOnDisconnect([](auto* connection) {
+            if (connection->getDisconnectError() != 0) {
+                std::cerr << "disconnect errno=" + std::to_string(connection->getDisconnectError()) + "\n";
+            }
+        });
         core::SNodeC::init(argc, argv);
         if (failure == 0) {
             server.tool({"echo", {}, objectSchema}, [](const auto& call, const auto& reply) {
                 const auto& args = call.arguments;
-                reply->result(ToolResult::text(args.dump()));
+                if (reply->result(ToolResult::text(args.dump())) == mcp::Completion::Rejected) {
+                    std::cerr << "echo rejected" << std::endl;
+                }
             });
             server.tool({"delay", {}, objectSchema}, [config](const auto&, const auto& reply) {
                 core::timer::Timer::singleshotTimer(
@@ -197,7 +209,7 @@ int main(int argc, char* argv[]) {
         core::SNodeC::free();
     }
 
-    if (injectWriteWouldBlock && writeWouldBlockFd.load() >= 0) {
+    if (injectWriteError && injectedFd.load() >= 0) {
         result = 1;
     }
 

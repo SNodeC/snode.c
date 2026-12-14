@@ -71,6 +71,7 @@ namespace mcp::server {
     public:
         Mcp(const detail::Access::Registry& registry,
             const utils::Timeval& timeout,
+            detail::Response::Output sink,
             std::shared_ptr<detail::Channel> channel = {},
             std::optional<detail::ProtocolEra> era = {},
             std::optional<Principal> principal = {},
@@ -82,13 +83,14 @@ namespace mcp::server {
         void onConnected() final;
         void onDisconnected() final;
         bool onSignal(int sig) final;
-        std::shared_ptr<detail::Response> receive(const Json& request, detail::Response::Output output);
+        std::shared_ptr<detail::Response> receive(const Json& request);
         void deliver(const std::string& message);
         void sendTaskMessage(const Json& value);
         Json wire(Json value) const;
         static Json wire(Json value, detail::ProtocolEra era);
         bool respond(const Json& message);
         void forget(const Json& id);
+        static bool serialize(const Json& value, std::size_t limit, std::string& bytes);
         static bool validRequest(const Json& request);
         static Json errorResponse(const Json& id, detail::ProtocolEra era, int code, const std::string& message, Json data);
 

@@ -55,6 +55,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
+#include <cerrno>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -65,14 +66,18 @@ namespace mcp::server {
     SocketContext::SocketContext(core::socket::stream::SocketConnection* connection, Server& server, Config& config)
         : SocketContext(connection,
                         config,
-                        new Mcp(detail::Access::registry(server),
-                                config.getDeadline(),
-                                {},
-                                {},
-                                {},
-                                config.getMaximumMessageBytes(),
-                                config.getPageSize(),
-                                std::min(config.getMaximumMessageBytes(), config.getMaximumOutputBytes() - 1))) {
+                        new Mcp(
+                            detail::Access::registry(server),
+                            config.getDeadline(),
+                            [this](const Json& value, bool) {
+                                return !value.is_null() && writeMessage(value);
+                            },
+                            {},
+                            {},
+                            {},
+                            config.getMaximumMessageBytes(),
+                            config.getPageSize(),
+                            std::min(config.getMaximumMessageBytes(), config.getMaximumOutputBytes() - 1))) {
     }
 
     SocketContext::SocketContext(core::socket::stream::SocketConnection* connection, Config& config, Mcp* protocol)
@@ -84,19 +89,28 @@ namespace mcp::server {
     SocketContext::~SocketContext() = default;
 
     void SocketContext::sendMessage(const std::string& message) {
-        if (!failed) {
-            const std::string bytes = protocol->wire(Json::parse(message)).dump();
-            const auto* connection = core::socket::stream::SocketContext::getSocketConnection();
-            const auto queued = connection->getTotalQueued() - connection->getTotalSent();
-            if (bytes.size() + 1 > config.getMaximumOutputBytes() - std::min(queued, config.getMaximumOutputBytes())) {
+        writeMessage(protocol->wire(Json::parse(message)));
+    }
+
+    bool SocketContext::writeMessage(const Json& value) {
+        auto* connection = core::socket::stream::SocketContext::getSocketConnection();
+        bool accepted = false;
+        if (connection->getDisconnectError() == 0) {
+            const auto before = connection->getTotalQueued();
+            const auto queued = before - connection->getTotalSent();
+            const auto limit = config.getMaximumOutputBytes();
+            std::string bytes;
+            const bool original = Mcp::serialize(value, limit - 1, bytes);
+            if (bytes.size() + 1 > limit - std::min(queued, limit)) {
                 snode::log::framework("mcp.server", snode::log::Boundary::Context).error() << "stdio output limit exceeded";
-                failed = true;
+                connection->closeWithError(bytes.size() + 1 > limit ? EMSGSIZE : ENOBUFS);
                 protocol->onSignal(0);
-                core::socket::stream::SocketContext::close();
             } else {
                 Super::sendMessage(bytes);
+                accepted = original && connection->getTotalQueued() != before;
             }
         }
+        return accepted;
     }
 
 } // namespace mcp::server
