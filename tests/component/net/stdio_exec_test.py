@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,28 @@ with tempfile.TemporaryDirectory() as directory:
         command = output("exec-quote", *arguments).decode()
         config.write_bytes(launch(command, "--exec", command, mode="exec-write"))
         launch(command)
+
+        (work / "program with spaces").symlink_to(prog)
+        base = ["program with spaces", *arguments[1:]]
+        prefix = output("exec-quote", *base)
+        levels = ["--log-origin-level=framework=info", "--log-origin-level=application=debug"]
+        for size in (100, 101, 256):
+            args = [*base, "x" * (size - len(prefix) - 3)]
+            command = output("exec-quote", *args).decode()
+            assert len(command.encode()) == size
+            output("exec-config", "--config-file", "/dev/null", "--write-config", str(config),
+                   "peer", "remote", "--exec", command)
+            expected = b"".join(os.fsencode(arg) + b"\0" for arg in ["prog", *args[1:]])
+            assert launch(command, mode="exec-decode") == expected
+
+            for mode in ("standard", "required", "active", "complete"):
+                shown = output("exec-config", "--config-file", str(config), "--command-line=" + mode, *levels)
+                words = shlex.split(shown.decode().split("~/> ", 1)[1])
+                assert words[0] == str(endpoint), words
+                displayed = [word for word in words if word.startswith("--log-origin-level=")]
+                assert displayed == ([] if mode == "required" else levels), words
+                assert words[words.index("--exec") + 1] == command, words
+                assert output("exec-decode", command, "0", "--config-file", "/dev/null", *words[1:]) == expected
     elif check == "precedence":
         launch('"application"', exit_code=11)
         file_value = 'worker --verbose "x y"'

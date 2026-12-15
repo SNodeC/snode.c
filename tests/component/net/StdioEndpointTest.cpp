@@ -411,6 +411,11 @@ int main(int argc, char* argv[]) {
             }
         }
         std::cout << exec;
+    } else if (mode == "exec-config") {
+        const net::stdio::stream::Client<Factory> endpoint("peer");
+        argv[1] = argv[0];
+        core::SNodeC::init(argc - 1, argv + 1);
+        test.expectEqual(2, core::SNodeC::start(), "configuration-only exit");
     } else if (mode.starts_with("exec-")) {
         launchProgram(argc, argv);
     } else if (mode == "flow") {

@@ -309,7 +309,11 @@ namespace CLI {
                     const bool promoted = owner != nullptr && owner->getPtr() != nullptr && owner->getPtr()->isDefaultPromoted(opt);
                     std::string value;
                     try {
-                        value = detail::ini_join(opt->reduced_results(), arraySeparator, arrayStart, arrayEnd, stringQuote, literalQuote);
+                        const auto results = opt->reduced_results();
+                        // CLI11 decodes outer quotes again when reading a multiline literal.
+                        value = results.size() == 1
+                                    ? detail::convert_arg_for_ini(results.front(), stringQuote, literalQuote, true)
+                                    : detail::ini_join(results, arraySeparator, arrayStart, arrayEnd, stringQuote, literalQuote);
                     } catch (CLI::ParseError& e) {
                         value = std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " + e.what() + ">";
                     }

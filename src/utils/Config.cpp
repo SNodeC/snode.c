@@ -71,7 +71,6 @@
 #include <string_view>
 #include <sys/types.h>
 #include <unistd.h>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -249,99 +248,45 @@ namespace utils {
             std::move(name));
     }
 
-    // Escape characters with special meaning in Bash (except whitespace).
-    static std::string bash_backslash_escape_no_whitespace(std::string_view s) {
-        static const std::unordered_set<char> special{
-            '\\', '\'',                                    // quoting/escape
-            '`',  '$',                                     // substitution
-            '|',  '&',  ';', '<', '>', '(', ')', '{', '}', // operators
-            '*',  '?',  '[', ']', '~', '!', '#', '='       // globbing/history/others
-        };
-
-        std::string out;
-        out.reserve(s.size() * 3);
-
-        for (const char c : s) {
-            if (special.contains(c)) {
-                out.push_back('\\');
-            }
-            out.push_back(c);
+    // Each CLI11 result represents one argument, even when it contains a quoted command.
+    static std::string commandLineArgument(const std::string& value) {
+        std::string result;
+        if (value.empty()) {
+            result = "\"\"";
+        } else if (value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:+,=-") == std::string::npos) {
+            result = value;
+        } else {
+            result = "'" + CLI::detail::find_and_replace(value, "'", "'\\''") + "'";
         }
-        return out;
+        return result;
     }
 
     static void createCommandLineOptions(std::stringstream& out, CLI::App* app, utils::CallForCommandline::Mode mode) {
+        using Mode = utils::CallForCommandline::Mode;
         const CLI::Option* disabledOpt = app->get_option_no_throw("--disabled");
-        const bool disabled = disabledOpt != nullptr ? disabledOpt->as<bool>() : false;
-        if (!disabled || mode == utils::CallForCommandline::Mode::COMPLETE) {
+        const bool disabled = disabledOpt != nullptr && disabledOpt->as<bool>();
+        const bool showDefaults = mode == Mode::ACTIVE || mode == Mode::COMPLETE;
+        if (!disabled || mode == Mode::COMPLETE) {
             for (const CLI::Option* option : app->get_options()) {
-                if (option->get_configurable()) {
+                if (option->get_configurable() && (mode != Mode::REQUIRED || option->get_required())) {
+                    const bool optionalValue = option->get_items_expected_min() == 0;
+                    const std::string prefix = "--" + option->get_single_name() + (optionalValue ? "=" : " ");
                     std::string value;
-
-                    switch (mode) {
-                        case utils::CallForCommandline::Mode::STANDARD:
-                            if (option->count() > 0) {
-                                try {
-                                    for (const auto& result : option->reduced_results()) {
-                                        value += (!result.empty() ? result : "\"\"") + " ";
-                                    }
-                                    value.pop_back();
-                                } catch (CLI::ParseError& e) {
-                                    value = std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " +
-                                            e.what() + ">";
-                                }
-                            } else if (option->get_required()) {
-                                value = "<REQUIRED>";
-                            }
-                            break;
-                        case utils::CallForCommandline::Mode::REQUIRED:
-                            if (option->get_required()) {
-                                if (option->count() > 0) {
-                                    try {
-                                        for (const auto& result : option->reduced_results()) {
-                                            value += (!result.empty() ? result : "\"\"") + " ";
-                                        }
-                                        value.pop_back();
-                                    } catch (CLI::ParseError& e) {
-                                        value = std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " +
-                                                e.what() + ">";
-                                    }
-                                } else {
-                                    value = "<REQUIRED>";
-                                }
-                            }
-                            break;
-                        case utils::CallForCommandline::Mode::ACTIVE:
-                        case utils::CallForCommandline::Mode::COMPLETE:
-                            if (option->count() > 0) {
-                                try {
-                                    for (const auto& result : option->reduced_results()) {
-                                        value += (!result.empty() ? result : "\"\"") + " ";
-                                    }
-                                    value.pop_back();
-                                } catch (CLI::ParseError& e) {
-                                    value = std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " +
-                                            e.what() + ">";
-                                }
-                            } else if (!option->get_default_str().empty()) {
-                                value = option->get_default_str();
-                            } else if (!option->get_required()) {
-                                value = "\"\"";
-                            } else {
-                                value = "<REQUIRED>";
-                            }
-                            break;
+                    if (option->count() > 0) {
+                        try {
+                            value = CLI::detail::join(option->reduced_results(), commandLineArgument, optionalValue ? " " + prefix : " ");
+                        } catch (const CLI::ParseError& e) {
+                            value =
+                                std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " + e.what() + ">";
+                        }
+                    } else if (showDefaults && (!option->get_required() || !option->get_default_str().empty())) {
+                        value = commandLineArgument(option->get_default_str());
+                    } else if (option->get_required()) {
+                        value = "<REQUIRED>";
                     }
 
                     if (!value.empty()) {
-                        if (value.starts_with(std::string{"["}) && value.ends_with("]")) {
-                            value = value.substr(1, value.size() - 2);
-                        }
-
-                        if (value != "<REQUIRED>" && value != "\"\"" && !value.starts_with("<[")) {
-                            value = bash_backslash_escape_no_whitespace(value);
-                        }
-                        out << "--" << option->get_single_name() << ((option->get_items_expected_max() == 0) ? "=" : " ") << value << " ";
+                        out << prefix << value << " ";
                     }
                 }
             }
@@ -391,7 +336,7 @@ namespace utils {
         outString += createCommandLineSubcommands(app, mode);
 
         if (!outString.empty()) {
-            out << app->get_name() << " " << outString;
+            out << commandLineArgument(app->get_name()) << " " << outString;
         }
     }
 
@@ -404,12 +349,14 @@ namespace utils {
         while (app->get_parent() != nullptr) {
             app = app->get_parent();
             std::string parentOptions = createCommandLineOptions(app, mode);
-            outString =
-                std::string(app->get_name()).append(" ").append(!parentOptions.empty() ? parentOptions.append(" ") : "").append(outString);
+            outString = commandLineArgument(app->get_name())
+                            .append(" ")
+                            .append(!parentOptions.empty() ? parentOptions.append(" ") : "")
+                            .append(outString);
         }
 
         if (outString.empty()) {
-            outString = Config::getApplicationName();
+            outString = commandLineArgument(Config::getApplicationName());
         }
 
         return outString;
