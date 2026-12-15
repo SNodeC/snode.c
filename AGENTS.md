@@ -5,6 +5,7 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 ## Checkout, builds, and formatting
 
 - Canonical source: `/home/voc/projects/snodec/snode.c/`.
+- The GCC Release build for the local stdio deployment uses `/home/voc/projects/snodec/build/codex/snode.c/local-stdio-release/`. Its `root/usr/local/` stage combines the framework and its consumers. Preserve `rollback/` while the installation is active.
 - Manual builds: `/home/voc/projects/snodec/build/qtcreator/snode.c/<configuration>/`.
 - Persistent agent builds: `/home/voc/projects/snodec/build/codex/snode.c/<configuration>/`.
 - MQTTMCP qualification reuses `mqttmcp-79fcd5d-gcc` and `mqttmcp-79fcd5d-asan` under the persistent agent build root. Each stages its matching SDK in `stage/`. The directory names identify the original baseline. Check the source revision before reusing a stage.
