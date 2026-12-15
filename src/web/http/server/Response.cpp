@@ -551,7 +551,7 @@ namespace web::http::server {
         stop();
 
         if (isConnected()) {
-            socketContext->close();
+            socketContext->getSocketConnection()->closeWithError(errnum);
         }
 
         sendCompleted();

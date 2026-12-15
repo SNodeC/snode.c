@@ -108,7 +108,9 @@ namespace {
 
     private:
         void onConnected() override {
-            if (initiator) {
+            if (mode == "timeout") {
+                getSocketConnection()->setReadTimeout(0.05);
+            } else if (initiator) {
                 sendToPeer("alpha\n");
                 sendToPeer("beta\n");
                 shutdownWrite();
@@ -150,7 +152,7 @@ namespace {
 
         void onWriteError(int error) override {
             writeError = error;
-            close();
+            getSocketConnection()->closeWithError(EPROTO);
             result.expectTrue(::fcntl(output, F_GETFD) >= 0, "disable retains output until publisher release");
         }
 
@@ -181,8 +183,12 @@ int main(int argc, char* argv[]) {
 
     input = handles[0];
     output = handles[3];
-    const auto onDisconnect = [](Connection*) {
-        if (++disconnected == (mode == "epipe" ? 1 : 2)) {
+    const bool paired = mode == "pipes" || mode == "duplex";
+    const auto onDisconnect = [paired](Connection* connection) {
+        result.expectTrue(connection->getSocketContext() == nullptr, "callback follows context destruction");
+        const int expected = mode == "epipe" ? EPIPE : mode == "timeout" ? ETIMEDOUT : 0;
+        result.expectEqual(expected, connection->getDisconnectError(), "first terminal error survives teardown");
+        if (++disconnected == (paired ? 2 : 1)) {
             core::SNodeC::stop();
         }
     };
@@ -200,7 +206,7 @@ int main(int argc, char* argv[]) {
         parent->setSocketContext(new Context(parent, true));
     }
 
-    if (mode != "epipe") {
+    if (paired) {
         const net::stdio::SocketAddress childLocal(handles[2], handles[1]);
         auto* child = new Connection(Physical(childLocal), childLocal, {}, onDisconnect, 2, config);
         const bool childActive = child->activate();
@@ -216,10 +222,17 @@ int main(int argc, char* argv[]) {
     const auto started = std::chrono::steady_clock::now();
     result.expectEqual(0, core::SNodeC::start(), "normal loop result, including EPIPE");
     const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    result.expectEqual(mode == "epipe" ? 1 : 2, disconnected, "all connections released");
-    result.expectTrue(mode == "epipe" ? writeError == EPIPE : reply == "alpha\nbeta\n" && reads > 2,
-                      "exact fragmented/coalesced duplex bytes or EPIPE");
-    result.expectTrue(elapsed < 0.25, "completion precedes the 0.3 second terminate timeout");
+    result.expectEqual(paired ? 2 : 1, disconnected, "all connections released");
+    if (mode == "timeout" || mode == "terminate") {
+        ::close(handles[1]);
+        ::close(handles[2]);
+    } else {
+        result.expectTrue(mode == "epipe" ? writeError == EPIPE : reply == "alpha\nbeta\n" && reads > 2,
+                          "exact fragmented/coalesced duplex bytes or EPIPE");
+    }
+    if (mode != "terminate") {
+        result.expectTrue(elapsed < 0.25, "completion precedes the 0.3 second terminate timeout");
+    }
     if (alias >= 0) {
         result.expectTrue((::fcntl(alias, F_GETFL) & O_NONBLOCK) == 0, "shared description flags restored");
         ::close(alias);

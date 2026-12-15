@@ -156,7 +156,6 @@ namespace core::socket::stream::tls {
         bool pendingShutdownAfterHandshake = false;
         bool tlsShutdownPending = false;
         bool tlsShutdownFailurePending = false;
-        int tlsShutdownFailureErrno = 0;
         bool tlsCloseEofPending = false;
         bool tlsCloseFinalizationInProgress = false;
         std::vector<char> tlsShutdownHandoffCandidate;

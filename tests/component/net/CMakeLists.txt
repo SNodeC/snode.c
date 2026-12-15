@@ -807,7 +807,7 @@ target_link_libraries(
     PRIVATE snodec-test-support snodec::core-socket-stream-stdio
             snodec::net-stdio-phy-stream
 )
-foreach(mode IN ITEMS pipes duplex epipe)
+foreach(mode IN ITEMS pipes duplex epipe timeout terminate)
     add_test(NAME StdioConnection-${mode} COMMAND StdioConnectionTest ${mode})
     set_tests_properties(
         StdioConnection-${mode} PROPERTIES TIMEOUT 5 LABELS

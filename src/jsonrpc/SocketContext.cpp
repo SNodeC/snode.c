@@ -41,20 +41,17 @@
 
 #include "jsonrpc/SocketContext.h"
 
+#include "core/socket/stream/SocketConnection.h"
 #include "jsonrpc/JsonRpc.h"
 #include "jsonrpc/messages/Error.h"
 #include "jsonrpc/messages/ErrorCode.h"
-
-namespace core::socket::stream {
-    class SocketConnection;
-}
-
 #include "log/SemanticLogger.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -117,7 +114,7 @@ namespace jsonrpc {
         Super::frameworkLog().error() << "invalid JSON-RPC stream framing";
         failed = true;
         buffer.clear();
-        close();
+        getSocketConnection()->closeWithError(EPROTO);
     }
 
     void SocketContext::parseHeader() {
@@ -227,7 +224,8 @@ namespace jsonrpc {
 
     void SocketContext::onWriteError([[maybe_unused]] int error) {
         JsonRpcContext::onSignal(0);
-        framingError();
+        failed = true;
+        close();
     }
 
     void SocketContext::onShutdown() {

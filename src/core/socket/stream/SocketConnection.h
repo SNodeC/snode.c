@@ -135,6 +135,9 @@ namespace core::socket::stream {
         virtual const core::socket::SocketAddress& getRemoteAddress() const = 0;
 
         virtual void close() = 0;
+        void closeWithError(int errnum);
+        /// First terminal errno, or zero for an ordinary close. Available through the disconnect callback.
+        int getDisconnectError() const noexcept;
 
         virtual void setTimeout(const utils::Timeval& timeout) = 0;
         virtual void setReadTimeout(const utils::Timeval& timeout) = 0;
@@ -158,6 +161,7 @@ namespace core::socket::stream {
                          const std::chrono::time_point<std::chrono::system_clock>& later = std::chrono::system_clock::now());
 
     protected:
+        void recordDisconnectError(int errnum);
         void finishContextSwitch();
         core::socket::stream::SocketContext* socketContext = nullptr;
         core::socket::stream::SocketContext* newSocketContext = nullptr;
@@ -174,6 +178,7 @@ namespace core::socket::stream {
     private:
         std::shared_ptr<bool> alive;
         const net::config::ConfigInstance* config;
+        int disconnectError = 0;
 
         friend class core::socket::stream::SocketContext;
     };
