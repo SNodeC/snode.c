@@ -7,7 +7,7 @@ check_pie_supported()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(
-    snodec CONFIG REQUIRED
+    snodec 6.0.0 CONFIG REQUIRED
     COMPONENTS jsonrpc
                jsonrpc-server-websocket
                jsonrpc-client-websocket

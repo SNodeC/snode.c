@@ -1,10 +1,10 @@
-# Unreleased
+# SNode.C v6.0.0
 
 ## Compatibility
 
-This change requires an A-level release. Recompile and link affected consumers. Custom MQTT transports must report admission and derived code must leave packet identifier ownership to MQTT. The framework SONAME still follows the development version until release preparation. Keep these builds isolated from released libraries.
+This release requires source changes for custom MQTT transports and derived packet code. Recompile and link consumers against framework SONAME `.so.6.0`. Custom MQTT transports must report admission and derived code must leave packet identifier ownership to MQTT. Update CMake package lookups to require SNode.C 6.0.0; later 6.x releases remain eligible.
 
-All five MCP libraries now use the independent SONAME `.so.9`. The server protocol constructor and internal dispatch signatures changed. Rebuild the HTTP bindings and consumers together. Framework VERSION is unchanged.
+All five MCP libraries now use the independent SONAME `.so.9`. The server protocol constructor and internal dispatch signatures changed. Rebuild the HTTP bindings and consumers together. Their VERSION follows the framework release, 6.0.0.
 
 ## MQTT 3.1.1 conformance
 
@@ -27,6 +27,13 @@ All five MCP libraries now use the independent SONAME `.so.9`. The server protoc
 
 - Applications can [declare extension settings](docs/mcp/README.md#application-extensions), send negotiated notifications from a request context and receive them through the client extension handler. The 2025 binding uses the initialized channel and skips GET replay when an experimental extension is negotiated. The 2026 binding requires a live ordinary request.
 - An optional [resource access predicate](docs/mcp/README.md#resource-access) controls discovery, reads, subscription admission and each update. It disables resource list change notifications and legacy replay for GET streams and streamed resource reads. Without a predicate, resources remain shared. HTTP sessions now also require matching principal identity and claims.
+
+## Core, HTTP and configuration
+
+- Stream disconnect callbacks can inspect the first terminal error, including TLS failures and invalid JSON-RPC framing.
+- Aborted HTTP requests cancel their deferred JSON operations.
+- Configuration and command-line output preserve argument boundaries, including quoted stdio commands.
+- The Base64 alphabet remains available during static destruction.
 
 # SNode.C v5.0.1
 

@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(snodec REQUIRED COMPONENTS net-in-stream-legacy)
+find_package(snodec 6.0.0 REQUIRED COMPONENTS net-in-stream-legacy)
 
 add_library(echo-context STATIC EchoSocketContext.cpp EchoSocketContext.h)
 
