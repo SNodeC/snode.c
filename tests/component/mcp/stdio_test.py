@@ -37,6 +37,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
+import errno
 import json
 import os
 import select
@@ -58,11 +59,11 @@ def request(method, ident, params=None, modern=True):
 
 
 class Client:
-    def __init__(self, executable, args, directory):
+    def __init__(self, executable, args, directory, **extra):
         environment = dict(os.environ, XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory)
         self.errors = tempfile.TemporaryFile()
         self.process = subprocess.Popen([executable] + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=self.errors, env=environment, bufsize=0)
+                                        stderr=self.errors, env=dict(environment, **extra), bufsize=0)
         self.buffer = b""
         self.messages = []
 
@@ -150,8 +151,41 @@ def run(executable):
             assert partial.messages == expected, partial.messages
         pressure = Client(executable, ["mcp", "--maximum-output-bytes", "1024"], directory)
         pressure.send(request("tools/call", 6, {"name": "echo", "arguments": {"value": "x" * 4096}}))
-        assert b"stdio output limit exceeded" in pressure.finish()
-        assert not pressure.messages, "oversized output closes without partial protocol frames"
+        rejected = pressure.receive()
+        assert rejected["id"] == 6 and rejected["error"]["code"] == -32603
+        pressure.send(request("tools/call", 6, {"name": "echo", "arguments": {"value": "ok"}}))
+        small = pressure.receive()
+        assert "ok" in small["result"]["content"][0]["text"]
+        size = len(json.dumps(small, ensure_ascii=False, separators=(",", ":")).encode()) + 1
+        exact = "ok" + "x" * (1024 - size)
+        pressure.send(request("tools/call", 6, {"name": "echo", "arguments": {"value": exact}}))
+        assert exact in pressure.receive()["result"]["content"][0]["text"]
+        pressure.send(request("tools/call", 6, {"name": "echo", "arguments": {"value": exact + "x"}}))
+        assert pressure.receive() == rejected
+        errors = pressure.finish()
+        assert errors.count(b"echo rejected") == 2 and b"disconnect errno=" not in errors
+        assert len(pressure.messages) == 4, "one terminal frame per request"
+        for error in (errno.EAGAIN, errno.EIO, errno.ECONNRESET, errno.EPIPE):
+            io = Client(executable, [], directory, SNODEC_TEST_STDIO_WRITE_ERRNO=str(error))
+            io.send(request("tools/list", 1))
+            errors = io.finish()
+            if error == errno.EAGAIN:
+                assert io.messages[0]["id"] == 1 and b"disconnect errno=" not in errors
+            else:
+                assert not io.messages and f"disconnect errno={error}\n".encode() in errors, errors
+        framing = Client(executable, ["mcp", "--maximum-message-bytes", "128"], directory)
+        framing.send(request("tools/list", "i" * 128))
+        assert f"disconnect errno={errno.EPROTO}\n".encode() in framing.finish()
+        huge_id = Client(executable, ["mcp", "--maximum-output-bytes", "1024"], directory)
+        huge_id.send(request("tools/call", "i" * 1024, {"name": "echo"}))
+        errors = huge_id.finish()
+        assert not huge_id.messages and b"echo rejected" in errors and f"disconnect errno={errno.EMSGSIZE}\n".encode() in errors
+        # Both frames fit by themselves. One atomic input write queues both before the writer can drain.
+        pair = [request("tools/call", i, {"name": "echo", "arguments": {"value": "a" * 520}}) for i in (1, 2)]
+        busy = Client(executable, ["mcp", "--maximum-output-bytes", "1024"], directory)
+        busy.process.stdin.write(b"".join(json.dumps(value).encode() + b"\n" for value in pair))
+        errors = busy.finish()
+        assert errors.count(b"echo rejected") == 1 and f"disconnect errno={errno.ENOBUFS}\n".encode() in errors, errors
         legacy = Client(executable, [], directory)
         legacy.send(request("initialize", 8, {"protocolVersion": "2025-11-25"}, False))
         assert legacy.receive()["error"]["code"] == -32602

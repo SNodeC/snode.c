@@ -63,8 +63,6 @@
 #include "web/http/http_utils.h"
 #include "web/http/server/SocketContext.h"
 
-#include <cmath>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <algorithm>
 #include <cctype>
@@ -166,20 +164,40 @@ namespace mcp::server::http {
             return decoded && value.is_string() && *decoded == value.get_ref<const std::string&>();
         }
 
-        void
-        fail(const std::shared_ptr<express::Response>& response, const Json& request, ProtocolEra era, int code, const std::string& text) {
+        bool sendJson(const std::shared_ptr<express::Response>& response, const Json& value, std::size_t limit) {
+            std::string bytes;
+            const bool original = Mcp::serialize(value, limit, bytes);
+            bool accepted = false;
+            if (bytes.size() > limit) {
+                response->status(500).end();
+            } else {
+                const auto* context = response->getSocketContext();
+                const auto queued = context->getTotalQueued();
+                response->status(original ? WireServer::httpStatus(value) : 500).type("application/json").send(bytes);
+                accepted = original && context->getTotalQueued() - queued >= bytes.size();
+            }
+            return accepted;
+        }
+
+        void fail(const std::shared_ptr<express::Response>& response,
+                  const Json& request,
+                  ProtocolEra era,
+                  int code,
+                  const std::string& text,
+                  std::size_t limit) {
             const Json id = request.is_object() ? request.value("id", Json()) : Json();
             WireReply(
                 jsonrpc::messages::isValidId(id) ? id : Json(),
                 era,
                 CachePolicy::None,
-                [response](const Json& value, bool) {
-                    response->status(WireServer::httpStatus(value)).json(value);
-                    return true;
+                [response, limit](const Json& value, bool) {
+                    return sendJson(response, value, limit);
                 },
                 utils::Timeval(30))
                 .error(code, text);
         }
+
+        constexpr auto sseFraming = sizeof("event: message\ndata: \n\n") - 1;
 
         struct Operation
             : core::pipe::Source
@@ -293,36 +311,30 @@ namespace mcp::server::http {
                 if (live || replay) {
                     ended = terminal;
                     if (mode == StreamMode::Sse && !value.is_null()) {
-                        const std::string wire = replay ? replay->append(value.dump()) : "event: message\ndata: " + value.dump() + "\n\n";
                         const auto limit = config.getMaximumOutputBytes();
-                        if (live && wire.size() <= limit - std::min(queue.size(), limit)) {
-                            queue += wire;
-                            accepted = true;
-                        } else {
-                            accepted = replay && !replay->expired() && wire.size() <= limit;
+                        const auto budget = limit - sseFraming - (replay ? replay->nextId().size() + sizeof("id: \n") - 1 : 0);
+                        std::string bytes;
+                        const bool original = Mcp::serialize(value, budget, bytes);
+                        if (bytes.size() > budget) {
                             if (live) {
-                                snode::log::framework("mcp.server", snode::log::Boundary::Context).error() << "HTTP output limit exceeded";
                                 error(EMSGSIZE);
+                            }
+                        } else {
+                            const auto wire = replay ? replay->append(bytes) : "event: message\ndata: " + bytes + "\n\n";
+                            if (live && wire.size() <= limit - std::min(queue.size(), limit)) {
+                                queue += wire;
+                                accepted = original;
+                            } else {
+                                accepted = original && replay && !replay->expired();
+                                if (live) {
+                                    snode::log::framework("mcp.server", snode::log::Boundary::Context).error()
+                                        << "HTTP output limit exceeded";
+                                    error(ENOBUFS);
+                                }
                             }
                         }
                     } else if (mode == StreamMode::Json && terminal) {
-                        if (!value.is_null()) {
-                            const std::string bytes = value.dump();
-                            if (bytes.size() > config.getMaximumOutputBytes()) {
-                                const auto error =
-                                    Mcp::errorResponse(request.at("id"), era, -32603, "Output limit exceeded", nullptr).dump();
-                                if (error.size() <= config.getMaximumOutputBytes()) {
-                                    response->status(500).type("application/json").send(error);
-                                } else {
-                                    response->status(500).end();
-                                }
-                            } else {
-                                const auto* context = response->getSocketContext();
-                                const auto queued = context->getTotalQueued();
-                                response->status(WireServer::httpStatus(value)).type("application/json").send(bytes);
-                                accepted = context->getTotalQueued() - queued >= bytes.size();
-                            }
-                        }
+                        accepted = !value.is_null() && sendJson(response, value, config.getMaximumOutputBytes());
                         stop();
                     }
                 }
@@ -392,8 +404,7 @@ namespace mcp::server::http {
                         channel,
                         config.getPageSize(),
                         mode == StreamMode::Sse || era == ProtocolEra::Initialization20251125
-                            ? std::min(config.getMaximumMessageBytes(),
-                                       config.getMaximumOutputBytes() - sizeof("event: message\ndata: \n\n") + 1)
+                            ? std::min(config.getMaximumMessageBytes(), config.getMaximumOutputBytes() - sseFraming)
                             : 0,
                         config.getMaximumMessageBytes());
                 }
@@ -762,8 +773,9 @@ namespace mcp::server::http {
         post("/", [state](const auto& req, const auto& res) {
             const ProtocolEra headerEra = req->get("MCP-Protocol-Version") == protocolVersion2025 ? ProtocolEra::Initialization20251125
                                                                                                   : ProtocolEra::PerRequest20260728;
+            const auto limit = state->config.getMaximumOutputBytes();
             if (!req->template hasAttribute<Json>()) {
-                fail(res, nullptr, headerEra, -32700, "Parse error");
+                fail(res, nullptr, headerEra, -32700, "Parse error", limit);
             } else {
                 Json request;
                 req->template getAttribute<Json>([&request](const Json& body) {
@@ -775,10 +787,10 @@ namespace mcp::server::http {
                     if (accepted) {
                         res->status(202).end();
                     } else {
-                        fail(res, request, headerEra, -32600, "Invalid Request");
+                        fail(res, request, headerEra, -32600, "Invalid Request", limit);
                     }
                 } else if (!Mcp::validRequest(request)) {
-                    fail(res, request, headerEra, -32600, "Invalid Request");
+                    fail(res, request, headerEra, -32600, "Invalid Request", limit);
                 } else {
                     const Json params = request.value("params", Json::object());
                     const Json meta = params.value("_meta", Json::object());
@@ -822,7 +834,7 @@ namespace mcp::server::http {
                                 (version.is_string() && !headerMatches(req->get("MCP-Protocol-Version"), version, false)) ||
                                 !headerMatches(req->get("Mcp-Method"), method, false) ||
                                 (needsName && !headerMatches(req->get("Mcp-Name"), name, true)))) {
-                        fail(res, request, ProtocolEra::PerRequest20260728, -32020, "Header mismatch");
+                        fail(res, request, ProtocolEra::PerRequest20260728, -32020, "Header mismatch", limit);
                     } else if (notification) {
                         if (era == ProtocolEra::Initialization20251125 && method == "notifications/cancelled") {
                             const auto channel = state->findSession(req);

@@ -135,6 +135,15 @@ def run(executable, tls):
                     _, value = frame(second)
                     assert value['result']['structuredContent']['calls'] == 2, 'resume must not rerun the handler'
                     assert second.read() == b''
+                    # The redelivered event must contain the same correlated error, never the oversized result.
+                    overflow = dict(delayed, id='too-large', params={'name':'overflow'})
+                    _, rejected = connect('POST', post_headers, overflow)
+                    initial_id, empty = frame(rejected)
+                    event_id, value = frame(rejected)
+                    assert empty is None and value['id'] == 'too-large' and value['error']['code'] == -32603
+                    assert rejected.read() == b''
+                    _, resumed = connect('GET', dict(fields, **{'Mcp-Session-Id':post_session,'Last-Event-ID':initial_id}))
+                    assert resumed.status == 200 and frame(resumed) == (event_id, value) and resumed.read() == b''
                 # DELETE must retire detached replay through the router's cleanup owner.
                 deleted = initialize()
                 deleted_headers = dict(fields, **{'Mcp-Session-Id':deleted})

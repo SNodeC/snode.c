@@ -60,12 +60,17 @@ namespace mcp::server::http::detail {
         return token;
     }
 
-    std::string Replay::append(const std::string& data) {
+    std::string Replay::nextId() const {
         if (sequence == UINT64_MAX) {
             throw std::runtime_error("SSE sequence exhausted");
         }
+        return token + "." + std::to_string(sequence + 1);
+    }
+
+    std::string Replay::append(const std::string& data) {
         const auto now = utils::Timeval::currentTime();
-        const std::string id = token + "." + std::to_string(++sequence);
+        const auto id = nextId();
+        ++sequence;
         const std::string wire = "id: " + id + "\nevent: message\n" + (data.empty() ? "data:\n\n" : "data: " + data + "\n\n");
         events.push_back(Event{id, wire, now});
         bytes += wire.size();
