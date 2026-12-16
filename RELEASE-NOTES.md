@@ -22,6 +22,8 @@ All five MCP libraries now use the independent SONAME `.so.9`. The server protoc
 
 ## MCP
 
+- Oversized results produce a correlated error when it fits the output frame. The original result remains rejected, so applications can retain undelivered data. Frame limits and queued output pressure are checked separately for stdio, HTTP and replayed SSE.
+
 - `Server::onNotificationChannel` supplies an eligible legacy sender after initialization without requiring a tool call. A replacement HTTP GET gets a new sender. Use `setExtensionAccess` to check live grants on every extension send.
 - Register exact methods with `Server::extension(mcp::Extension, Json)` and pass the contract list to `setExtensionNotificationHandler`. Legacy server-only notification contracts require explicit selection. HTTP sessions retire when the same credential is reauthenticated with different claims or rejected with 401.
 
