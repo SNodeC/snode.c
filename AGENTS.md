@@ -6,6 +6,7 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 
 - Canonical source: `/home/voc/projects/snodec/snode.c/`.
 - The GCC Release build for the local stdio deployment uses `/home/voc/projects/snodec/build/codex/snode.c/local-stdio-release/`. Its `root/usr/local/` stage combines the framework and its consumers. Preserve `rollback/` while the installation is active.
+- The v6.0.0 release gate uses `/home/voc/projects/snodec/build/codex/snode.c/v6-release-gate/` with a private `stage/`; its GCC Release build includes framework and control tests.
 - Manual builds: `/home/voc/projects/snodec/build/qtcreator/snode.c/<configuration>/`.
 - Persistent agent builds: `/home/voc/projects/snodec/build/codex/snode.c/<configuration>/`.
 - MQTTMCP qualification reuses `mqttmcp-79fcd5d-gcc` and `mqttmcp-79fcd5d-asan` under the persistent agent build root. Each stages its matching SDK in `stage/`. The directory names identify the original baseline. Check the source revision before reusing a stage.
@@ -15,7 +16,7 @@ Keep build trees outside the source checkout; run CTest with a short TMPDIR (e.g
 
 ## Release compatibility
 
-The next coordinated SNode.C and MQTTSuite release is `v5.1.0` (B). The supported application programming model remains unchanged. Rebuild consumers against matching headers and libraries. There is no requirement to run existing 5.0.x binaries. VERSION, SOVERSION and package dependency changes belong to the separately authorized release preparation.
+SNode.C v6.0.0 is an A-level release: custom MQTT transports and derived packet code require source changes. Consumers select SNode.C 6.0.0 or a later 6.x release through the existing CMake discovery calls and package range `>=6.0.0,<7.0.0`, then rebuild against matching headers and libraries. MQTTSuite retains its independent release version.
 
 Starting with `v4.0.0`, use `vA.B.C` according to the action required of existing consumers to remain compatible:
 
@@ -25,7 +26,7 @@ Starting with `v4.0.0`, use `vA.B.C` according to the action required of existin
 
 The highest required action wins (**A > B > C**). Incrementing A resets B and C to zero. Incrementing B resets C to zero. A compatible API addition belongs to C when existing consumers can continue using their binaries unchanged.
 
-Library VERSION follows the complete release version. The current framework SOVERSION scheme follows A; MCP libraries retain their independent SOVERSION. Version numbering alone does not prove compatibility.
+Library VERSION follows the complete release version. The current framework SOVERSION scheme follows A.B; MCP libraries retain their independent SOVERSION. Version numbering alone does not prove compatibility.
 
 `v4.0.0` establishes the new numbering baseline on the merged copy-ownership implementation. Its protected `SocketWriter::writePuffer` storage can contain a consumed prefix; subclasses using that storage must follow the documented unsent-suffix invariant.
 

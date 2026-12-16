@@ -286,11 +286,14 @@ def run():
             connection.close()
             overflow = server.connection()
             overflow.sendall(wire(request("tools/call", {"name": "overflow"})))
-            data = overflow.recv(4096)
-            while data:
-                data = overflow.recv(4096)
+            head, body = read_response(overflow)
+            assert b"text/event-stream" in head
+            rejected = json.loads(body.split(b"data: ", 1)[1])
+            assert rejected["id"] == 1 and rejected["error"]["code"] == -32603
+            overflow.sendall(wire(request("tools/list", ident=2)))
+            assert json.loads(read_response(overflow)[1])["id"] == 2
             overflow.close()
-            assert server.curl(value)[0] == 200, "output limit closes only the offending connection"
+            assert server.curl(value)[0] == 200
             pipeline = server.connection()
             pipeline.sendall(wire(value) + wire(request("tools/list", ident=2)))
             assert json.loads(read_response(pipeline)[1])["id"] == 1

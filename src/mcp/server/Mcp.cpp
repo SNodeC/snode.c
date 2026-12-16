@@ -43,7 +43,6 @@
 
 #include "mcp/server/Mcp.h"
 
-#include "core/socket/stream/SocketConnection.h"
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
 #include "jsonrpc/messages/ErrorCode.h"
@@ -57,12 +56,9 @@
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
 
-#include <cmath>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
-#include <cstdint>
 #include <exception>
 #include <functional>
 #include <map>
@@ -126,6 +122,7 @@ namespace mcp::server {
 
     Mcp::Mcp(const detail::Access::Registry& registry,
              const utils::Timeval& timeout,
+             Response::Output sink,
              std::shared_ptr<Channel> channel,
              std::optional<ProtocolEra> era,
              std::optional<Principal> principal,
@@ -142,7 +139,7 @@ namespace mcp::server {
                                               std::move(principal),
                                               {},
                                               {},
-                                              {},
+                                              std::move(sink),
                                               false,
                                               false,
                                               pageSize,
@@ -190,6 +187,16 @@ namespace mcp::server {
         return true;
     }
 
+    // A replacement may fit the frame, but only the original can complete as Accepted.
+    bool Mcp::serialize(const Json& value, std::size_t limit, std::string& bytes) {
+        bytes = value.dump();
+        const bool original = bytes.size() <= limit;
+        if (!original && value.contains("id") && !value["id"].is_null() && (value.contains("result") || value.contains("error"))) {
+            bytes = jsonrpc::messages::Error{value["id"], jsonrpc::messages::InternalError, "Output limit exceeded"}.serialize();
+        }
+        return original;
+    }
+
     bool Mcp::validRequest(const Json& request) {
         return Super::isRequest(request) && request["method"] != "" && (!request.contains("id") || !request["id"].is_null()) &&
                (!request.contains("params") || request["params"].is_object());
@@ -228,8 +235,7 @@ namespace mcp::server {
         }
     }
 
-    std::shared_ptr<Response> Mcp::receive(const Json& request, Response::Output sink) {
-        state->sink = std::move(sink);
+    std::shared_ptr<Response> Mcp::receive(const Json& request) {
         jsonRpcContext->onMessage(request.dump());
         auto reply = std::move(state->reply);
         if (reply) {
@@ -276,7 +282,7 @@ namespace mcp::server {
         if (!reply->done && reply->task.expired()) {
             state->pending.emplace(request.id, reply);
         }
-        if (state->sink) {
+        if (state->fixedEra) {
             state->reply = std::move(reply);
         }
     }
@@ -285,32 +291,15 @@ namespace mcp::server {
         bool accepted = false;
         if (terminal) {
             state->pending.erase(id);
-            if (value.is_null() || sink) {
-                // HTTP already has the complete typed JSON-RPC envelope. Retire its incoming request exactly once.
-                discardRequest(id);
-                accepted = sink && sink(value, true);
-            } else {
-                const auto* connection = jsonRpcContext->getSocketConnection();
-                const auto queued = connection->getTotalQueued();
-                if (value.contains("result")) {
-                    sendResult(id, value["result"]);
-                } else {
-                    const auto& error = value["error"];
-                    sendError(id,
-                              error["code"].get<std::int64_t>(),
-                              error["message"].get<std::string>(),
-                              error.contains("data") ? std::optional<Json>(error["data"]) : std::nullopt);
-                }
-                // The newline adapter queues one complete frame or refuses the write.
-                accepted = connection->getTotalQueued() != queued;
-            }
+            discardRequest(id);
+            accepted = sink && sink(value, true);
         } else {
             // HTTP's typed callback retains its JSON number types across wire serialization.
             const auto previous = std::exchange(state->sink,
-                                                sink ? Response::Output([sink, value](const Json&, bool done) {
+                                                state->fixedEra && sink ? Response::Output([sink, value](const Json&, bool done) {
                                                     return sink(value, done);
                                                 })
-                                                     : sink);
+                                                                        : sink);
             if (value.contains("id")) {
                 accepted = sendRequest(
                     jsonrpc::messages::Request{value["id"], value["method"].get<std::string>(), std::optional<Json>(value["params"])});
@@ -395,10 +384,17 @@ namespace mcp::server {
                                                                      std::size_t pageSize,
                                                                      std::size_t notificationLimit,
                                                                      std::size_t maximumMessageSize) const {
-        auto* peer =
-            new Mcp(*this, timeout, std::move(channel), era, std::move(principal), maximumMessageSize, pageSize, notificationLimit);
+        auto* peer = new Mcp(*this,
+                             timeout,
+                             std::move(output),
+                             std::move(channel),
+                             era,
+                             std::move(principal),
+                             maximumMessageSize,
+                             pageSize,
+                             notificationLimit);
         const auto context = std::make_shared<Exchange>(peer);
-        auto reply = peer->receive(request, std::move(output));
+        auto reply = peer->receive(request);
         reply->protocolOwner = context;
         return reply;
     }
