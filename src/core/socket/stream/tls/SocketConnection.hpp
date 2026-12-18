@@ -119,8 +119,8 @@ namespace core::socket::stream::tls {
             case TlsTransportState::Handshaking:
                 return to == TlsTransportState::TlsActive || to == TlsTransportState::Fatal || to == TlsTransportState::Closing;
             case TlsTransportState::TlsActive:
-                return to == TlsTransportState::Handshaking || to == TlsTransportState::ShutdownInProgress ||
-                       to == TlsTransportState::Fatal || to == TlsTransportState::Plaintext || to == TlsTransportState::Closing;
+                return to == TlsTransportState::ShutdownInProgress || to == TlsTransportState::Fatal || to == TlsTransportState::Plaintext ||
+                       to == TlsTransportState::Closing;
             case TlsTransportState::ShutdownInProgress:
                 return to == TlsTransportState::ShutdownCompleteAwaitingRelease || to == TlsTransportState::Fatal ||
                        to == TlsTransportState::Closing;
@@ -303,10 +303,7 @@ namespace core::socket::stream::tls {
                                                                   const std::function<void()>& onTimeout,
                                                                   const std::function<void(int)>& onStatus) {
         bool started = false;
-        if (this->isActive() && ssl != nullptr && sslHandshakeInProgress == nullptr &&
-            tlsTransportState != TlsTransportState::ShutdownInProgress &&
-            tlsTransportState != TlsTransportState::ShutdownCompleteAwaitingRelease && tlsTransportState != TlsTransportState::Fatal &&
-            tlsTransportState != TlsTransportState::Closing && tlsTransportState != TlsTransportState::Closed) {
+        if (this->isActive() && tlsTransportState == TlsTransportState::TlsPrepared) {
             started = true;
             transitionTo(TlsTransportState::Handshaking);
             const std::shared_ptr<TlsLifecycleControl> lifecycle = tlsLifecycle;
