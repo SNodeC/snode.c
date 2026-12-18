@@ -55,7 +55,6 @@ namespace logger {
 #include <cstddef>
 #include <functional>
 #include <openssl/types.h>
-#include <optional>
 #include <string>
 #include <sys/types.h>
 
@@ -82,7 +81,6 @@ namespace core::socket::stream::tls {
         ssize_t write(const char* chunk, std::size_t chunkLen) override;
 
     protected:
-        std::optional<unsigned long> writeWaitingSinceTick;
         int pendingWriteLength = 0;
 
         virtual void onTlsFatalError(int errnum) = 0;

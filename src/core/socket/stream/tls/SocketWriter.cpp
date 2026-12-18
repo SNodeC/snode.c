@@ -45,7 +45,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include "core/EventLoop.h"
 #include "core/socket/stream/tls/ssl_utils.h"
 #include "log/SemanticLogger.h"
 #include "utils/PreserveErrno.h"
@@ -112,12 +111,6 @@ namespace core::socket::stream::tls {
             } else {
                 const detail::TlsStatusInfo& status = std::get<detail::TlsStatusInfo>(result.value);
                 switch (status.status) {
-                    case detail::TlsStatus::WantRead:
-                        log().trace("SSL/TLS: Write waiting for readability");
-                        writeWaitingSinceTick = core::EventLoop::getTickCounter();
-                        errno = EAGAIN;
-                        ret = -1;
-                        break;
                     case detail::TlsStatus::WantWrite:
                         errno = EAGAIN;
                         ret = -1;
@@ -145,6 +138,7 @@ namespace core::socket::stream::tls {
                         ret = -1;
                         break;
                     }
+                    case detail::TlsStatus::WantRead:
                     case detail::TlsStatus::SslProtocolError: {
                         const int errnum = EPROTO;
                         ssl_log(log(), "SSL/TLS: Write protocol failure", status.sslError);

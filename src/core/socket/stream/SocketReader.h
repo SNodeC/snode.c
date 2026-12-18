@@ -86,7 +86,7 @@ namespace core::socket::stream {
         virtual void onReadReleased();
 
     protected:
-        void readEvent() override;
+        void readEvent() final;
         virtual void waitForRead();
         virtual ssize_t read(char* chunk, std::size_t chunkLen);
 

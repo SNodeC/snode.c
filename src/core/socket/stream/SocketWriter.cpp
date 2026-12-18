@@ -152,8 +152,8 @@ namespace core::socket::stream {
                 }
             } else if (retWrite == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
                 onStatus(retWrite == 0 ? 0 : errno);
-            } else {
-                waitForWrite();
+            } else if (isEnabled() && isSuspended()) {
+                resume();
             }
         } else {
             if (!isSuspended()) {
@@ -166,12 +166,6 @@ namespace core::socket::stream {
             } else {
                 resumeSourceAtLowWatermark();
             }
-        }
-    }
-
-    void SocketWriter::waitForWrite() {
-        if (isEnabled() && isSuspended()) {
-            resume();
         }
     }
 

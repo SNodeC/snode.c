@@ -142,8 +142,6 @@ namespace core::socket::stream::tls {
         void drainTlsShutdownCallbacks();
 
         void waitForRead() final;
-        void waitForWrite() final;
-        void readEvent() final;
         void writeEvent() final;
         void onReadShutdown() final;
 

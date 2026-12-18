@@ -48,7 +48,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include "core/EventLoop.h"
 #include "core/socket/stream/tls/ssl_utils.h"
 #include "log/Logger.h"
 
@@ -217,7 +216,6 @@ namespace core::socket::stream::tls {
         SocketReader::ssl = nullptr;
         SocketWriter::ssl = nullptr;
         SocketWriter::pendingWriteLength = 0;
-        SocketWriter::writeWaitingSinceTick.reset();
     }
 
     template <typename PhysicalSocket, typename Config>
@@ -288,38 +286,6 @@ namespace core::socket::stream::tls {
     }
 
     template <typename PhysicalSocket, typename Config>
-    void SocketConnection<PhysicalSocket, Config>::waitForWrite() {
-        if (tlsTransportState == TlsTransportState::TlsActive && SocketWriter::writeWaitingSinceTick) {
-            if (SocketReader::isEnabled()) {
-                if (!SocketWriter::isSuspended()) {
-                    SocketWriter::suspend();
-                }
-                SocketReader::relax();
-                if (SocketReader::isSuspended()) {
-                    SocketReader::resume();
-                }
-            } else {
-                this->closeWithError(EPIPE);
-            }
-        } else if (tlsTransportState == TlsTransportState::Plaintext || tlsTransportState == TlsTransportState::TlsActive) {
-            SocketWriter::waitForWrite();
-        }
-    }
-
-    template <typename PhysicalSocket, typename Config>
-    void SocketConnection<PhysicalSocket, Config>::readEvent() {
-        // A read already queued in the dispatch that stalled the write is not new readiness.
-        if (SocketWriter::writeWaitingSinceTick && *SocketWriter::writeWaitingSinceTick != core::EventLoop::getTickCounter() &&
-            tlsTransportState == TlsTransportState::TlsActive && SocketWriter::isEnabled()) {
-            SocketWriter::writeWaitingSinceTick.reset();
-            SocketWriter::writeEvent();
-        }
-        if (!SocketWriter::writeWaitingSinceTick && SocketReader::isEnabled()) {
-            SocketReader::readEvent();
-        }
-    }
-
-    template <typename PhysicalSocket, typename Config>
     void SocketConnection<PhysicalSocket, Config>::writeEvent() {
         if (SocketReader::readNeedsWrite) {
             SocketReader::readNeedsWrite = false;
@@ -327,7 +293,7 @@ namespace core::socket::stream::tls {
                 SocketReader::readEvent();
             }
         }
-        if (!SocketReader::readNeedsWrite && !SocketWriter::writeWaitingSinceTick && SocketWriter::isEnabled()) {
+        if (!SocketReader::readNeedsWrite && SocketWriter::isEnabled()) {
             SocketWriter::writeEvent();
         }
     }
