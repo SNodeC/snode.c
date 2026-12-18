@@ -137,11 +137,14 @@ namespace web::http {
                 ++startLineBytes;
                 if (limits.maximumStartLineBytes != 0 && startLineBytes > limits.maximumStartLineBytes) {
                     parseError(431, "HTTP start line too long");
-                } else if (ch == '\r' || ch == '\n') {
-                    if (ch == '\n') {
-                        parseStartLine(line);
-                        line.clear();
+                } else if (ch == '\n') {
+                    if (line.ends_with('\r')) {
+                        line.pop_back();
                     }
+                    parseStartLine(line);
+                    line.clear();
+                } else if (line.ends_with('\r')) {
+                    parseError(400, "Bare CR in HTTP start line");
                 } else {
                     line += ch;
                 }

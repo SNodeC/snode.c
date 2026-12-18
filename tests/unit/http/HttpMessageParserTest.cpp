@@ -259,6 +259,14 @@ int main() {
     {
         const RequestParseResult normalGet = parseRequestMessage("GET / HTTP/1.1\r\nHost: example.test\r\n\r\n");
         testResult.expectTrue(normalGet.parsed, "HTTP/1.1 GET with Host still parses");
+        for (const std::size_t chunk : {std::size_t{0}, std::size_t{1}}) {
+            const auto request = parseRequestMessage("GE\rT / HTTP/1.1\r\nHost: x\r\n\r\n", {}, true, chunk);
+            const auto response = parseResponseMessage("HTTP/1.1 20\r0 OK\r\nContent-Length: 0\r\n\r\n", {}, chunk);
+            testResult.expectTrue(!request.parsed && request.errorCode == 400, "reject a bare CR within the method");
+            testResult.expectTrue(!response.parsed && response.errorCode != 0, "reject a bare CR within the response status");
+            testResult.expectTrue(parseRequestMessage("GET / HTTP/1.1\r\nHost: x\r\n\r\n", {}, true, chunk).parsed,
+                                  "CR and LF can arrive separately");
+        }
 
         const RequestParseResult emptyGenericHeader = parseRequestMessage("GET / HTTP/1.1\r\nHost: x\r\nX-Empty:\r\n\r\n");
         testResult.expectTrue(emptyGenericHeader.parsed, "request parser allows empty generic header values");
@@ -654,8 +662,11 @@ int main() {
 
         limits.maximumStartLineBytes = 16;
         const RequestParseResult embeddedCarriageReturns = parseRequestMessage("GET \r\r\r\r/ HTTP/1.1\r\nHost: x\r\n\r\n", limits);
-        testResult.expectTrue(!embeddedCarriageReturns.parsed && embeddedCarriageReturns.errorCode == 431,
-                              "start-line limit counts ignored carriage-return wire bytes");
+        testResult.expectTrue(!embeddedCarriageReturns.parsed && embeddedCarriageReturns.errorCode == 400,
+                              "malformed CR is rejected before the start-line limit is reached");
+        limits.maximumStartLineBytes = 14;
+        const auto excessCR = parseRequestMessage("GET / HTTP/1.1\r\nHost: x\r\n\r\n", limits, true, 1);
+        testResult.expectTrue(!excessCR.parsed && excessCR.errorCode == 431, "CR counts against the start-line wire limit");
     }
 
     {
