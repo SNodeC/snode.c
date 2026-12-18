@@ -59,7 +59,6 @@ namespace core {
 #include <functional>
 #include <limits>
 #include <new>
-#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -172,9 +171,6 @@ namespace core::multiplexer::poll {
         nfds_t getCurrentSize() const;
 
     private:
-        nfds_t nextIndex = 0;
-        void compress();
-
         pollfd_vector pollfds;
         pollfdindex_map pollFdIndices;
     };

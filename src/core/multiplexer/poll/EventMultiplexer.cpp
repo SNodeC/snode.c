@@ -50,10 +50,8 @@
 #include "log/Logger.h"
 #include "utils/Timeval.h"
 
-#include <algorithm>
 #include <array>
 #include <cerrno>
-#include <cstdint>
 #include <ctime>
 #include <fcntl.h>
 #include <optional>
@@ -79,96 +77,68 @@ namespace core::multiplexer::poll {
         logger::BoundaryLogger muxLog() {
             return muxLogScope().logger(logger::Logger::semanticSink());
         }
+
+        void removeInterest(pollfd& slot, int fd, short event) {
+            slot.events &= static_cast<short>(~event);
+            if (slot.events == 0) {
+                // poll reports HUP and ERR even with an empty mask. Complementing also works for fd 0.
+                slot.fd = ~fd;
+            }
+        }
     } // namespace
 
-    PollFdsManager::PollFdsManager() {
-        pollfds.resize(1, {-1, 0, 0});
-        pollFdIndices.reserve(1);
-    }
+    PollFdsManager::PollFdsManager() = default;
 
     bool PollFdsManager::muxAdd(core::DescriptorEventReceiver* eventReceiver, short event) {
         const int fd = eventReceiver->getRegisteredFd();
-
-        int descriptorFlags = -1;
+        int descriptorFlags;
         do {
             descriptorFlags = ::fcntl(fd, F_GETFD);
         } while (descriptorFlags < 0 && errno == EINTR);
-        if (descriptorFlags < 0) {
-            return false;
-        }
 
-        if (!pollFdIndices.contains(fd)) {
-            if (nextIndex == pollfds.size()) {
+        if (descriptorFlags >= 0) {
+            const auto [it, inserted] = pollFdIndices.try_emplace(fd, PollFdIndex{pollfds.size(), event});
+            if (inserted) {
                 try {
-                    pollfds.resize(pollfds.size() * 2, {-1, 0, 0});
+                    pollfds.push_back({fd, event, 0});
                 } catch (...) {
-                    errno = ENOMEM;
-                    return false;
+                    pollFdIndices.erase(it);
+                    throw;
                 }
+            } else {
+                it->second.events |= event;
+                muxOn(eventReceiver, event);
             }
-
-            try {
-                pollFdIndices.try_emplace(fd, PollFdIndex{nextIndex, event});
-            } catch (...) {
-                errno = ENOMEM;
-                return false;
-            }
-
-            pollfds[nextIndex].events = event;
-            pollfds[nextIndex].fd = fd;
-
-            ++nextIndex;
-        } else {
-            PollFdIndex& pollFdIndex = pollFdIndices[fd];
-
-            pollfds[pollFdIndex.index].events |= event;
-            pollFdIndex.events |= event;
         }
 
-        return true;
+        return descriptorFlags >= 0;
     }
 
     void PollFdsManager::muxDel(int fd, short event) {
-        const pollfdindex_map::iterator itPollFdIndex = pollFdIndices.find(fd);
-
-        PollFdIndex& pollFdIndex = itPollFdIndex->second;
-
-        pollfds[pollFdIndex.index].events &= static_cast<short>(~event); // tilde promotes to int
-        pollFdIndex.events &= static_cast<short>(~event);                // tilde promotes to int
-
-        if (pollFdIndex.events == 0) {
-            pollfds[pollFdIndex.index].fd = -1; // Compress will keep track of that descriptor
-            pollFdIndices.erase(fd);
-
-            if (pollfds.size() > (pollFdIndices.size() * 2) + 1) {
-                compress();
-            }
+        const auto it = pollFdIndices.find(fd);
+        PollFdIndex& entry = it->second;
+        entry.events &= static_cast<short>(~event);
+        pollfd& slot = pollfds[entry.index];
+        if (entry.events != 0) {
+            removeInterest(slot, fd, event);
+        } else {
+            slot = pollfds.back();
+            pollFdIndices.at(slot.fd < 0 ? ~slot.fd : slot.fd).index = entry.index;
+            pollfds.pop_back();
+            pollFdIndices.erase(it);
         }
     }
 
     void PollFdsManager::muxOn(const DescriptorEventReceiver* eventReceiver, short event) {
-        pollfds[pollFdIndices.find(eventReceiver->getRegisteredFd())->second.index].events |= event;
+        const int fd = eventReceiver->getRegisteredFd();
+        pollfd& slot = pollfds[pollFdIndices.at(fd).index];
+        slot.fd = fd;
+        slot.events |= event;
     }
 
     void PollFdsManager::muxOff(const DescriptorEventReceiver* eventReceiver, short event) {
-        pollfds[pollFdIndices.find(eventReceiver->getRegisteredFd())->second.index].events &=
-            static_cast<short>(~event); // Tilde promotes to int
-    }
-
-    void PollFdsManager::compress() {
-        (void) std::remove_if(pollfds.begin(), pollfds.end(), [](const pollfd& pollFd) -> bool {
-            return pollFd.fd < 0;
-        });
-
-        pollfds.resize(pollFdIndices.size() + 1, {-1, 0, 0});
-
-        pollFdIndices.reserve(pollFdIndices.size() + 1);
-
-        for (uint32_t i = 0; i < pollFdIndices.size(); i++) {
-            pollFdIndices[pollfds[i].fd].index = i;
-        }
-
-        nextIndex = pollFdIndices.size();
+        const int fd = eventReceiver->getRegisteredFd();
+        removeInterest(pollfds[pollFdIndices.at(fd).index], fd, event);
     }
 
     pollfd* PollFdsManager::getEvents() {
@@ -180,7 +150,7 @@ namespace core::multiplexer::poll {
     }
 
     nfds_t PollFdsManager::getCurrentSize() const {
-        return nextIndex;
+        return pollfds.size();
     }
 
     EventMultiplexer::EventMultiplexer()
@@ -191,7 +161,7 @@ namespace core::multiplexer::poll {
                                  new core::multiplexer::poll::DescriptorEventPublisher("WRITE", //
                                                                                        pollFdsManager,
                                                                                        POLLOUT,
-                                                                                       POLLOUT),
+                                                                                       POLLOUT | POLLERR | POLLHUP),
                                  new core::multiplexer::poll::DescriptorEventPublisher("EXCEPT", //
                                                                                        pollFdsManager,
                                                                                        POLLPRI,
