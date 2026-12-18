@@ -62,7 +62,7 @@ namespace net::phy {
         using Super = core::Descriptor;
 
     public:
-        enum Flags { NONE = 0, NONBLOCK = SOCK_NONBLOCK, CLOEXIT = SOCK_CLOEXEC };
+        enum Flags { NONE = 0, NONBLOCK = SOCK_NONBLOCK };
 
     protected:
         using SocketAddress = SocketAddressT;

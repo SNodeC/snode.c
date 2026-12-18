@@ -253,6 +253,14 @@ foreach(backend IN ITEMS epoll poll select)
     endif()
 endforeach()
 
+add_executable(TlsExDataTest TlsExDataTest.cpp)
+target_include_directories(TlsExDataTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(TlsExDataTest PRIVATE snodec-test-support snodec::net-in-stream-tls)
+foreach(scenario IN ITEMS foreign-slot missing-name missing-config)
+    add_test(NAME TlsExData-${scenario} COMMAND TlsExDataTest ${scenario})
+    set_tests_properties(TlsExData-${scenario} PROPERTIES TIMEOUT 10 LABELS "component;core;tls")
+endforeach()
+
 add_executable(TlsReaderLifecycleTest TlsReaderLifecycleTest.cpp)
 target_include_directories(TlsReaderLifecycleTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(

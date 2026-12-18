@@ -232,7 +232,6 @@ namespace {
         server.getConfig()->Instance::forceUnrequired();
         client.getConfig()->Instance::forceUnrequired();
         client.getConfig()->setCaCertAcceptUnknown();
-        const int foreignIndex = SSL_get_ex_new_index(0, nullptr, nullptr, nullptr, nullptr);
         SSL_CTX* context = server.getConfig()->getSslCtx();
         EVP_PKEY_CTX* keyContext = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
         EVP_PKEY* key = nullptr;
@@ -258,22 +257,10 @@ namespace {
         EVP_PKEY_free(key);
         result.expectTrue(ready, "in-memory TLS certificate is installed");
         if (ready) {
-            const auto checkSlot = [&](auto* connection) {
-                SSL* ssl = connection->getSSL();
-                result.expectTrue(foreignIndex >= 0 && SSL_get_ex_data(ssl, foreignIndex) == nullptr &&
-                                      SSL_set_ex_data(ssl, foreignIndex, &result) == 1 &&
-                                      SSL_get_ex_data(ssl, core::socket::stream::tls::detail::connectionNameIndex()) != &result &&
-                                      SSL_get_ex_data(ssl, core::socket::stream::tls::detail::configIndex()) != &result,
-                                  "TLS leaves third-party OpenSSL data intact");
-            };
             int handshakes = 0;
             int failedListeners = 0;
             server.setOnConnected([&](auto* connection) {
-                checkSlot(connection);
                 result.expectTrue(SSL_get_SSL_CTX(connection->getSSL()) == context, "fallback listener uses its shared TLS context");
-                result.expectTrue(SSL_get_ex_data(connection->getSSL(), core::socket::stream::tls::detail::configIndex()) ==
-                                      server.getConfig(),
-                                  "SNI uses the retained configuration");
                 if (mode == "server-tls-close") {
                     connection->close();
                 }
@@ -282,7 +269,6 @@ namespace {
                 }
             });
             client.setOnConnected([&](auto* connection) {
-                checkSlot(connection);
                 if (mode == "server-tls-close") {
                     connection->close();
                 }

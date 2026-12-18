@@ -143,28 +143,37 @@ namespace core::socket::stream::tls {
     int SocketAcceptor<PhysicalSocketServer, Config>::clientHelloCallback(SSL* ssl, int* al, [[maybe_unused]] void* arg) {
         int ret = SSL_CLIENT_HELLO_SUCCESS;
 
-        const std::string connectionName = *static_cast<std::string*>(SSL_get_ex_data(ssl, detail::connectionNameIndex()));
-        Config* config = static_cast<Config*>(SSL_get_ex_data(ssl, detail::configIndex()));
-
-        std::string serverNameIndication = core::socket::stream::tls::ssl_get_servername_from_client_hello(ssl);
-
-        if (!serverNameIndication.empty()) {
-            SSL_CTX* sniSslCtx = config->getSniCtx(serverNameIndication);
-
-            if (sniSslCtx != nullptr) {
-                config->log().debug("{} SSL/TLS: Setting sni certificate for '{}'", connectionName, serverNameIndication);
-                core::socket::stream::tls::ssl_set_ssl_ctx(ssl, sniSslCtx);
-            } else if (config->getForceSni()) {
-                config->log().error(
-                    "{} SSL/TLS: No sni certificate found for '{}' but forceSni set - terminating", connectionName, serverNameIndication);
-                ret = SSL_CLIENT_HELLO_ERROR;
-                *al = SSL_AD_UNRECOGNIZED_NAME;
-            } else {
-                config->log().warn(
-                    "{} SSL/TLS: No sni certificate found for '{}'. Still using master certificate", connectionName, serverNameIndication);
-            }
+        const int nameIndex = detail::connectionNameIndex();
+        const int configIndex = detail::configIndex();
+        const auto* connectionName = nameIndex >= 0 ? static_cast<const std::string*>(SSL_get_ex_data(ssl, nameIndex)) : nullptr;
+        auto* config = configIndex >= 0 ? static_cast<Config*>(SSL_get_ex_data(ssl, configIndex)) : nullptr;
+        if (connectionName == nullptr || config == nullptr) {
+            *al = SSL_AD_INTERNAL_ERROR;
+            ret = SSL_CLIENT_HELLO_ERROR;
         } else {
-            config->log().debug("{} SSL/TLS: No sni certificate requested from client. Still using master certificate", connectionName);
+            std::string serverNameIndication = core::socket::stream::tls::ssl_get_servername_from_client_hello(ssl);
+
+            if (!serverNameIndication.empty()) {
+                SSL_CTX* sniSslCtx = config->getSniCtx(serverNameIndication);
+
+                if (sniSslCtx != nullptr) {
+                    config->log().debug("{} SSL/TLS: Setting sni certificate for '{}'", *connectionName, serverNameIndication);
+                    core::socket::stream::tls::ssl_set_ssl_ctx(ssl, sniSslCtx);
+                } else if (config->getForceSni()) {
+                    config->log().error("{} SSL/TLS: No sni certificate found for '{}' but forceSni set - terminating",
+                                        *connectionName,
+                                        serverNameIndication);
+                    ret = SSL_CLIENT_HELLO_ERROR;
+                    *al = SSL_AD_UNRECOGNIZED_NAME;
+                } else {
+                    config->log().warn("{} SSL/TLS: No sni certificate found for '{}'. Still using master certificate",
+                                       *connectionName,
+                                       serverNameIndication);
+                }
+            } else {
+                config->log().debug("{} SSL/TLS: No sni certificate requested from client. Still using master certificate",
+                                    *connectionName);
+            }
         }
 
         return ret;
