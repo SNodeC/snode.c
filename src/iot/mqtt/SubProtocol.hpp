@@ -92,6 +92,12 @@ namespace iot::mqtt {
     }
 
     template <typename WSSubProtocolRole>
+    void SubProtocol<WSSubProtocolRole>::closePacketTooLarge() {
+        closing = true;
+        WSSubProtocolRole::sendClose(1009);
+    }
+
+    template <typename WSSubProtocolRole>
     void SubProtocol<WSSubProtocolRole>::onConnected() {
         iot::mqtt::semantic::mqttWebSocketLog(*getSocketConnection()).trace() << "protocol adapter attached";
         iot::mqtt::MqttContext::onConnected();

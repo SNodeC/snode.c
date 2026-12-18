@@ -152,7 +152,7 @@ namespace iot::mqtt {
                 }
                 printFixedHeader(fixedHeader);
                 if (maximumRemainingLength != 0 && fixedHeader.getRemainingLength() > maximumRemainingLength) {
-                    mqttContext->close();
+                    mqttContext->closePacketTooLarge();
                     break;
                 }
 

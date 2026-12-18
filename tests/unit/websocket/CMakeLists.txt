@@ -21,6 +21,7 @@ target_link_libraries(
             snodec::net-in-stream-legacy snodec::mqtt-server-websocket
 )
 add_test(NAME MqttWebSocketLimitTest COMMAND WebSocketLimitCloseFrameTest mqtt)
+add_test(NAME MqttWebSocketMalformedTest COMMAND WebSocketLimitCloseFrameTest malformed)
 set_tests_properties(
-    WebSocketLimitCloseFrameTest MqttWebSocketLimitTest PROPERTIES TIMEOUT 20
+    WebSocketLimitCloseFrameTest MqttWebSocketLimitTest MqttWebSocketMalformedTest PROPERTIES TIMEOUT 20
 )

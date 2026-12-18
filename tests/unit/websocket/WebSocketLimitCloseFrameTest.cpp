@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <stdint.h>
+#include <string_view>
 
 namespace {
     struct DummyRequest {};
@@ -119,8 +120,9 @@ namespace {
     };
 } // namespace
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
     const bool mqtt = argc == 2;
+    const bool malformed = mqtt && std::string_view(argv[1]) == "malformed";
     using tests::support::require;
     tests::support::TestResult result;
     tests::support::Runtime runtime;
@@ -171,8 +173,13 @@ int main(int argc, char**) {
                                           for (int i = 1; i < pings; ++i) {
                                               more.append("\x82\x82\0\0\0\0\xc0\0", 8);
                                           }
-                                          // Split an 8 MiB + 1 Remaining Length across two non-final fragments.
-                                          more.append("\x02\x82\0\0\0\0\x30\x81\0\x83\0\0\0\0\x80\x80\x04", 17);
+                                          if (malformed) {
+                                              // Reserved MQTT packet type within a valid binary frame.
+                                              more.append("\x82\x82\0\0\0\0\0\0", 8);
+                                          } else {
+                                              // Split an 8 MiB + 1 Remaining Length across two non-final fragments.
+                                              more.append("\x02\x82\0\0\0\0\x30\x81\0\x83\0\0\0\0\x80\x80\x04", 17);
+                                          }
                                           require(peer.write(more) == static_cast<int>(more.size()), "send messages and split header");
                                       }
                                   }
@@ -186,9 +193,9 @@ int main(int argc, char**) {
             replies.append("\x82\x02\xd0\0", 4);
         }
         result.expectTrue(wire.starts_with(replies), "CONNACK and PINGRESP arrive in order");
-        const char protocolError[] = {char(0x88), 16, 3, char(0xea)};
-        result.expectTrue(wire.starts_with(replies + std::string(protocolError, sizeof(protocolError))),
-                          "MQTT closes before the final fragment");
+        const char closeHeader[] = {char(0x88), char(malformed ? 16 : 2), 3, char(malformed ? 0xea : 0xf1)};
+        result.expectTrue(wire.starts_with(replies + std::string(closeHeader, sizeof(closeHeader))),
+                          malformed ? "malformed MQTT closes with 1002" : "oversized MQTT closes with 1009 before FIN");
     } else {
         const char expected[] = {char(0x88), 2, 3, char(0xf1)};
         result.expectTrue(wire == std::string(expected, sizeof(expected)), "wire close code is 1009");

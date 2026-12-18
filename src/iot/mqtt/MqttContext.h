@@ -75,6 +75,9 @@ namespace iot::mqtt {
 
         virtual void end() = 0;
         virtual void close() = 0;
+        virtual void closePacketTooLarge() {
+            close();
+        }
 
         void onConnected();
         std::size_t onReceivedFromPeer();

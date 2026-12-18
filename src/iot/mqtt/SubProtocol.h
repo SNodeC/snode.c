@@ -81,6 +81,7 @@ namespace iot::mqtt {
         void close() override;
 
     private:
+        void closePacketTooLarge() override;
         void onConnected() override;
         void onMessageStart(int opCode) override;
         void onMessageData(const char* chunk, std::size_t chunkLen) override;
