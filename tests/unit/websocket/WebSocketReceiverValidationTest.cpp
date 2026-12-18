@@ -331,5 +331,39 @@ int main() {
         expectProtocolError(result, "invalid close code", r);
     }
 
+    {
+        BufferReceiver r(false);
+        r.feed({0x01, 0x02, 0xf0});
+        r.feed({0x9f, 0x89, 0x01, 0xff, 0x80, 0x02, 0x92, 0xa1});
+        expectAccepted(result, "UTF-8 across chunks, continuations and an opaque ping", r, 2);
+    }
+    {
+        BufferReceiver r(true);
+        r.feed(mask({0x01, 0x81}, "\xe2"));
+        r.feed(mask({0x80, 0x80}));
+        result.expectEqual(1007, r.lastError, "empty final continuation cannot end an incomplete scalar");
+        result.expectEqual(0, r.ends, "incomplete text never completes");
+    }
+    for (const std::string bad :
+         {"\x80", "\xc0\x80", "\xe0\x9f\xbf", "\xed\xa0\x80", "\xf0\x8f\xbf\xbf", "\xf4\x90\x80\x80", "\xf5", "\xc2"}) {
+        BufferReceiver text(true);
+        text.feed(mask({0x81, static_cast<uint8_t>(0x80 + bad.size())}, bad));
+        text.feed(mask({0x81, 0x81}, "x"));
+        result.expectEqual(1007, text.lastError, "invalid text has a payload error");
+        result.expectEqual(1, text.errors, "payload error is terminal");
+        result.expectEqual(0, text.ends, "invalid text does not complete");
+        BufferReceiver reason(false);
+        reason.feed(unmasked({0x88, static_cast<uint8_t>(2 + bad.size())}, "\x03\xe8" + bad));
+        result.expectEqual(1007, reason.lastError, "invalid close reason has a payload error");
+        BufferReceiver binary(false);
+        binary.feed(unmasked({0x82, static_cast<uint8_t>(bad.size())}, bad));
+        expectAccepted(result, "binary data is opaque", binary);
+    }
+    {
+        BufferReceiver r(false);
+        r.feed({0x81, 0x05, 0x00, 0xf4, 0x8f, 0xbf, 0xbf, 0x88, 0x04, 0x03, 0xe8, 0xc2, 0xa2});
+        expectAccepted(result, "WebSocket allows NUL, U+10FFFF and a valid close reason", r, 2);
+    }
+
     return result.processResult();
 }

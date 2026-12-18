@@ -64,6 +64,7 @@ set(UTILS_H
     Random.h
     SubCommand.h
     Timeval.h
+    Utf8.h
     Uuid.h
     base64.h
     hexdump.h

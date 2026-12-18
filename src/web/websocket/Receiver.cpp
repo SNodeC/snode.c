@@ -46,6 +46,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include "log/SemanticLogger.h"
+#include "utils/Utf8.h"
 
 #include <endian.h>
 #include <string>
@@ -109,7 +110,6 @@ namespace web::websocket {
                     break;
                 case ParserState::ERROR:
                     onMessageError(errorState);
-                    fragmentedMessageActive = false;
                     resetMessageAccounting();
                     parserState = ParserState::TERMINAL;
                     ret = 0;
@@ -119,7 +119,7 @@ namespace web::websocket {
                     break;
             }
             consumed += ret;
-        } while (ret > 0 && parserState != ParserState::BEGIN);
+        } while (ret > 0 && parserState != ParserState::BEGIN && (consumed < MAX_PAYLOAD_CHUNK_LEN || parserState == ParserState::ERROR));
 
         return consumed;
     }
@@ -134,6 +134,7 @@ namespace web::websocket {
 
     namespace {
         constexpr uint16_t ProtocolError = 1002;
+        constexpr uint16_t InvalidPayload = 1007;
         constexpr uint16_t MessageTooBig = 1009;
 
         bool isControlOpCode(uint8_t opCode) {
@@ -176,7 +177,7 @@ namespace web::websocket {
                 errorState = ProtocolError;
                 frameLog().error() << "Control frames must not be fragmented";
             } else if (opCode == 0) {
-                if (!fragmentedMessageActive) {
+                if (dataOpCode == 0) {
                     parserState = ParserState::ERROR;
                     errorState = ProtocolError;
                     frameLog().error() << "Continuation frame without active fragmented message";
@@ -186,15 +187,13 @@ namespace web::websocket {
             } else if (currentFrameIsControl) {
                 messageStartPending = true;
                 parserState = ParserState::LENGTH;
-            } else if (fragmentedMessageActive) {
+            } else if (dataOpCode != 0) {
                 parserState = ParserState::ERROR;
                 errorState = ProtocolError;
                 frameLog().error() << "New data frame before fragmented message completed";
             } else {
                 messageStartPending = true;
-                if (!fin) {
-                    fragmentedMessageActive = true;
-                }
+                dataOpCode = opCode;
                 parserState = ParserState::LENGTH;
             }
         }
@@ -363,16 +362,18 @@ namespace web::websocket {
                 controlPayload.append(payloadChunk, payloadChunkLen);
             }
 
-            onMessageData(payloadChunk, payloadChunkLen);
-
             payloadNumBytesLeft -= payloadChunkLen;
+            if (!currentFrameIsControl && dataOpCode == 1 &&
+                !text.accept({payloadChunk, payloadChunkLen}, fin && payloadNumBytesLeft == 0)) {
+                parserState = ParserState::ERROR;
+                errorState = InvalidPayload;
+            } else {
+                onMessageData(payloadChunk, payloadChunkLen);
+            }
             payloadTotalRead += payloadChunkLen;
         }
 
         if (payloadNumBytesLeft == 0) {
-            if (opCode == 0 && fin) {
-                fragmentedMessageActive = false;
-            }
             if (opCode == 8) {
                 if (controlPayload.size() == 1) {
                     parserState = ParserState::ERROR;
@@ -386,6 +387,9 @@ namespace web::websocket {
                         parserState = ParserState::ERROR;
                         errorState = ProtocolError;
                         frameLog().error() << "Close frame status code is invalid";
+                    } else if (!utils::Utf8{}.accept(std::string_view(controlPayload).substr(2))) {
+                        parserState = ParserState::ERROR;
+                        errorState = InvalidPayload;
                     }
                 }
             }
@@ -446,14 +450,19 @@ namespace web::websocket {
     }
 
     void Receiver::completeFrame() {
-        if (!currentFrameIsControl && fin) {
-            fragmentedMessageActive = false;
-            resetMessageAccounting();
+        if (fin && payloadNumBytes == 0 && !currentFrameIsControl && dataOpCode == 1 && !text.accept({})) {
+            parserState = ParserState::ERROR;
+            errorState = InvalidPayload;
+        } else {
+            if (fin) {
+                if (!currentFrameIsControl) {
+                    dataOpCode = 0;
+                    resetMessageAccounting();
+                }
+                onMessageEnd();
+            }
+            reset();
         }
-        if (fin) {
-            onMessageEnd();
-        }
-        reset();
     }
 
     void Receiver::resetMessageAccounting() {

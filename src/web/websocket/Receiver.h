@@ -45,6 +45,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include "log/SemanticLogger.h"
+#include "utils/Utf8.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -107,7 +108,8 @@ namespace web::websocket {
 
         bool fin = false;
         bool masked = false;
-        bool fragmentedMessageActive = false;
+        uint8_t dataOpCode = 0;
+        utils::Utf8 text;
         bool currentFrameIsControl = false;
         bool messageStartPending = false;
 
