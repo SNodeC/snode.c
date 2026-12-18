@@ -41,7 +41,7 @@
 
 #include "iot/mqtt/client/SubProtocol.h"
 
-#include "iot/mqtt/SubProtocol.hpp" // IWYU pragma: keep
+#include "iot/mqtt/SubProtocol.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

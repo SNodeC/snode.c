@@ -45,8 +45,6 @@
 #include "net/in6/phy/stream/PhysicalSocket.h" // IWYU pragma: export
 #include "net/phy/stream/PhysicalSocketClient.h"
 
-// IWYU pragma: no_include "net/in6/phy/stream/PhysicalSocket.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

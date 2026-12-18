@@ -47,15 +47,12 @@
 #include "mcp/server/Results.h"
 #include "mcp/server/Tool.h"
 
-#include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
-
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

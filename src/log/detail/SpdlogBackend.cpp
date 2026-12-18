@@ -11,16 +11,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-// IWYU pragma: no_include <spdlog/async_logger-inl.h>
-// IWYU pragma: no_include <spdlog/details/file_helper-inl.h>
-// IWYU pragma: no_include <spdlog/details/log_msg-inl.h>
-// IWYU pragma: no_include <spdlog/details/os-inl.h>
-// IWYU pragma: no_include <spdlog/details/thread_pool-inl.h>
-// IWYU pragma: no_include <spdlog/fmt/fmt.h>
-// IWYU pragma: no_include <spdlog/sinks/ansicolor_sink-inl.h>
-// IWYU pragma: no_include <spdlog/sinks/base_sink-inl.h>
-// IWYU pragma: no_include <spdlog/sinks/rotating_file_sink-inl.h>
-
 #include "log/detail/SpdlogBackend.h"
 
 #include "utils/hexdump.h"

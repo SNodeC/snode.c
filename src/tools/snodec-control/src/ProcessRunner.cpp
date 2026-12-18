@@ -53,8 +53,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-// IWYU pragma: no_include <stdlib.h>
-
 extern char** environ; // NOLINT
 
 namespace snodec::control {

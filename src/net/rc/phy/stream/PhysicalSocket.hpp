@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "net/rc/phy/PhysicalSocket.hpp"
 #include "net/rc/phy/stream/PhysicalSocket.h"
 

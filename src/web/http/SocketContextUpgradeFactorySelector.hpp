@@ -40,6 +40,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "Log.h"
 #include "core/DynamicLoader.h"
 #include "web/http/SocketContextUpgradeFactorySelector.h"

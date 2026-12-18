@@ -1,7 +1,7 @@
 #include "core/socket/SocketAddress.h"
 #include "core/socket/State.h"
 #include "core/socket/stream/SocketAcceptor.h"
-#include "core/socket/stream/SocketAcceptor.hpp"
+#include "core/socket/stream/SocketAcceptor.hpp" // IWYU pragma: keep - instantiates the test acceptor
 #include "log/LogScopeOwner.h"
 #include "log/Logger.h"
 #include "net/config/ConfigInstance.h"
@@ -13,10 +13,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <sys/socket.h>
 #include <system_error>

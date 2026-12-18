@@ -45,8 +45,6 @@
 #include "jsonrpc/SubProtocol.h" // IWYU pragma: export
 #include "web/websocket/client/SubProtocol.h"
 
-// IWYU pragma: no_include "jsonrpc/SubProtocol.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

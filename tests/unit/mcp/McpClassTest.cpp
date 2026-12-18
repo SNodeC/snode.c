@@ -39,8 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 #include "core/SNodeC.h"
 #include "mcp/Protocol.h"
 #include "mcp/Types.h"
@@ -62,7 +60,6 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <type_traits>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

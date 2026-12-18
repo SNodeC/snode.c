@@ -39,7 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 #include "Log.h"
 #include "express/legacy/in/WebApp.h"
 #include "express/middleware/JsonMiddleware.h"
@@ -47,7 +46,6 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <nlohmann/json.hpp>
-
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

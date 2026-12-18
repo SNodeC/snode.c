@@ -85,10 +85,6 @@
 #include <variant>
 #include <vector>
 
-// IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
-// IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace mcp::server {

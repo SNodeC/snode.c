@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "core/EventReceiver.h"
 #include "core/socket/stream/FlowController.h"
 #include "core/timer/Timer.h"

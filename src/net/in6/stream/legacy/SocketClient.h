@@ -49,10 +49,6 @@
 #include "net/in6/stream/SocketClient.h"                     // IWYU pragma: export
 #include "net/in6/stream/legacy/config/ConfigSocketClient.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "core/socket/stream/SocketConnector.hpp"
-// IWYU pragma: no_include "core/socket/stream/legacy/SocketConnection.hpp"
-// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <string>

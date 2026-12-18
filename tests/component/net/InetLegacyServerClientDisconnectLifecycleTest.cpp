@@ -47,8 +47,6 @@
 #include "net/in/stream/legacy/SocketServer.h"
 #include "support/TestResult.h"
 
-#include <map>
-#include <nlohmann/json_fwd.hpp>
 #include <system_error>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

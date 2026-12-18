@@ -45,8 +45,6 @@
 #include "core/socket/stream/FlowController.h" // IWYU pragma: export
 #include "core/timer/Timer.h"
 
-// IWYU pragma: no_include "core/socket/stream/FlowController.hpp"
-
 namespace core {
     namespace socket::stream {
         class SocketContextFactory;

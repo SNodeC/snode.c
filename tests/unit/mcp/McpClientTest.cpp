@@ -39,8 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 #include "core/SNodeC.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpc.h"
@@ -59,7 +57,6 @@
 #include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
-#include <map>
 #include <optional>
 #include <variant>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

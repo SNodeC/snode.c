@@ -53,7 +53,6 @@
 #include <set>
 #include <string>
 #include <vector>
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include <cmath>
 #include <stdexcept>
 #include <type_traits>

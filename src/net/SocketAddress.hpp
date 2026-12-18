@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "core/EventReceiver.h"
 #include "core/socket/State.h"
 #include "net/SocketAddress.h" // IWYU pragma: export

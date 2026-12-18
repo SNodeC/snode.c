@@ -5,7 +5,6 @@
 #include "tests/support/TestResult.h"
 
 #include <list>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>

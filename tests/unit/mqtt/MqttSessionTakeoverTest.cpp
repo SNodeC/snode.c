@@ -7,7 +7,6 @@
 #include "tests/support/TestResult.h"
 
 #include <list>
-#include <map>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>

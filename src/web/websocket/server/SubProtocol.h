@@ -45,14 +45,13 @@
 #include "web/websocket/SubProtocol.h"
 
 namespace web::websocket {
+    class SubProtocolContext; // IWYU pragma: keep - only the pointer declaration is needed
     template <typename SubProtocolT, typename RequestT, typename ResponseT> class SocketContextUpgrade;
 } // namespace web::websocket
 
 namespace web::websocket::server {
     class SocketContextUpgrade;
 } // namespace web::websocket::server
-
-// IWYU pragma: no_include "web/websocket/SubProtocol.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

@@ -39,7 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 #include "iot/mqtt/client/Mqtt.h"
 
 #include "core/socket/stream/SocketConnection.h"
@@ -80,7 +79,6 @@
 #include <system_error>
 #include <unistd.h>
 #include <utility>
-
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

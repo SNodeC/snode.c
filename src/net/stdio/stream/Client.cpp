@@ -39,7 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
 #include "net/stdio/stream/Client.h"
 
 #include "core/socket/Socket.h"                        // IWYU pragma: keep

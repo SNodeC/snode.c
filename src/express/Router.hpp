@@ -41,8 +41,6 @@
 #ifndef EXPRESS_ROUTER_HPP
 #define EXPRESS_ROUTER_HPP
 
-// IWYU pragma: no_include "express/Router.h"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include "express/Next.h"

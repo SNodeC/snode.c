@@ -44,8 +44,6 @@
 
 #include "core/socket/stream/FlowController.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "core/socket/stream/FlowController.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <set>

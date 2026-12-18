@@ -70,7 +70,6 @@ namespace mcp::server {
 #include "web/http/server/ConfigHttpServer.h" // IWYU pragma: keep - used by both WebApp variants
 
 #include <nlohmann/json.hpp>
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include <optional>
 #endif
 

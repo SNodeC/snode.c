@@ -43,7 +43,6 @@
 #include "mcp/Types.h"
 #include "mcp/detail/Serialization.h"
 
-#include <map>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <cmath>
 #include <cstddef>
@@ -51,7 +50,6 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <vector>
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include <stdexcept>
 #include <string>
 #include <utility>

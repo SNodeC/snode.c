@@ -41,7 +41,7 @@
 
 #include "iot/mqtt/types/UInt16.h"
 
-#include "iot/mqtt/types/TypeBase.hpp" // IWYU pragma: keep
+#include "iot/mqtt/types/TypeBase.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

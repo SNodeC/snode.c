@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "net/config/ConfigSection.hpp"
 #include "net/config/ConfigTls.h"
 

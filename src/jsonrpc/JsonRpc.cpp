@@ -39,8 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/input/parser.hpp>
-
 #include "jsonrpc/JsonRpc.h"
 
 #include "core/socket/stream/SocketConnection.h"

@@ -59,7 +59,6 @@
 #include "snodec-config.h"
 #include "utils/CLI11.hpp"
 
-#include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -72,13 +71,10 @@
 #include <exception>
 #include <memory>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
-
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

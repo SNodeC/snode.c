@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "core/socket/stream/SocketConnection.h"
 #include "web/websocket/SemanticLog.h"
 #include "web/websocket/SubProtocol.h"

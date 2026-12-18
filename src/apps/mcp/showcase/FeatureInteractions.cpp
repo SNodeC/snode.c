@@ -39,8 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 #include "Features.h"
 #include "core/timer/Timer.h"
 #include "mcp/Protocol.h"

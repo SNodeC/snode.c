@@ -49,13 +49,11 @@ namespace database::mariadb {
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "mysql.h" // IWYU pragma: export
 #include "utils/Timeval.h"
 
 #include <functional> // IWYU pragma: export
-#include <mysql.h>    // IWYU pragma: export
 #include <string>     // IWYU pragma: export
-
-// IWYU pragma: no_include "mysql.h"
 
 using st_mysql = MYSQL;
 

@@ -39,9 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
-// IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include "Session.h"
 
 #include "iot/mqtt/Topic.h"

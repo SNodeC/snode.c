@@ -39,9 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include "core/socket/Socket.hpp"
-// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
-
 #include "Features.h"
 #include "Log.h"
 #include "Stdio.h"
@@ -62,7 +59,6 @@
 #include "net/stdio/stream/config/ConfigServer.h"
 #include "utils/Config.h"
 
-#include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
@@ -74,7 +70,6 @@
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
 #include <unistd.h>
 #include <vector>

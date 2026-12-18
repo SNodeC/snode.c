@@ -49,8 +49,6 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
-
 using express::Request;
 using express::Response;
 using express::Router;

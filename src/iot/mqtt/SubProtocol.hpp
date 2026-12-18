@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: always_keep
+
 #include "core/socket/stream/SocketConnection.h"
 #include "iot/mqtt/SemanticLog.h"
 #include "iot/mqtt/SubProtocol.h"

@@ -41,8 +41,6 @@
 
 #include "Calculator.h"
 #include "core/SNodeC.h"
-// IWYU pragma: no_include "core/socket/Socket.hpp"
-// IWYU pragma: no_include "core/socket/stream/SocketConnection.hpp"
 #include "express/legacy/in/WebApp.h"
 #include "jsonrpc/SocketContext.h"
 #include "jsonrpc/client/SubProtocol.h"

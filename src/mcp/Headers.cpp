@@ -44,8 +44,6 @@
 #include "utils/base64.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
-// IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
-// IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
 #include <algorithm>
 #include <functional>
 #include <nlohmann/json.hpp>

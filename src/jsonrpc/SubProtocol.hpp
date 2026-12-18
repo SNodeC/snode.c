@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: always_keep
+
 #include "jsonrpc/JsonRpc.h"
 #include "jsonrpc/SubProtocol.h"
 #include "web/websocket/SubProtocolContext.h"

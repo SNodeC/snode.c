@@ -44,8 +44,6 @@
 
 #include "net/config/ConfigTls.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "net/config/ConfigTls.hpp"
-
 namespace net::config {
     class ConfigInstance;
 }

@@ -48,8 +48,6 @@
 #include <functional>
 #include <vector>
 
-// IWYU pragma: no_include "net/SocketAddress.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <bluetooth/bluetooth.h> // IWYU pragma: keep

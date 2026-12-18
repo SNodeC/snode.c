@@ -50,7 +50,6 @@
 #include "utils/Config.h"
 
 #include <cstddef>
-#include <map>
 #include <string>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -60,7 +59,6 @@
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <regex>
 #include <sstream>
 

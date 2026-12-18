@@ -39,8 +39,6 @@
  * THE SOFTWARE.
  */
 
-// IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
-
 #include "mcp/detail/Tasks.h"
 
 #include "jsonrpc/messages/Notification.h"

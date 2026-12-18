@@ -45,8 +45,6 @@
 #include "web/http/SocketContextUpgradeFactorySelector.h"
 #include "web/http/server/SocketContextUpgradeFactory.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "web/http/SocketContextUpgradeFactorySelector.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

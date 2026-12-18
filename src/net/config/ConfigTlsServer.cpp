@@ -41,7 +41,7 @@
 
 #include "net/config/ConfigTlsServer.h"
 
-#include "ConfigTls.hpp"
+#include "net/config/ConfigTls.hpp"
 
 namespace net::config {
     class ConfigInstance;

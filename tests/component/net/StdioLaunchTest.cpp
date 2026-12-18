@@ -39,9 +39,6 @@
  * THE SOFTWARE.
  */
 
-// P_ALL is part of the public <sys/wait.h> interface.
-// IWYU pragma: no_include <bits/types/idtype_t.h>
-
 #include "core/EventLoop.h"
 #include "core/EventMultiplexer.h"
 #include "core/EventReceiver.h"

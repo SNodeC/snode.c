@@ -41,7 +41,6 @@
 
 #include "ClientConfig.h"
 
-#include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <cstdlib>

@@ -10,7 +10,6 @@
 #include <cerrno>
 #include <cstddef>
 #include <dlfcn.h>
-#include <map>
 #include <nlohmann/json.hpp>
 #include <openssl/bio.h>
 #if __has_include(<openssl/prov_ssl.h>)

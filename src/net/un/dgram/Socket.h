@@ -45,8 +45,6 @@
 #include "net/phy/dgram/PeerSocket.h"  // IWYU pragma: export
 #include "net/un/phy/PhysicalSocket.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "net/un/phy/PhysicalSocket.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

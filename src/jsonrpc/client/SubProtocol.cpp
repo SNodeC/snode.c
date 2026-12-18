@@ -41,7 +41,7 @@
 
 #include "jsonrpc/client/SubProtocol.h"
 
-#include "jsonrpc/SubProtocol.hpp" // IWYU pragma: keep
+#include "jsonrpc/SubProtocol.hpp"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #endif // DOXYGEN_SHOULD_SKIP_THIS

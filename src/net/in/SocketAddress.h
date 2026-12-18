@@ -46,8 +46,6 @@
 #include "net/SocketAddress.h" // IWYU pragma: export
 #include "net/in/SocketAddrInfo.h"
 
-// IWYU pragma: no_include "net/SocketAddress.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>

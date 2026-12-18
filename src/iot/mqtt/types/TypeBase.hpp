@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: always_keep
+
 #include "iot/mqtt/MqttContext.h"
 #include "iot/mqtt/types/TypeBase.h"
 

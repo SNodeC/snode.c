@@ -44,8 +44,6 @@
 
 #include "web/http/SocketContextUpgradeFactory.h" // IWYU pragma: export
 
-// IWYU pragma: no_include "web/http/SocketContextUpgradeFactory.hpp"
-
 namespace web::http::client {
     class Request;
     class Response;

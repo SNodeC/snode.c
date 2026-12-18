@@ -1,0 +1,19 @@
+[
+  {"include": ["@<nlohmann/detail/.*>", "private", "<nlohmann/json.hpp>", "public"]},
+  {"include": ["<nlohmann/json_fwd.hpp>", "public", "<nlohmann/json.hpp>", "public"]},
+  {"include": ["@<spdlog/(.*)-inl\\.h>", "private", "<spdlog/$1.h>", "public"]},
+  {"include": ["<spdlog/details/os.h>", "public", "<spdlog/sinks/rotating_file_sink.h>", "public"]},
+  {"include": ["<spdlog/details/file_helper.h>", "public", "<spdlog/sinks/rotating_file_sink.h>", "public"]},
+  {"include": ["<spdlog/sinks/base_sink.h>", "public", "<spdlog/sinks/rotating_file_sink.h>", "public"]},
+  {"include": ["<spdlog/fmt/fmt.h>", "private", "<spdlog/common.h>", "public"]},
+  {"include": ["<bits/types/idtype_t.h>", "private", "<sys/wait.h>", "public"]},
+  {"include": ["@\"(core/socket/stream/(FlowController|SocketAcceptor|SocketConnector))\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(core/socket/stream/(legacy|tls)/SocketConnection)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"((iot/mqtt|jsonrpc|web/websocket)/SubProtocol)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(iot/mqtt/types/TypeBase)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(net/SocketAddress)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(net/config/(ConfigPhysicalSocket|ConfigTls))\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(net/(in|in6|l2|rc|un)/phy/stream/PhysicalSocket)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(net/un/phy/PhysicalSocket)\\.hpp\"", "public", "\"$1.h\"", "public"]},
+  {"include": ["@\"(web/http/SocketContextUpgradeFactory(Selector)?)\\.hpp\"", "public", "\"$1.h\"", "public"]}
+]

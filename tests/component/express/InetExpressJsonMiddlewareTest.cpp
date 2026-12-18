@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 
 int main(int argc, char* argv[]) {
     tests::support::TestResult testResult;

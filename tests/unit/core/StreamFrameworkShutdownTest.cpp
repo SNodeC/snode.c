@@ -55,8 +55,6 @@
 #include "tests/support/TestResult.h"
 
 #include <cstddef>
-#include <map>
-#include <nlohmann/json_fwd.hpp>
 #include <sys/types.h>
 #include <system_error>
 

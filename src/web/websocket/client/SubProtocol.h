@@ -52,8 +52,6 @@ namespace web::websocket::client {
     class SocketContextUpgrade;
 } // namespace web::websocket::client
 
-// IWYU pragma: no_include "web/websocket/SubProtocol.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

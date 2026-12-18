@@ -44,8 +44,6 @@
 
 #include "iot/mqtt/types/TypeBase.h"
 
-// IWYU pragma: no_include "iot/mqtt/types/TypeBase.hpp"
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstddef>

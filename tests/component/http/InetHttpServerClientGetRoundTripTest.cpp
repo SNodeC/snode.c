@@ -6,7 +6,6 @@
 #include "web/http/legacy/in/Server.h"
 
 #include <nlohmann/json.hpp>
-#include <nlohmann/json_fwd.hpp>
 #include <string_view>
 #include <utility>
 

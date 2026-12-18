@@ -39,6 +39,8 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: friend ".*\.(cpp|hpp)"
+
 #include "core/socket/stream/SocketConnection.hpp" // IWYU pragma: export
 #include "core/socket/stream/tls/SocketConnection.h"
 #include "core/socket/stream/tls/TLSHandshake.h"

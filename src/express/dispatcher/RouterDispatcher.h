@@ -43,8 +43,7 @@
 #define EXPRESS_DISPATCHER_ROUTERDISPATCHER_H
 
 #include "express/Dispatcher.h" // IWYU pragma: export
-
-// IWYU pragma: no_include "express/Route.h"
+#include "express/Route.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

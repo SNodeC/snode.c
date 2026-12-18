@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
-// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include "MqttTestConnection.h"
 #include "iot/mqtt/Topic.h"
 #include "iot/mqtt/packets/Publish.h"
