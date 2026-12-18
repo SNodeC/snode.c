@@ -234,9 +234,12 @@ endforeach()
 add_test(NAME TLSIoFatalPathTest-eof COMMAND TLSIoFatalPathTest eof)
 add_test(NAME TLSIoFatalPathTest-reset COMMAND TLSIoFatalPathTest reset)
 add_test(NAME SocketContextLifecycleTest COMMAND SocketContextLifecycleTest)
+add_test(NAME SocketContextLifecycleTest-deferred
+         COMMAND SocketContextLifecycleTest deferred
+)
 set_tests_properties(
     TLSIoFatalPathTest-eof TLSIoFatalPathTest-reset SocketContextLifecycleTest
-    PROPERTIES TIMEOUT 20
+    SocketContextLifecycleTest-deferred PROPERTIES TIMEOUT 20
 )
 
 foreach(test IN ITEMS TLSLifecycleHelperOwnershipTest

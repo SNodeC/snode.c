@@ -142,6 +142,7 @@ namespace core::socket::stream {
         mutable unsigned long frameworkLogGeneration_ = 0;
 
         std::string onlineSince;
+        std::size_t alreadyTotalSent = 0;
         std::size_t alreadyTotalQueued = 0;
         std::size_t alreadyTotalProcessed = 0;
 

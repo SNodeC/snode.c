@@ -153,7 +153,7 @@ namespace core::socket::stream {
     }
 
     std::size_t SocketContext::getTotalSent() const {
-        return socketConnection->getTotalSent();
+        return socketConnection->getTotalSent() - alreadyTotalSent;
     }
 
     std::size_t SocketContext::getTotalQueued() const {
@@ -214,6 +214,7 @@ namespace core::socket::stream {
     }
 
     void SocketContext::attach() {
+        alreadyTotalSent = socketConnection->getTotalSent();
         alreadyTotalQueued = socketConnection->getTotalQueued();
         alreadyTotalProcessed = socketConnection->getTotalProcessed();
 

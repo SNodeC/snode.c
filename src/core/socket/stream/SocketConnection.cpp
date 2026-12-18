@@ -115,10 +115,13 @@ namespace core::socket::stream {
             this->socketContext = socketContext;
 
             socketContext->attach();
-        } else {
+        } else if (newSocketContext != socketContext) {
             log().debug("SocketContext: switch");
-
-            newSocketContext = socketContext;
+            if (newSocketContext != nullptr) {
+                alive.reset();
+                delete newSocketContext;
+            }
+            newSocketContext = socketContext == this->socketContext ? nullptr : socketContext;
         }
     }
 
