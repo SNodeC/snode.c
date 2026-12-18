@@ -61,7 +61,7 @@ namespace core {
 
 #include <cstdint>
 #include <functional>
-#include <memory>
+#include <list>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -98,7 +98,7 @@ namespace core::socket::stream {
 
         std::set<core::eventreceiver::ConnectEventReceiver*> connectEventReceivers;
 
-        std::unique_ptr<core::timer::Timer> reconnectTimer;
+        std::list<core::timer::Timer> reconnectTimer;
 
         std::function<void(ClientFlowController*)> onFlowReconnectCallback;
 

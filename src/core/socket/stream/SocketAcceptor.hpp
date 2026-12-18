@@ -86,166 +86,86 @@ namespace core::socket::stream {
     template <typename PhysicalSocketServer,
               typename Config,
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
-    SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::SocketAcceptor(const SocketAcceptor& socketAcceptor)
-        : core::eventreceiver::AcceptEventReceiver(socketAcceptor.config->getInstanceName() + " SocketAcceptor", 0)
-        , localAddresses(socketAcceptor.localAddresses)
-        , addressIndex(socketAcceptor.addressIndex)
-        , onConnect(socketAcceptor.onConnect)
-        , onConnected(socketAcceptor.onConnected)
-        , onDisconnect(socketAcceptor.onDisconnect)
-        , isFlowTerminated(socketAcceptor.isFlowTerminated)
-        , onInitState(socketAcceptor.onInitState)
-        , onStatus(socketAcceptor.onStatus)
-        , allocateConnectionId(socketAcceptor.allocateConnectionId)
-        , logScope(socketAcceptor.logScope)
-        , config(socketAcceptor.config) {
-    }
-
-    template <typename PhysicalSocketServer,
-              typename Config,
-              template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
     SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::~SocketAcceptor() {
+        onInitState(this);
     }
 
     template <typename PhysicalSocketServer,
               typename Config,
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
-    void SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::init() {
-        auto owner = holdForLookup();
-        if (config->getDisabled()) {
-            snode::log::framework("core.socket", snode::log::Boundary::Connection).debug() << config->getInstanceName() << ": disabled";
-            onStatus({}, core::socket::STATE_DISABLED);
+    bool SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::init(SocketAddress local) {
+        core::socket::State state = core::socket::STATE_OK;
+        bool bindSucceeded = false;
+        if (physicalServerSocket.open(config->getSocketOptions(), PhysicalServerSocket::Flags::NONBLOCK) < 0) {
+            const int errnum = errno;
+            snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Error, errnum)
+                << config->getInstanceName() << " open " << local.toString();
+
+            const bool retryable = errnum == EMFILE || errnum == ENFILE || errnum == ENOBUFS || errnum == ENOMEM;
+            state = core::socket::STATE(retryable ? core::socket::State::ERROR : core::socket::State::FATAL, errnum, std::strerror(errnum));
         } else {
             snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                << config->getInstanceName() << " Listen: starting";
-            const auto listen = [this, owner, alive = std::weak_ptr(acceptedSockets)](const std::vector<SocketAddress>& addresses,
-                                                                                      core::socket::State state) {
-                if (!alive.expired() && !isFlowTerminated() && core::eventLoopState() != core::State::STOPPING) {
-                    if (state == core::socket::State::OK) {
-                        if (!localAddresses) {
-                            localAddresses = std::make_shared<const std::vector<SocketAddress>>(addresses);
-                        }
-                        auto local = (*localAddresses)[addressIndex];
-                        bool bindSucceeded = false;
-                        if (physicalServerSocket.open(config->getSocketOptions(), PhysicalServerSocket::Flags::NONBLOCK) < 0) {
-                            const int errnum = errno;
-                            snode::log::framework("core.socket", snode::log::Boundary::Connection)
-                                    .systemError(snode::log::Level::Error, errnum)
-                                << config->getInstanceName() << " open " << local.toString();
+                << config->getInstanceName() << " open " << local.toString() << ": success";
 
-                            switch (errnum) {
-                                case EMFILE:
-                                case ENFILE:
-                                case ENOBUFS:
-                                case ENOMEM:
-                                    state = core::socket::STATE_ERROR;
-                                    break;
-                                default:
-                                    state = core::socket::STATE_FATAL;
-                                    break;
-                            }
-                        } else {
-                            snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                << config->getInstanceName() << " open " << local.toString() << ": success";
+            if (physicalServerSocket.bind(local) < 0) {
+                const int errnum = errno;
+                snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Error, errnum)
+                    << config->getInstanceName() << " bind " << local.toString();
 
-                            if (physicalServerSocket.bind(local) < 0) {
-                                const int errnum = errno;
-                                snode::log::framework("core.socket", snode::log::Boundary::Connection)
-                                        .systemError(snode::log::Level::Error, errnum)
-                                    << config->getInstanceName() << " bind " << local.toString();
+                const bool retryable = errnum == EADDRINUSE;
+                state =
+                    core::socket::STATE(retryable ? core::socket::State::ERROR : core::socket::State::FATAL, errnum, std::strerror(errnum));
+            } else {
+                bindSucceeded = true;
 
-                                switch (errnum) {
-                                    case EADDRINUSE:
+                const std::string configuredAddressString = local.toString();
+                const std::string effectiveBindAddressString = physicalServerSocket.getBindAddress().toString();
 
-                                        state = core::socket::STATE_ERROR;
-                                        break;
-                                    default:
+                snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                    << config->getInstanceName() << " bind " << configuredAddressString
+                    << (configuredAddressString == effectiveBindAddressString ? "" : " (effective: " + effectiveBindAddressString + ")")
+                    << ": success";
 
-                                        state = core::socket::STATE_FATAL;
-                                        break;
-                                }
-                            } else {
-                                bindSucceeded = true;
+                if (physicalServerSocket.listen(config->getBacklog()) < 0) {
+                    const int errnum = errno;
+                    snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Error, errnum)
+                        << config->getInstanceName() << " listen " << physicalServerSocket.getBindAddress().toString();
 
-                                const std::string configuredAddressString = local.toString();
-                                const std::string effectiveBindAddressString = physicalServerSocket.getBindAddress().toString();
+                    const bool retryable = errnum == EADDRINUSE;
+                    state = core::socket::STATE(
+                        retryable ? core::socket::State::ERROR : core::socket::State::FATAL, errnum, std::strerror(errnum));
+                } else {
+                    snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                        << config->getInstanceName() << " listen " << physicalServerSocket.getBindAddress().toString() << ": success";
 
-                                snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                    << config->getInstanceName() << " bind " << configuredAddressString
-                                    << (configuredAddressString == effectiveBindAddressString
-                                            ? ""
-                                            : " (effective: " + effectiveBindAddressString + ")")
-                                    << ": success";
-
-                                if (physicalServerSocket.listen(config->getBacklog()) < 0) {
-                                    const int errnum = errno;
-                                    snode::log::framework("core.socket", snode::log::Boundary::Connection)
-                                            .systemError(snode::log::Level::Error, errnum)
-                                        << config->getInstanceName() << " listen " << physicalServerSocket.getBindAddress().toString();
-
-                                    switch (errnum) {
-                                        case EADDRINUSE:
-                                            state = core::socket::STATE_ERROR;
-                                            break;
-                                        default:
-                                            state = core::socket::STATE_FATAL;
-                                            break;
-                                    }
-                                } else {
-                                    snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                        << config->getInstanceName() << " listen " << physicalServerSocket.getBindAddress().toString()
-                                        << ": success";
-
-                                    if (enable(physicalServerSocket.getFd())) {
-                                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
-                                            << config->getInstanceName() << " enable " << physicalServerSocket.getBindAddress().toString()
-                                            << ": success";
-                                        log().info("listener started");
-                                    } else {
-                                        snode::log::framework("core.socket", snode::log::Boundary::Connection).error()
-                                            << config->getInstanceName() << " enable " << physicalServerSocket.getBindAddress().toString()
-                                            << ": failed. No valid descriptor created";
-
-                                        state = core::socket::STATE(core::socket::STATE_FATAL, ECANCELED, "SocketAcceptor not enabled");
-                                    }
-                                }
-                            }
-                        }
-
-                        if (getRegisteredFd() < 0) {
-                            log().debug("listener start failed");
-                        }
-
-                        SocketAddress currentLocalAddress = bindSucceeded ? physicalServerSocket.getBindAddress() : local;
-                        if (addressIndex + 1 < localAddresses->size()) {
-                            ++addressIndex;
-                            onStatus(currentLocalAddress, (state | core::socket::State::NO_RETRY));
-
-                            snode::log::framework("core.socket", snode::log::Boundary::Connection).info()
-                                << config->getInstanceName()
-                                << ": Using next SocketAddress: " << (*localAddresses)[addressIndex].toString();
-
-                            useNextSocketAddress();
-                        } else {
-                            onStatus(currentLocalAddress, state);
-                        }
-                        if (isEnabled()) {
-                            onInitState(this);
-                            setTimeout(config->getAcceptTimeout());
-                        }
+                    if (enable(physicalServerSocket.getFd())) {
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                            << config->getInstanceName() << " enable " << physicalServerSocket.getBindAddress().toString() << ": success";
+                        log().info("listener started");
                     } else {
-                        log().error("{}", state.what());
-                        log().debug("listener start failed");
-                        onStatus({}, state);
+                        const int errnum = errno;
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).error()
+                            << config->getInstanceName() << " enable " << physicalServerSocket.getBindAddress().toString()
+                            << ": failed. No valid descriptor created";
+
+                        state = core::socket::STATE(core::socket::State::FATAL, errnum, std::strerror(errnum));
                     }
                 }
-            };
-            if (localAddresses) {
-                listen(*localAddresses, core::socket::STATE_OK);
-            } else {
-                config->Local::getSocketAddress(listen);
             }
         }
+
+        if (getRegisteredFd() < 0) {
+            log().debug("listener start failed");
+        }
+
+        SocketAddress currentLocalAddress = bindSucceeded ? physicalServerSocket.getBindAddress() : local;
+        if (isEnabled()) {
+            onInitState(this);
+            setTimeout(config->getAcceptTimeout());
+        }
+        onStatus(currentLocalAddress, state);
+        onStatus = {};
+        return getRegisteredFd() >= 0;
     }
 
     template <typename PhysicalSocketServer,
@@ -256,20 +176,19 @@ namespace core::socket::stream {
             int acceptsPerTick = config->getAcceptsPerTick();
 
             do {
-                PhysicalServerSocket connectedPhysicalSocket(physicalServerSocket.accept4(PhysicalServerSocket::Flags::NONBLOCK),
-                                                             physicalServerSocket.getBindAddress());
-                const int errnum = errno;
-
-                if (connectedPhysicalSocket.isValid()) {
+                const int fd = physicalServerSocket.accept4(PhysicalServerSocket::Flags::NONBLOCK);
+                if (fd >= 0) {
                     const std::uint64_t connectionId = allocateConnectionId();
-                    const auto accepted = acceptedSockets->emplace(acceptedSockets->end(), std::move(connectedPhysicalSocket));
+                    const auto accepted = acceptedSockets->emplace(acceptedSockets->end(), fd, physicalServerSocket.getBindAddress());
                     const std::weak_ptr pending = acceptedSockets;
                     getLocalSocketAddress<SocketAddress>(
                         *accepted, config, log(), [this, pending, accepted, connectionId](const SocketAddress& local) {
-                            if (!pending.expired() && isEnabled() && core::eventLoopState() != core::State::STOPPING) {
+                            if (!pending.expired() && isEnabled() && !isFlowTerminated() &&
+                                core::eventLoopState() != core::State::STOPPING) {
                                 getRemoteSocketAddress<SocketAddress>(
                                     *accepted, config, log(), [this, pending, accepted, connectionId, local](const SocketAddress& remote) {
-                                        if (!pending.expired() && isEnabled() && core::eventLoopState() != core::State::STOPPING) {
+                                        if (!pending.expired() && isEnabled() && !isFlowTerminated() &&
+                                            core::eventLoopState() != core::State::STOPPING) {
                                             SocketConnection* socketConnection = new SocketConnection(
                                                 std::move(*accepted), local, remote, onDisconnect, connectionId, config);
                                             acceptedSockets->erase(accepted);
@@ -326,10 +245,6 @@ namespace core::socket::stream {
               typename Config,
               template <typename ConfigT, typename PhysicalSocketServerT> typename SocketConnection>
     void SocketAcceptor<PhysicalSocketServer, Config, SocketConnection>::destruct() {
-        if (!config->getDisabled()) {
-            onInitState(this);
-        }
-
         delete this;
     }
 

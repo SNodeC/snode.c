@@ -1,3 +1,4 @@
+#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/eventreceiver/AcceptEventReceiver.h"
 #include "core/eventreceiver/ConnectEventReceiver.h"
@@ -167,6 +168,17 @@ namespace {
 
     class TestServerConfig : public net::config::ConfigInstance {
     public:
+        using Local = TestServerConfig;
+        using Remote = TestServerConfig;
+
+        void getSocketAddress(const auto& callback) const {
+            callback(std::vector{TestSocketAddress{}}, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+        }
+
+        bool getListenAll() const {
+            return false;
+        }
+
         explicit TestServerConfig(const std::string& instanceName)
             : ConfigInstance(instanceName, Role::SERVER) {
         }
@@ -248,6 +260,10 @@ namespace {
 
     class TestClientConfig : public TestServerConfig {
     public:
+        bool getConnectAll() const {
+            return false;
+        }
+
         explicit TestClientConfig(const std::string& instanceName)
             : TestServerConfig(instanceName) {
             setInstanceName(instanceName);
@@ -307,30 +323,35 @@ namespace {
                                 const std::shared_ptr<Config>& config,
                                 const std::function<bool()>& /* isFlowTerminated */)
             : core::eventreceiver::AcceptEventReceiver(config->getInstanceName() + " TestAcceptEventReceiver", 0) {
-            liveAcceptors.push_back(this);
-            const ServerAction action = nextAction();
-            if (action == ServerAction::TwoAcceptedConnectionsStop) {
-                acceptConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected);
-                acceptConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected);
-                core::SNodeC::stop();
-                return;
-            }
+            start = [=, this] {
+                const ServerAction action = nextAction();
+                if (action == ServerAction::TwoAcceptedConnectionsStop) {
+                    acceptConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected);
+                    acceptConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected);
+                    core::SNodeC::stop();
+                } else {
+                    if (action == ServerAction::ErrorThenStopBeforePolicy) {
+                        core::SNodeC::stop();
+                    }
 
-            if (action == ServerAction::ErrorThenStopBeforePolicy) {
-                core::SNodeC::stop();
-            }
+                    core::socket::State status = action == ServerAction::OkStop
+                                                     ? core::socket::State(core::socket::State::OK, __FILE__, __LINE__)
+                                                     : core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__);
+                    if (action == ServerAction::NoRetryError) {
+                        status |= core::socket::State::NO_RETRY;
+                    }
+                    onStatus(address, status);
 
-            core::socket::State status = action == ServerAction::OkStop
-                                             ? core::socket::State(core::socket::State::OK, __FILE__, __LINE__)
-                                             : core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__);
-            if (action == ServerAction::NoRetryError) {
-                status |= core::socket::State::NO_RETRY;
-            }
-            onStatus(address, status);
+                    if (action == ServerAction::TerminalError || action == ServerAction::NoRetryError || action == ServerAction::OkStop) {
+                        core::SNodeC::stop();
+                    }
+                }
+            };
+        }
 
-            if (action == ServerAction::TerminalError || action == ServerAction::NoRetryError || action == ServerAction::OkStop) {
-                core::SNodeC::stop();
-            }
+        bool init(const SocketAddress&) {
+            start();
+            return false;
         }
 
         static void reset(std::vector<ServerAction> actions) {
@@ -339,10 +360,6 @@ namespace {
 
         static void cleanup() {
             acceptedConnections.clear();
-            for (TestAcceptEventReceiver* acceptor : liveAcceptors) {
-                delete acceptor;
-            }
-            liveAcceptors.clear();
         }
 
     private:
@@ -379,12 +396,11 @@ namespace {
         TestSocketAddress address;
         static std::vector<ServerAction> queuedActions;
         static std::vector<std::unique_ptr<SocketConnection>> acceptedConnections;
-        static std::vector<TestAcceptEventReceiver*> liveAcceptors;
+        std::function<void()> start;
     };
 
     std::vector<ServerAction> TestAcceptEventReceiver::queuedActions;
     std::vector<std::unique_ptr<TestAcceptEventReceiver::SocketConnection>> TestAcceptEventReceiver::acceptedConnections;
-    std::vector<TestAcceptEventReceiver*> TestAcceptEventReceiver::liveAcceptors;
 
     class TestConnectEventReceiver : public core::eventreceiver::ConnectEventReceiver {
     public:
@@ -402,32 +418,38 @@ namespace {
                                  const std::shared_ptr<Config>& config,
                                  const std::function<bool()>& /* isFlowTerminated */)
             : core::eventreceiver::ConnectEventReceiver(config->getInstanceName() + " TestConnectEventReceiver", 0) {
-            liveConnectors.push_back(this);
-            const ClientAction action = nextAction();
-            if (action == ClientAction::ConnectedThenDisconnect || action == ClientAction::ConnectedThenDisconnectStopping ||
-                action == ClientAction::ConnectedStop) {
-                connectConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected, onDisconnect, action);
-                if (action == ClientAction::ConnectedStop) {
-                    core::SNodeC::stop();
+            start = [=, this] {
+                const ClientAction action = nextAction();
+                if (action == ClientAction::ConnectedThenDisconnect || action == ClientAction::ConnectedThenDisconnectStopping ||
+                    action == ClientAction::ConnectedStop) {
+                    onStatus(address, core::socket::State(core::socket::State::OK, __FILE__, __LINE__));
+                    connectConnection(11, config->getInstanceName(), allocateConnectionId, onConnect, onConnected, onDisconnect, action);
+                    if (action == ClientAction::ConnectedStop) {
+                        core::SNodeC::stop();
+                    }
+                } else {
+                    if (action == ClientAction::ErrorThenStopBeforePolicy) {
+                        core::SNodeC::stop();
+                    }
+
+                    core::socket::State status = action == ClientAction::OkStop
+                                                     ? core::socket::State(core::socket::State::OK, __FILE__, __LINE__)
+                                                     : core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__);
+                    if (action == ClientAction::NoRetryError) {
+                        status |= core::socket::State::NO_RETRY;
+                    }
+                    onStatus(address, status);
+
+                    if (action == ClientAction::TerminalError || action == ClientAction::NoRetryError || action == ClientAction::OkStop) {
+                        core::SNodeC::stop();
+                    }
                 }
-                return;
-            }
+            };
+        }
 
-            if (action == ClientAction::ErrorThenStopBeforePolicy) {
-                core::SNodeC::stop();
-            }
-
-            core::socket::State status = action == ClientAction::OkStop
-                                             ? core::socket::State(core::socket::State::OK, __FILE__, __LINE__)
-                                             : core::socket::State(core::socket::State::ERROR, __FILE__, __LINE__);
-            if (action == ClientAction::NoRetryError) {
-                status |= core::socket::State::NO_RETRY;
-            }
-            onStatus(address, status);
-
-            if (action == ClientAction::TerminalError || action == ClientAction::NoRetryError || action == ClientAction::OkStop) {
-                core::SNodeC::stop();
-            }
+        bool init(const SocketAddress&, const SocketAddress&) {
+            start();
+            return false;
         }
 
         static void reset(std::vector<ClientAction> actions) {
@@ -436,10 +458,6 @@ namespace {
 
         static void cleanup() {
             connectedConnections.clear();
-            for (TestConnectEventReceiver* connector : liveConnectors) {
-                delete connector;
-            }
-            liveConnectors.clear();
         }
 
     private:
@@ -484,12 +502,11 @@ namespace {
         TestSocketAddress address;
         static std::vector<ClientAction> queuedActions;
         static std::vector<std::unique_ptr<SocketConnection>> connectedConnections;
-        static std::vector<TestConnectEventReceiver*> liveConnectors;
+        std::function<void()> start;
     };
 
     std::vector<ClientAction> TestConnectEventReceiver::queuedActions;
     std::vector<std::unique_ptr<TestConnectEventReceiver::SocketConnection>> TestConnectEventReceiver::connectedConnections;
-    std::vector<TestConnectEventReceiver*> TestConnectEventReceiver::liveConnectors;
 
     using TestSocketServer = core::socket::stream::SocketServer<TestAcceptEventReceiver, TestSocketContextFactory>;
     using TestSocketClient = core::socket::stream::SocketClient<TestConnectEventReceiver, TestSocketContextFactory>;
@@ -650,10 +667,13 @@ int main(int argc, char** argv) {
         const auto logPath = tempLogPath("snodec-endpoint-server-retry-cancelled.log");
         LoggerStateGuard loggerGuard(logPath.string());
         SNodeCGuard snodeGuard;
-        TestAcceptEventReceiver::reset({ServerAction::ErrorThenStopBeforePolicy});
+        TestAcceptEventReceiver::reset({ServerAction::RetryableError});
         TestSocketServer server("endpoint-server-retry-cancelled");
         server.getConfig()->setRetry(true)->setRetryTimeout(30)->setRetryTries(1);
         auto flow = server.listen([](const TestSocketAddress&, core::socket::State) {
+            core::EventReceiver::atNextTick([] {
+                core::SNodeC::stop();
+            });
         });
         runLoopOnce();
         flow->terminateFlow();
@@ -671,7 +691,7 @@ int main(int argc, char** argv) {
         SNodeCGuard snodeGuard;
         TestAcceptEventReceiver::reset({ServerAction::ErrorThenStopBeforePolicy});
         TestSocketServer server("endpoint-server-shutdown");
-        server.getConfig()->setRetry(false);
+        server.getConfig()->setRetry(true)->setRetryTries(1);
         server.listen([](const TestSocketAddress&, core::socket::State) {
         });
         runLoopOnce();
@@ -680,6 +700,7 @@ int main(int argc, char** argv) {
         result.expectEqual(1,
                            static_cast<int>(countOccurrences(log, "Flow terminated: endpoint-connections=0 retries=0")),
                            "server graceful shutdown emits exactly one summary");
+        result.expectEqual(0, static_cast<int>(countOccurrences(log, "retry scheduled")), "server shutdown prevents scheduling a retry");
         result.expectTrue(summaryAppearsBeforeShutdown(log), "server graceful summary appears before config shutdown and BYE");
     }
 
@@ -751,10 +772,13 @@ int main(int argc, char** argv) {
         const auto logPath = tempLogPath("snodec-endpoint-client-retry-cancelled.log");
         LoggerStateGuard loggerGuard(logPath.string());
         SNodeCGuard snodeGuard;
-        TestConnectEventReceiver::reset({ClientAction::ErrorThenStopBeforePolicy});
+        TestConnectEventReceiver::reset({ClientAction::RetryableError});
         TestSocketClient client("endpoint-client-retry-cancelled");
         client.getConfig()->setRetry(true)->setRetryTimeout(30)->setRetryTries(1);
         auto flow = client.connect([](const TestSocketAddress&, core::socket::State) {
+            core::EventReceiver::atNextTick([] {
+                core::SNodeC::stop();
+            });
         });
         runLoopOnce();
         flow->terminateFlow();
@@ -772,7 +796,7 @@ int main(int argc, char** argv) {
         SNodeCGuard snodeGuard;
         TestConnectEventReceiver::reset({ClientAction::ErrorThenStopBeforePolicy});
         TestSocketClient client("endpoint-client-shutdown");
-        client.getConfig()->setRetry(false);
+        client.getConfig()->setRetry(true)->setRetryTries(1);
         client.connect([](const TestSocketAddress&, core::socket::State) {
         });
         runLoopOnce();
@@ -781,6 +805,7 @@ int main(int argc, char** argv) {
         result.expectEqual(1,
                            static_cast<int>(countOccurrences(log, "Flow terminated: endpoint-connections=0 retries=0 reconnects=0")),
                            "client graceful shutdown emits exactly one summary");
+        result.expectEqual(0, static_cast<int>(countOccurrences(log, "retry scheduled")), "client shutdown prevents scheduling a retry");
         result.expectTrue(summaryAppearsBeforeShutdown(log), "client graceful summary appears before config shutdown and BYE");
     }
 
@@ -804,6 +829,31 @@ int main(int argc, char** argv) {
         result.expectTrue(hasSummaryScope(log, "client", "endpoint-client-disconnect-terminal"),
                           "client reconnect summary is Info framework/instance core.socket.stream with client role and instance");
         result.expectTrue(log.find("conn=") == std::string::npos, "client reconnect instance summary has no connection field");
+    }
+
+    if (scenario == "client-retry-progression") {
+        const auto logPath = tempLogPath("snodec-endpoint-client-retry-progression.log");
+        LoggerStateGuard loggerGuard(logPath.string());
+        SNodeCGuard snodeGuard;
+        TestConnectEventReceiver::reset({ClientAction::RetryableError,
+                                         ClientAction::RetryableError,
+                                         ClientAction::ConnectedThenDisconnect,
+                                         ClientAction::RetryableError,
+                                         ClientAction::RetryableError,
+                                         ClientAction::ConnectedStop});
+        TestSocketClient client("endpoint-client-progression");
+        client.getConfig()->setReconnect(true)->setReconnectTime(0.005);
+        client.getConfig()->setRetry(true)->setRetryTimeout(0.01)->setRetryTries(2)->setRetryBase(3)->setRetryJitter(0);
+        auto flow = client.connect([](const TestSocketAddress&, core::socket::State) {
+        });
+        runLoopOnce();
+        logger::Logger::disableLogToFile();
+        const auto log = readFile(logPath);
+        result.expectEqual(4, static_cast<int>(flow->getRetryCount()), "two retries in each sequence");
+        result.expectEqual(1, static_cast<int>(flow->getReconnectCount()), "one separate reconnect delay");
+        result.expectEqual(
+            2, static_cast<int>(countOccurrences(log, "Retry connect in 0.01 seconds")), "both sequences start at scale one");
+        result.expectEqual(2, static_cast<int>(countOccurrences(log, "Retry connect in 0.03 seconds")), "configured factor applies next");
     }
 
     if (scenario == "client-reconnect-accepted") {

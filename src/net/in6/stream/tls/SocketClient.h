@@ -92,6 +92,9 @@ namespace net::in6::stream::tls {
 } // namespace net::in6::stream::tls
 
 extern template class core::socket::Socket<net::in6::stream::tls::config::ConfigSocketClient>;
+extern template class core::socket::stream::SocketConnector<net::in6::phy::stream::PhysicalSocketClient,
+                                                            net::in6::stream::tls::config::ConfigSocketClient,
+                                                            core::socket::stream::tls::SocketConnection>;
 extern template class core::socket::stream::tls::SocketConnector<net::in6::phy::stream::PhysicalSocketClient,
                                                                  net::in6::stream::tls::config::ConfigSocketClient>;
 extern template class core::socket::stream::tls::SocketConnection<net::in6::phy::stream::PhysicalSocketClient,

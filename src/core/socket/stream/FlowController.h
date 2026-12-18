@@ -52,7 +52,7 @@ namespace core::timer {
 
 #include <cstdint>
 #include <functional>
-#include <memory>
+#include <list>
 #include <string>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -90,6 +90,7 @@ namespace core::socket::stream {
         void startFlow(const std::function<void()>& callback);
 
     protected:
+        bool hasPendingRetry() const;
         bool dispatchRetry();
         void armRetryTimer(double timeoutSeconds, const std::function<void()>& dispatcher);
         void cancelRetryTimer();
@@ -111,7 +112,7 @@ namespace core::socket::stream {
         std::string observedInstanceName;
         logger::LogScopeOwner logScope;
 
-        std::unique_ptr<core::timer::Timer> retryTimer;
+        std::list<core::timer::Timer> retryTimer;
 
         std::function<void(ConcreteFlowController*)> onFlowRetryCallback;
         std::function<void(ConcreteFlowController*)> onFlowTerminatedCallback;

@@ -77,26 +77,6 @@ namespace core::socket::stream::legacy {
               allocateConnectionId,
               config,
               isFlowTerminated) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            Super::init();
-        } else {
-            Super::destruct();
-        }
-    }
-
-    template <typename PhysicalSocketServer, typename Config>
-    SocketConnector<PhysicalSocketServer, Config>::SocketConnector(const SocketConnector& socketConnector)
-        : Super::SocketConnector(socketConnector) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            Super::init();
-        } else {
-            Super::destruct();
-        }
-    }
-
-    template <typename PhysicalClientSocket, typename Config>
-    void SocketConnector<PhysicalClientSocket, Config>::useNextSocketAddress() {
-        new SocketConnector(*this);
     }
 
 } // namespace core::socket::stream::legacy

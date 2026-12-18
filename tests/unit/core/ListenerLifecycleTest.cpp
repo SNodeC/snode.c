@@ -207,9 +207,6 @@ namespace {
                   config) {
         }
 
-    private:
-        void useNextSocketAddress() override {
-        }
     };
 } // namespace
 
@@ -222,8 +219,8 @@ int main() {
     {
         LoggerStateGuard guard(logPath.string());
         auto config = std::make_shared<TestConfig>("failing-listener");
-        auto* acceptor = new FailingAcceptor(config, statusCallbacks, initStateCallbacks);
-        acceptor->init();
+        FailingAcceptor acceptor(config, statusCallbacks, initStateCallbacks);
+        result.expectTrue(!acceptor.init({}), "open failure leaves ownership with the caller");
     }
 
     int startFailed = 0;

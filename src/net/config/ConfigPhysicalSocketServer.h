@@ -67,6 +67,9 @@ namespace net::config {
         ~ConfigPhysicalSocketServer() override;
 
     public:
+        ConfigPhysicalSocketServer* setListenAll(bool enabled = true);
+        bool getListenAll() const;
+
         ConfigPhysicalSocketServer* setBacklog(int newBacklog);
         int getBacklog() const;
 
@@ -77,6 +80,7 @@ namespace net::config {
         utils::Timeval getAcceptTimeout() const;
 
     private:
+        Option* listenAllOpt = nullptr;
         CLI::Option* backlogOpt = nullptr;
         CLI::Option* acceptsPerTickOpt = nullptr;
         CLI::Option* acceptTimeoutOpt = nullptr;

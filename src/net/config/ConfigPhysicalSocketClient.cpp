@@ -58,6 +58,7 @@ namespace net::config {
 
     ConfigPhysicalSocketClient::ConfigPhysicalSocketClient(ConfigInstance* instance)
         : ConfigPhysicalSocket(instance, this) {
+        connectAllOpt = addFlag("--connect-all", "Connect to all resolved remote addresses");
         reconnectOpt = addFlagFunction( //
             "--reconnect{true}",
             [this]() {
@@ -84,6 +85,15 @@ namespace net::config {
             "timeout",
             CONNECT_TIMEOUT,
             CLI::NonNegativeNumber);
+    }
+
+    ConfigPhysicalSocketClient* ConfigPhysicalSocketClient::setConnectAll(bool enabled) {
+        setDefaultValue(connectAllOpt, enabled ? "true" : "false");
+        return this;
+    }
+
+    bool ConfigPhysicalSocketClient::getConnectAll() const {
+        return getFlag(connectAllOpt);
     }
 
     ConfigPhysicalSocketClient::~ConfigPhysicalSocketClient() {

@@ -42,6 +42,7 @@
 #ifndef CORE_SOCKET_STREAM_SOCKETCLIENT_H
 #define CORE_SOCKET_STREAM_SOCKETCLIENT_H
 
+#include "Log.h"
 #include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/Socket.h"                      // IWYU pragma: export
@@ -61,6 +62,8 @@
 #include <memory>
 #include <optional>
 #include <type_traits> // IWYU pragma: export
+#include <utility>
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -109,12 +112,6 @@ namespace core::socket::stream {
             std::function<void(SocketConnection*)> onConnected;
             std::function<void(SocketConnection*)> onDisconnect;
         };
-
-        SocketClient(const std::shared_ptr<Config>& config, const std::shared_ptr<Context>& sharedContext)
-            : Super(config)
-            , logScope(makeLogScope(config->getInstanceName()))
-            , sharedContext(sharedContext) {
-        }
 
     public:
         SocketClient(const std::string& name,
@@ -184,113 +181,228 @@ namespace core::socket::stream {
         }
 
     private:
-        void realConnect(const FlowHandle& flow,
-                         const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
-                         unsigned int tries,
-                         double retryTimeoutScale) const {
-            flow->startFlow(
-                [config = this->config, sharedContext = this->sharedContext, log = this->log(), onStatus, tries, retryTimeoutScale, flow] {
-                    if (config->Instance::getParent() != nullptr || !config->Instance::getRequired()) {
-                        log.debug("Initiating connect");
+        struct Addresses {
+            FlowHandle flow;
+            std::function<void(const SocketAddress&, core::socket::State)> onStatus;
+            SocketAddress local;
+            std::vector<SocketAddress> remote;
+            std::vector<SocketAddress> failed;
+            bool all = false;
+            std::size_t requested = 0;
+            std::size_t connected = 0;
+            std::size_t pending = 0;
 
-                        if (core::SNodeC::state() == core::State::RUNNING || core::SNodeC::state() == core::State::INITIALIZED) {
-                            new SocketConnector(
-                                sharedContext->socketContextFactory,
-                                sharedContext->onConnect,
-                                sharedContext->onConnected,
-                                [config, sharedContext, log, onStatus, flow](SocketConnection* socketConnection) {
-                                    sharedContext->onDisconnect(socketConnection);
+            void finishIfIdle() const {
+                if (connected == 0 && pending == 0 && !flow->hasPendingRetry() && flow->reconnectTimer.empty()) {
+                    flow->terminateFlow();
+                }
+            }
 
-                                    if (flow->isTerminated()) {
-                                        return;
-                                    }
-                                    if (config->getReconnect() && flow->isReconnectEnabled() &&
-                                        core::eventLoopState() == core::State::RUNNING) {
-                                        double relativeReconnectTimeout = config->getReconnectTime();
+            bool active() const {
+                return !flow->isTerminated() && core::eventLoopState() == core::State::RUNNING;
+            }
+        };
 
-                                        log.trace("Reconnect in {} seconds", relativeReconnectTimeout);
-
-                                        flow->armReconnectTimer(relativeReconnectTimeout, [config, sharedContext, log, onStatus, flow]() {
-                                            if (!flow->isReconnectEnabled()) {
-                                                flow->cancelReconnectTimer();
-                                                return;
-                                            }
-                                            if (config->getReconnect()) {
-                                                if (flow->dispatchReconnect()) {
-                                                    SocketClient(config, sharedContext)
-                                                        .realConnect(flow, onStatus, 0, config->getRetryBase());
-                                                }
-                                            } else {
-                                                flow->cancelReconnectTimer();
-                                                log.trace("Reconnect disabled during wait");
-                                            }
-                                        });
-                                    } else if (core::eventLoopState() == core::State::RUNNING) {
-                                        flow->terminateFlow();
-                                    }
-                                },
-                                [flow](core::eventreceiver::ConnectEventReceiver* connectEventReceiver) {
-                                    flow->observeConnectEventReceiver(connectEventReceiver);
-                                },
-                                [config, sharedContext, log, onStatus, tries, retryTimeoutScale, flow](const SocketAddress& socketAddress,
-                                                                                                       core::socket::State state) {
-                                    const bool retryFlag = (state & core::socket::State::NO_RETRY) == 0;
-                                    state &= ~core::socket::State::NO_RETRY;
-                                    onStatus(socketAddress, state);
-
-                                    if (flow->isTerminated()) {
-                                        return;
-                                    }
-                                    if (retryFlag && config->getRetry() // Shall we potentially retry? In case are the ...
-                                        && flow->isRetryEnabled() &&
-                                        (config->getRetryTries() == 0 ||
-                                         tries < config->getRetryTries()) // ... limits not reached and has an ...
-                                        && (state == core::socket::State::ERROR ||
-                                            (state == core::socket::State::FATAL && config->getRetryOnFatal()))) { // error occurred?
-                                        double relativeRetryTimeout =
-                                            config->getRetryLimit() > 0
-                                                ? std::min<double>(config->getRetryTimeout() * retryTimeoutScale, config->getRetryLimit())
-                                                : config->getRetryTimeout() * retryTimeoutScale;
-                                        relativeRetryTimeout -=
-                                            utils::Random::getInRange(-config->getRetryJitter(), config->getRetryJitter()) *
-                                            relativeRetryTimeout / 100.;
-
-                                        log.trace("Retry connect in {} seconds", relativeRetryTimeout);
-
-                                        flow->armRetryTimer(
-                                            relativeRetryTimeout, [config, sharedContext, log, onStatus, tries, retryTimeoutScale, flow]() {
-                                                if (!flow->isRetryEnabled()) {
-                                                    flow->cancelRetryTimer();
-                                                    return;
-                                                }
-                                                if (config->getRetry()) {
-                                                    if (flow->dispatchRetry()) {
-                                                        SocketClient(config, sharedContext)
-                                                            .realConnect(
-                                                                flow, onStatus, tries + 1, retryTimeoutScale * config->getRetryBase());
-                                                    }
-                                                } else {
-                                                    flow->cancelRetryTimer();
-                                                    log.trace("Retry connect disabled during wait");
-                                                }
-                                            });
-                                    } else if (retryFlag && (state == core::socket::State::ERROR || state == core::socket::State::FATAL) &&
-                                               core::SNodeC::state() == core::State::RUNNING) {
-                                        flow->terminateFlow();
-                                    }
-                                },
-                                [sharedContext]() {
-                                    return sharedContext->allocateConnectionId();
-                                },
-                                config,
-                                [flow] {
-                                    return flow->isTerminated();
-                                });
-                        }
+        void realConnect(const std::shared_ptr<Addresses>& addresses, unsigned int tries, double retryTimeoutScale) const {
+            addresses->flow->startFlow([*this, addresses, tries, retryTimeoutScale] {
+                if (this->config->Instance::getParent() == nullptr && this->config->Instance::getRequired()) {
+                    log().critical("required");
+                } else if (addresses->active()) {
+                    log().debug("Initiating connect");
+                    if (this->config->getDisabled()) {
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                            << this->config->getInstanceName() << ": disabled";
+                        addresses->onStatus({}, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
                     } else {
-                        log.critical("required");
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                            << this->config->getInstanceName() << " Connect: starting";
+                        this->config->Local::getSocketAddress([*this, addresses, tries, retryTimeoutScale](
+                                                                  const std::vector<SocketAddress>& local, core::socket::State state) {
+                            if (addresses->active()) {
+                                if (state == core::socket::State::OK) {
+                                    addresses->local = local.front();
+                                    resolveRemote(addresses, tries, retryTimeoutScale);
+                                } else {
+                                    resolutionFailed(addresses, state, tries, retryTimeoutScale);
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        }
+
+        void resolveRemote(const std::shared_ptr<Addresses>& addresses, unsigned int tries, double retryTimeoutScale) const {
+            this->config->Remote::getSocketAddress(
+                [*this, addresses, tries, retryTimeoutScale](const std::vector<SocketAddress>& remote, core::socket::State state) {
+                    if (addresses->active()) {
+                        if (state == core::socket::State::OK) {
+                            addresses->remote = remote;
+                            addresses->requested = remote.size();
+                            addresses->all = this->config->getConnectAll();
+                            const std::size_t count = addresses->all ? remote.size() : 1;
+                            addresses->pending = count;
+                            for (std::size_t i = 0; i < count && addresses->active(); ++i) {
+                                connectAddress(addresses, i, tries, retryTimeoutScale);
+                            }
+                        } else {
+                            resolutionFailed(addresses, state, tries, retryTimeoutScale);
+                        }
                     }
                 });
+        }
+
+        void resolutionFailed(const std::shared_ptr<Addresses>& addresses,
+                              core::socket::State state,
+                              unsigned int tries,
+                              double retryTimeoutScale) const {
+            log().debug("connection attempt started");
+            log().error("{}", state.what());
+            log().debug("connection attempt failed");
+            addresses->onStatus({}, state);
+            if (addresses->active()) {
+                if (state == core::socket::State::ERROR || (state == core::socket::State::FATAL && this->config->getRetryOnFatal())) {
+                    retryConnect(addresses, 0, tries, retryTimeoutScale);
+                } else {
+                    addresses->flow->terminateFlow();
+                }
+            }
+        }
+
+        void
+        connectAddress(const std::shared_ptr<Addresses>& addresses, std::size_t index, unsigned int tries, double retryTimeoutScale) const {
+            auto connector = std::make_unique<SocketConnector>(
+                sharedContext->socketContextFactory,
+                sharedContext->onConnect,
+                sharedContext->onConnected,
+                [*this, addresses, index](SocketConnection* connection) {
+                    sharedContext->onDisconnect(connection);
+                    if (addresses->active()) {
+                        disconnected(addresses, index);
+                    }
+                },
+                [flow = addresses->flow](auto* receiver) {
+                    flow->observeConnectEventReceiver(receiver);
+                },
+                [*this, addresses, index, tries, retryTimeoutScale](const SocketAddress& address, core::socket::State state) {
+                    --addresses->pending;
+                    const bool allowRetry = (state & core::socket::State::NO_RETRY) == 0;
+                    state &= ~core::socket::State::NO_RETRY;
+                    if (state == core::socket::State::OK) {
+                        ++addresses->connected;
+                    }
+                    state.successfulCount = addresses->connected;
+                    state.requestedCount = addresses->requested;
+                    addresses->onStatus(address, state);
+                    if (allowRetry && addresses->active()) {
+                        if (state == core::socket::State::OK) {
+                            addresses->failed.clear();
+                        } else {
+                            failedAddress(addresses, index, state, tries, retryTimeoutScale);
+                        }
+                    }
+                },
+                [context = sharedContext] {
+                    return context->allocateConnectionId();
+                },
+                this->config,
+                [flow = addresses->flow] {
+                    return flow->isTerminated();
+                });
+            if (connector->init(addresses->local, addresses->remote[index])) {
+                connector.release();
+            }
+        }
+
+        void failedAddress(const std::shared_ptr<Addresses>& addresses,
+                           std::size_t index,
+                           const core::socket::State& state,
+                           unsigned int tries,
+                           double retryTimeoutScale) const {
+            const bool retryable =
+                state == core::socket::State::ERROR || (state == core::socket::State::FATAL && this->config->getRetryOnFatal());
+            if (addresses->all) {
+                if (retryable) {
+                    retryConnect(addresses, index, tries, retryTimeoutScale);
+                } else {
+                    addresses->finishIfIdle();
+                }
+            } else {
+                if (retryable) {
+                    addresses->failed.push_back(addresses->remote[index]);
+                }
+                if (++index < addresses->remote.size()) {
+                    ++addresses->pending;
+                    addresses->flow->startFlow([*this, addresses, index, tries, retryTimeoutScale] {
+                        if (addresses->active()) {
+                            snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                                << this->config->getInstanceName() << " using next SocketAddress: " << addresses->remote[index].toString();
+                            connectAddress(addresses, index, tries, retryTimeoutScale);
+                        }
+                    });
+                } else if (!addresses->failed.empty()) {
+                    addresses->remote = std::exchange(addresses->failed, {});
+                    retryConnect(addresses, 0, tries, retryTimeoutScale);
+                } else {
+                    addresses->finishIfIdle();
+                }
+            }
+        }
+
+        void
+        retryConnect(const std::shared_ptr<Addresses>& addresses, std::size_t index, unsigned int tries, double retryTimeoutScale) const {
+            const auto& config = this->config;
+            const auto& flow = addresses->flow;
+            if (config->getRetry() && flow->isRetryEnabled() && (config->getRetryTries() == 0 || tries < config->getRetryTries())) {
+                double relativeRetryTimeout = config->getRetryTimeout() * retryTimeoutScale;
+                if (const double limit = config->getRetryLimit(); limit > 0) {
+                    relativeRetryTimeout = std::min(relativeRetryTimeout, limit);
+                }
+                relativeRetryTimeout -=
+                    utils::Random::getInRange(-config->getRetryJitter(), config->getRetryJitter()) * relativeRetryTimeout / 100.;
+                log().trace("Retry connect in {} seconds", relativeRetryTimeout);
+                flow->armRetryTimer(relativeRetryTimeout, [*this, addresses, index, tries, retryTimeoutScale] {
+                    if (!this->config->getRetry()) {
+                        addresses->flow->cancelRetryTimer();
+                        log().trace("Retry connect disabled during wait");
+                    } else if (addresses->flow->dispatchRetry() && addresses->active()) {
+                        const double scale = retryTimeoutScale * this->config->getRetryBase();
+                        if (addresses->remote.empty()) {
+                            realConnect(addresses, tries + 1, scale);
+                        } else {
+                            ++addresses->pending;
+                            connectAddress(addresses, index, tries + 1, scale);
+                        }
+                    }
+                });
+            } else {
+                addresses->finishIfIdle();
+            }
+        }
+
+        void disconnected(const std::shared_ptr<Addresses>& addresses, std::size_t index) const {
+            const auto& flow = addresses->flow;
+            --addresses->connected;
+            if (this->config->getReconnect() && flow->isReconnectEnabled()) {
+                const double relativeReconnectTimeout = this->config->getReconnectTime();
+                log().trace("Reconnect in {} seconds", relativeReconnectTimeout);
+                flow->armReconnectTimer(relativeReconnectTimeout, [*this, addresses, index] {
+                    if (!this->config->getReconnect()) {
+                        addresses->flow->cancelReconnectTimer();
+                        log().trace("Reconnect disabled during wait");
+                    } else if (addresses->flow->dispatchReconnect() && addresses->active()) {
+                        if (addresses->all) {
+                            ++addresses->pending;
+                            connectAddress(addresses, index, 0, 1);
+                        } else {
+                            addresses->remote.clear();
+                            realConnect(addresses, 0, 1);
+                        }
+                    }
+                });
+            } else {
+                addresses->finishIfIdle();
+            }
         }
 
     public:
@@ -305,7 +417,10 @@ namespace core::socket::stream {
                          finished->getReconnectCount(),
                          finished->getId());
             });
-            realConnect(flow, onStatus, 0, 1);
+            auto addresses = std::make_shared<Addresses>();
+            addresses->flow = flow;
+            addresses->onStatus = onStatus;
+            realConnect(addresses, 0, 1);
             return flow;
         }
 

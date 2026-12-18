@@ -50,6 +50,9 @@
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 template class core::socket::Socket<net::in6::stream::legacy::config::ConfigSocketServer>;
+template class core::socket::stream::SocketAcceptor<net::in6::phy::stream::PhysicalSocketServer,
+                                                    net::in6::stream::legacy::config::ConfigSocketServer,
+                                                    core::socket::stream::legacy::SocketConnection>;
 template class core::socket::stream::legacy::SocketAcceptor<net::in6::phy::stream::PhysicalSocketServer,
                                                             net::in6::stream::legacy::config::ConfigSocketServer>;
 template class core::socket::stream::legacy::SocketConnection<net::in6::phy::stream::PhysicalSocketServer,

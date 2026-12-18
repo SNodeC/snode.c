@@ -334,6 +334,9 @@ namespace {
         client.connect({"multi.test", testPort}, [&](auto address, core::socket::State state) {
             reported.push_back(numericHost(&address.getSockAddr()));
             states.push_back(state);
+            if (timeout && states.size() == 1) {
+                result.expectTrue(state.what().ends_with("[" + std::to_string(ETIMEDOUT) + "]"), "first candidate timed out");
+            }
             if (stopping || attempts.size() == expected.size()) {
                 core::SNodeC::stop();
             }
@@ -341,10 +344,10 @@ namespace {
         core::SNodeC::start();
         result.expectTrue(attempts == expected, "only the expected addresses were attempted, in order");
         if (timeout) {
-            std::vector<int> expectedStates(expected.size() - 1, core::socket::State::ERROR);
+            std::vector<int> expectedStates(expected.size(), core::socket::State::ERROR);
             expectedStates.back() = core::socket::State::OK;
-            result.expectTrue(states == expectedStates && reported == std::vector<std::string>(expected.begin() + 1, expected.end()),
-                              "the timeout advances silently, subsequent attempts report their own status");
+            result.expectTrue(states == expectedStates && reported == expected,
+                              "the timeout and subsequent attempts report their own address in order");
         } else {
             result.expectTrue(reported == expected && states == std::vector<int>(expected.size(), core::socket::State::ERROR),
                               "each refusal reports its own address, through the final attempted candidate");
@@ -415,9 +418,18 @@ int main(int argc, char* argv[]) {
     char traceOption[] = "--log-level=6";
     char* arguments[] = {argv[0], clientName, socketSection, timeoutOption, traceOption, nullptr};
     const int clientArgc = mode == "timer-list4" ? 5 : 4;
-    core::SNodeC::init(mode.starts_with("server") || mode == "idle-channel" || mode == "ptr-burst" || mode == "addrconfig" ||
-                               mode == "tls-config-error" || mode == "mapped" || mode.ends_with("registration") || mode == "dns-timeout" ||
-                               mode == "resolution" || mode == "config-list"
+    char serverName[] = "policy-server";
+    char listenAll[] = "--listen-all";
+    char connectAll[] = "--connect-all";
+    if (mode == "server") {
+        arguments[1] = serverName;
+        arguments[3] = listenAll;
+    } else if (mode == "client-all") {
+        arguments[3] = connectAll;
+    }
+    core::SNodeC::init((mode.starts_with("server") && mode != "server") || mode == "idle-channel" || mode == "ptr-burst" ||
+                               mode == "addrconfig" || mode.starts_with("tls-") || mode == "mapped" || mode.ends_with("registration") ||
+                               mode == "dns-timeout" || mode == "resolution" || mode == "config-list"
                            ? 1
                            : clientArgc,
                        arguments);
@@ -628,14 +640,52 @@ int main(int argc, char* argv[]) {
                               decltype(statuses){{"::1", core::socket::State::ERROR}, {"::ffff:127.0.0.1", core::socket::State::OK}},
                           "IPv6 bind failure advances to the second listener address");
         close(blocker);
-    } else if (mode == "server" || mode == "server-stop") {
+    } else if (mode == "server-mixed") {
+        const int blocker = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in busy{};
+        busy.sin_family = AF_INET;
+        busy.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t length = sizeof(busy);
+        result.expectEqual(0, bind(blocker, reinterpret_cast<sockaddr*>(&busy), length), "reserve the last listener address");
+        result.expectEqual(0, listen(blocker, 1), "occupy the last listener address");
+        getsockname(blocker, reinterpret_cast<sockaddr*>(&busy), &length);
         net::in::stream::legacy::SocketServer<Factory> server("policy-server");
         server.getConfig()->Instance::forceUnrequired();
+        server.getConfig()->setListenAll(true);
+        server.getConfig()->setRetry(true)->setRetryTimeout(0.02)->setRetryTries(1);
+        std::vector<std::string> reports;
+        auto flow = server.listen({"multi.test", ntohs(busy.sin_port)}, [&](auto address, auto state) {
+            reports.push_back(numericHost(&address.getSockAddr()));
+            const bool blocked = reports.size() == 2;
+            result.expectTrue(state == (blocked ? core::socket::State::ERROR : core::socket::State::OK), "last address initially busy");
+            result.expectTrue(state.requestedCount == 2 && state.successfulCount == (reports.size() == 3 ? 2U : 1U),
+                              "last failure retains first listener");
+            if (blocked) {
+                close(blocker);
+            } else if (reports.size() == 3) {
+                core::SNodeC::stop();
+            }
+        });
+        core::SNodeC::start();
+        result.expectTrue(reports == std::vector<std::string>{"127.0.0.2", "127.0.0.1", "127.0.0.1"} && flow->getRetryCount() == 1,
+                          "only the failed listener is retried");
+    } else if (mode == "server" || mode == "server-stop" || mode == "server-first") {
+        net::in::stream::legacy::SocketServer<Factory> server("policy-server");
+        server.getConfig()->Instance::forceUnrequired();
+        if (mode == "server-stop") {
+            server.getConfig()->setListenAll(true);
+        }
         std::vector<std::string> bound;
         server.listen(net::in::SocketAddress("multi.test", 0), [&](const auto& address, core::socket::State state) {
             if (state == core::socket::State::OK) {
                 auto copy = address;
                 bound.push_back(numericHost(&copy.getSockAddr()));
+            }
+            result.expectTrue(state.successfulCount == bound.size() && state.requestedCount == 2, "per-listen counts");
+            if (mode == "server-first") {
+                core::EventReceiver::atNextTick([] {
+                    core::SNodeC::stop();
+                });
             }
             if (mode == "server-stop" || bound.size() == 2 || state == core::socket::State::FATAL) {
                 core::SNodeC::stop();
@@ -643,8 +693,75 @@ int main(int argc, char* argv[]) {
         });
         core::SNodeC::start();
         const std::vector<std::string> expected =
-            mode == "server-stop" ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"};
+            mode != "server" ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"};
         result.expectTrue(bound == expected, "listener visits the configured addresses until shutdown");
+    } else if (mode == "client-all" || mode == "client-mixed" || mode == "client-first" || mode == "client-recover") {
+        const int listener = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in bound{};
+        bound.sin_family = AF_INET;
+        socklen_t length = sizeof(bound);
+        result.expectEqual(0, bind(listener, reinterpret_cast<sockaddr*>(&bound), length), "bind both loopback addresses");
+        getsockname(listener, reinterpret_cast<sockaddr*>(&bound), &length);
+        testPort = ntohs(bound.sin_port);
+        result.expectEqual(0, listen(listener, 8), "listen on both addresses");
+        net::in::stream::legacy::SocketClient<Factory> client("policy-client");
+        client.getConfig()->Instance::forceUnrequired();
+        if (mode == "client-mixed") {
+            client.getConfig()->setConnectAll(true);
+            forcedFailures = 1;
+            injectedError = ECONNREFUSED;
+            client.getConfig()->setRetry(true)->setRetryTries(1)->setRetryTimeout(0.01);
+        }
+        int connections = 0;
+        if (mode == "client-recover") {
+            client.getConfig()->setConnectAll(true)->setReconnect(true)->setReconnectTime(0.01);
+            client.getConfig()->setRetry(true)->setRetryTries(1)->setRetryTimeout(0.01)->setRetryJitter(0);
+            client.setOnConnected([&](auto* connection) {
+                if (++connections <= 2) {
+                    connection->close();
+                } else if (connections == 4) {
+                    core::SNodeC::stop();
+                }
+            });
+            forcedFailures = 2;
+            injectedError = ECONNREFUSED;
+        }
+        std::size_t successes = 0;
+        auto flow = client.connect({"multi.test", testPort}, [&](const auto&, auto state) {
+            if (state == core::socket::State::OK) {
+                ++successes;
+            }
+            result.expectTrue(state.requestedCount == 2 && state.successfulCount <= 2 &&
+                                  (mode == "client-recover" || state.successfulCount == successes),
+                              "per-connect counts exclude retries");
+            if ((mode != "client-recover" && successes == 2) || mode == "client-first") {
+                core::EventReceiver::atNextTick([] {
+                    core::SNodeC::stop();
+                });
+            }
+        });
+        core::SNodeC::start();
+        result.expectEqual(mode == "client-first"     ? 1
+                           : mode == "client-recover" ? 4
+                                                      : 2,
+                           static_cast<int>(successes),
+                           "requested connections established");
+        std::vector<std::string> expected{"127.0.0.2"};
+        if (mode != "client-first") {
+            expected.emplace_back("127.0.0.1");
+        }
+        if (mode == "client-mixed") {
+            expected.emplace_back("127.0.0.2");
+        }
+        if (mode == "client-recover") {
+            result.expectTrue(flow->getRetryCount() == 2 && flow->getReconnectCount() == 2, "each address has its own retry and reconnect");
+            result.expectTrue(attempts.size() == 6 && std::count(attempts.begin(), attempts.end(), "127.0.0.2") == 3 &&
+                                  std::count(attempts.begin(), attempts.end(), "127.0.0.1") == 3,
+                              "both candidates recover");
+        } else {
+            result.expectTrue(attempts == expected, "only failed candidates are retried");
+        }
+        close(listener);
     } else if (mode == "mapped") {
         for (bool enabled : {false, true}) {
             auto client = std::make_shared<net::in6::stream::legacy::SocketClient<Factory>>(enabled ? "mapped-on" : "mapped-off");

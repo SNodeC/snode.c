@@ -83,12 +83,7 @@ namespace core::socket::stream::tls {
                 return false;
             });
 
-        SocketConnector(const SocketConnector& socketConnector);
-
-    private:
-        void useNextSocketAddress() override;
-
-        void init() final;
+        bool init(SocketAddress local, const SocketAddress& remote) final;
     };
 
 } // namespace core::socket::stream::tls

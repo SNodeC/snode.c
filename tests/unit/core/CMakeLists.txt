@@ -150,6 +150,7 @@ foreach(
           independent-server-retries
           independent-client-retries
           independent-client-reconnects
+          client-retry-progression
 )
     add_test(NAME EndpointLifetimeCountersTest-${scenario}
              COMMAND EndpointLifetimeCountersTest ${scenario}

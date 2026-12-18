@@ -727,6 +727,14 @@ foreach(
     client-tls
     dns-timeout
     tls-config-error
+    tls-dns-error
+    tls-transient
+    server-first
+    client-first
+    client-all
+    client-mixed
+    server-mixed
+    client-recover
     idle-channel
     ptr-burst
     addrconfig

@@ -42,6 +42,7 @@
 #ifndef CORE_SOCKET_STREAM_SOCKETSERVERNEW_H
 #define CORE_SOCKET_STREAM_SOCKETSERVERNEW_H
 
+#include "Log.h"
 #include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/Socket.h"                      // IWYU pragma: export
@@ -61,6 +62,7 @@
 #include <memory>
 #include <optional>
 #include <type_traits> // IWYU pragma: export
+#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -104,12 +106,6 @@ namespace core::socket::stream {
             std::function<void(SocketConnection*)> onConnected;
             std::function<void(SocketConnection*)> onDisconnect;
         };
-
-        SocketServer(const std::shared_ptr<Config>& config, const std::shared_ptr<Context>& sharedContext)
-            : Super(config)
-            , logScope(makeLogScope(config->getInstanceName()))
-            , sharedContext(sharedContext) {
-        }
 
     public:
         SocketServer(const std::string& name,
@@ -179,83 +175,132 @@ namespace core::socket::stream {
         }
 
     private:
+        using Status = std::function<void(const SocketAddress&, core::socket::State)>;
+
         void realListen(const FlowHandle& flow,
-                        const std::function<void(const SocketAddress&, core::socket::State)>& onStatus,
+                        const Status& onStatus,
                         unsigned int tries,
-                        double retryTimeoutScale) const {
-            flow->startFlow(
-                [config = this->config, sharedContext = this->sharedContext, log = this->log(), flow, onStatus, tries, retryTimeoutScale] {
-                    if (config->Instance::getParent() != nullptr || !config->Instance::getRequired()) {
-                        log.debug("Initiating listen");
-
-                        if (core::SNodeC::state() == core::State::RUNNING || core::SNodeC::state() == core::State::INITIALIZED) {
-                            new SocketAcceptor(
-                                sharedContext->socketContextFactory,
-                                sharedContext->onConnect,
-                                sharedContext->onConnected,
-                                sharedContext->onDisconnect,
-                                [flow](core::eventreceiver::AcceptEventReceiver* acceptEventReceiver) {
-                                    flow->observeAcceptEventReceiver(acceptEventReceiver);
-                                },
-                                [config, sharedContext, log, flow, onStatus, tries, retryTimeoutScale](const SocketAddress& socketAddress,
-                                                                                                       core::socket::State state) {
-                                    const bool retryFlag = (state & core::socket::State::NO_RETRY) == 0;
-                                    state &= ~core::socket::State::NO_RETRY;
-                                    onStatus(socketAddress, state);
-                                    if (flow->isTerminated()) {
-                                        return;
-                                    }
-
-                                    if (retryFlag && config->getRetry() // Shall we potentially retry? In case are the ...
-                                        && flow->isRetryEnabled() &&
-                                        (config->getRetryTries() == 0 ||
-                                         tries < config->getRetryTries()) // ... limits not reached and has an ...
-                                        && (state == core::socket::State::ERROR ||
-                                            (state == core::socket::State::FATAL && config->getRetryOnFatal()))) { // error occurred?
-                                        double relativeRetryTimeout =
-                                            config->getRetryLimit() > 0
-                                                ? std::min<double>(config->getRetryTimeout() * retryTimeoutScale, config->getRetryLimit())
-                                                : config->getRetryTimeout() * retryTimeoutScale;
-                                        relativeRetryTimeout -=
-                                            utils::Random::getInRange(-config->getRetryJitter(), config->getRetryJitter()) *
-                                            relativeRetryTimeout / 100.;
-
-                                        log.trace("Retry listen in {} seconds", relativeRetryTimeout);
-
-                                        flow->armRetryTimer(
-                                            relativeRetryTimeout, [config, sharedContext, log, flow, onStatus, tries, retryTimeoutScale]() {
-                                                if (!flow->isRetryEnabled()) {
-                                                    flow->cancelRetryTimer();
-                                                    return;
-                                                }
-                                                if (config->getRetry()) {
-                                                    if (flow->dispatchRetry()) {
-                                                        SocketServer(config, sharedContext)
-                                                            .realListen(
-                                                                flow, onStatus, tries + 1, retryTimeoutScale * config->getRetryBase());
-                                                    }
-                                                } else {
-                                                    flow->cancelRetryTimer();
-                                                    log.trace("Retry listen disabled during wait");
-                                                }
-                                            });
-                                    } else if (retryFlag && (state == core::socket::State::ERROR || state == core::socket::State::FATAL) &&
-                                               core::SNodeC::state() == core::State::RUNNING) {
+                        double retryTimeoutScale,
+                        const std::vector<SocketAddress>& retry = {},
+                        std::size_t requested = 0) const {
+            flow->startFlow([*this, flow, onStatus, tries, retryTimeoutScale, retry, requested] {
+                if (this->config->Instance::getParent() == nullptr && this->config->Instance::getRequired()) {
+                    log().critical("required");
+                } else if (core::SNodeC::state() == core::State::RUNNING) {
+                    log().debug("Initiating listen");
+                    if (this->config->getDisabled()) {
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                            << this->config->getInstanceName() << ": disabled";
+                        onStatus({}, core::socket::State(core::socket::State::DISABLED, __FILE__, __LINE__));
+                    } else if (retry.empty()) {
+                        snode::log::framework("core.socket", snode::log::Boundary::Connection).debug()
+                            << this->config->getInstanceName() << " Listen: starting";
+                        this->config->Local::getSocketAddress([*this, flow, onStatus, tries, retryTimeoutScale](
+                                                                  const std::vector<SocketAddress>& addresses, core::socket::State state) {
+                            if (!flow->isTerminated() && core::SNodeC::state() == core::State::RUNNING) {
+                                if (state == core::socket::State::OK) {
+                                    listenAddresses(flow, onStatus, tries, retryTimeoutScale, addresses, addresses.size());
+                                } else {
+                                    log().error("{}", state.what());
+                                    log().debug("listener start failed");
+                                    onStatus({}, state);
+                                    if (state == core::socket::State::ERROR || this->config->getRetryOnFatal()) {
+                                        retryListen(flow, onStatus, tries, retryTimeoutScale, {}, 0);
+                                    } else if (!flow->isTerminated()) {
                                         flow->terminateFlow();
                                     }
-                                },
-                                [sharedContext]() {
-                                    return sharedContext->allocateConnectionId();
-                                },
-                                config,
-                                [flow] {
-                                    return flow->isTerminated();
-                                });
-                        }
+                                }
+                            }
+                        });
                     } else {
-                        log.critical("required");
+                        listenAddresses(flow, onStatus, tries, retryTimeoutScale, retry, requested);
                     }
-                });
+                }
+            });
+        }
+
+        void listenAddresses(const FlowHandle& flow,
+                             const Status& onStatus,
+                             unsigned int tries,
+                             double retryTimeoutScale,
+                             const std::vector<SocketAddress>& addresses,
+                             std::size_t requested) const {
+            const bool all = this->config->getListenAll();
+            std::vector<SocketAddress> failed;
+            std::size_t successes = flow->acceptEventReceivers.size();
+            for (std::size_t i = 0;
+                 i < addresses.size() && (all || successes == 0) && !flow->isTerminated() && core::SNodeC::state() == core::State::RUNNING;
+                 ++i) {
+                if (i != 0) {
+                    snode::log::framework("core.socket", snode::log::Boundary::Connection).info()
+                        << this->config->getInstanceName() << ": Using next SocketAddress: " << addresses[i].toString();
+                }
+                auto acceptor = std::make_unique<SocketAcceptor>(
+                    sharedContext->socketContextFactory,
+                    sharedContext->onConnect,
+                    sharedContext->onConnected,
+                    sharedContext->onDisconnect,
+                    [flow](auto* receiver) {
+                        flow->observeAcceptEventReceiver(receiver);
+                    },
+                    [&](const SocketAddress& address, core::socket::State state) {
+                        if (state == core::socket::State::OK) {
+                            ++successes;
+                        } else if (state == core::socket::State::ERROR ||
+                                   (state == core::socket::State::FATAL && this->config->getRetryOnFatal())) {
+                            failed.push_back(addresses[i]);
+                        }
+                        state &= ~core::socket::State::NO_RETRY;
+                        state.successfulCount = successes;
+                        state.requestedCount = requested;
+                        onStatus(address, state);
+                    },
+                    [context = sharedContext] {
+                        return context->allocateConnectionId();
+                    },
+                    this->config,
+                    [flow] {
+                        return flow->isTerminated();
+                    });
+                if (acceptor->init(addresses[i])) {
+                    acceptor.release();
+                }
+            }
+            if ((all || successes == 0) && !failed.empty()) {
+                retryListen(flow, onStatus, tries, retryTimeoutScale, failed, requested);
+            } else if (successes == 0 && !flow->isTerminated() && core::SNodeC::state() == core::State::RUNNING) {
+                flow->terminateFlow();
+            }
+        }
+
+        void retryListen(const FlowHandle& flow,
+                         const Status& onStatus,
+                         unsigned int tries,
+                         double retryTimeoutScale,
+                         const std::vector<SocketAddress>& failed,
+                         std::size_t requested) const {
+            const auto& config = this->config;
+            if (!flow->isTerminated() && core::SNodeC::state() == core::State::RUNNING) {
+                if (config->getRetry() && flow->isRetryEnabled() && (config->getRetryTries() == 0 || tries < config->getRetryTries())) {
+                    double relativeRetryTimeout = config->getRetryTimeout() * retryTimeoutScale;
+                    if (const double limit = config->getRetryLimit(); limit > 0) {
+                        relativeRetryTimeout = std::min(relativeRetryTimeout, limit);
+                    }
+                    relativeRetryTimeout -=
+                        utils::Random::getInRange(-config->getRetryJitter(), config->getRetryJitter()) * relativeRetryTimeout / 100.;
+                    log().trace("Retry listen in {} seconds", relativeRetryTimeout);
+                    flow->armRetryTimer(relativeRetryTimeout, [*this, flow, onStatus, tries, retryTimeoutScale, failed, requested] {
+                        if (!this->config->getRetry()) {
+                            flow->cancelRetryTimer();
+                            log().trace("Retry listen disabled during wait");
+                        } else if (flow->dispatchRetry()) {
+                            realListen(flow, onStatus, tries + 1, retryTimeoutScale * this->config->getRetryBase(), failed, requested);
+                        }
+                    });
+                } else if (flow->acceptEventReceivers.empty()) {
+                    flow->terminateFlow();
+                }
+            }
         }
 
     public:

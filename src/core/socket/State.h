@@ -44,6 +44,7 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <cstddef>
 #include <string>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -85,6 +86,10 @@ namespace core::socket {
 
         std::string what() const;
         std::string where() const;
+
+        // Snapshot for the listen or connect call reporting this address.
+        std::size_t successfulCount = 0;
+        std::size_t requestedCount = 0;
 
     private:
         int state;

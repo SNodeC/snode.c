@@ -100,15 +100,21 @@ namespace core::socket {
     }
 
     State State::operator|(int state) {
-        return State(this->state | state, this->file, this->line, this->errnum, this->errstr);
+        State result(*this);
+        result |= state;
+        return result;
     }
 
     State State::operator&(int state) {
-        return State(this->state & state, this->file, this->line, this->errnum, this->errstr);
+        State result(*this);
+        result &= state;
+        return result;
     }
 
     State State::operator^(int state) {
-        return State(this->state ^ state, this->file, this->line, this->errnum, this->errstr);
+        State result(*this);
+        result ^= state;
+        return result;
     }
 
     std::string State::what() const {

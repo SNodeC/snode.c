@@ -48,8 +48,11 @@
 #include "log/Logger.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <openssl/ssl.h>
 #include <string>
+#include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

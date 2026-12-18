@@ -92,6 +92,9 @@ namespace net::in::stream::legacy {
 } // namespace net::in::stream::legacy
 
 extern template class core::socket::Socket<net::in::stream::legacy::config::ConfigSocketServer>;
+extern template class core::socket::stream::SocketAcceptor<net::in::phy::stream::PhysicalSocketServer,
+                                                           net::in::stream::legacy::config::ConfigSocketServer,
+                                                           core::socket::stream::legacy::SocketConnection>;
 extern template class core::socket::stream::legacy::SocketAcceptor<net::in::phy::stream::PhysicalSocketServer,
                                                                    net::in::stream::legacy::config::ConfigSocketServer>;
 extern template class core::socket::stream::legacy::SocketConnection<net::in::phy::stream::PhysicalSocketServer,

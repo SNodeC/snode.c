@@ -81,10 +81,7 @@ namespace core::socket::stream::legacy {
                 return false;
             });
 
-        SocketAcceptor(const SocketAcceptor& socketAcceptor);
-
-    private:
-        void useNextSocketAddress() override;
+        using Super::init;
     };
 
 } // namespace core::socket::stream::legacy

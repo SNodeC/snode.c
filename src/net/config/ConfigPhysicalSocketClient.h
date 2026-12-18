@@ -67,6 +67,9 @@ namespace net::config {
         ~ConfigPhysicalSocketClient() override;
 
     public:
+        ConfigPhysicalSocketClient* setConnectAll(bool enabled = true);
+        bool getConnectAll() const;
+
         ConfigPhysicalSocketClient* setReconnect(bool reconnect = true);
         bool getReconnect() const;
 
@@ -77,6 +80,7 @@ namespace net::config {
         utils::Timeval getConnectTimeout() const;
 
     private:
+        Option* connectAllOpt = nullptr;
         CLI::Option* reconnectOpt = nullptr;
         CLI::Option* reconnectTimeOpt = nullptr;
 

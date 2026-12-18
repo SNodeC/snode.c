@@ -86,14 +86,10 @@ namespace core::socket::stream::tls {
                 return false;
             });
 
-        SocketAcceptor(const SocketAcceptor& socketAcceptor);
+        bool init(SocketAddress local) final;
 
     private:
         static int clientHelloCallback(SSL* ssl, int* al, void* arg);
-
-        void useNextSocketAddress() override;
-
-        void init() final;
     };
 
 } // namespace core::socket::stream::tls

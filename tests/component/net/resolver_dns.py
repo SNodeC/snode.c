@@ -212,8 +212,9 @@ def main():
         subprocess.run([program, mode], env=env, check=True)
         if mode == "config-list":
             assert dns.queries["multi.test", 1] == 1, dns.queries
-        if mode == "tls-config-error":
-            assert not dns.queries, dns.queries
+        if mode in {"tls-config-error", "tls-transient", "tls-dns-error"}:
+            name = "missing.test" if mode == "tls-dns-error" else "mapped.test"
+            assert dns.queries[name, 1] > 0, dns.queries
         if mode == "retry":
             assert dns.queries["multi.test", 1] == 2, dns.queries
 

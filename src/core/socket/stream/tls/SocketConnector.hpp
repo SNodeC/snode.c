@@ -47,10 +47,13 @@
 #include "core/socket/stream/tls/ssl_utils.h"
 #include "log/Logger.h"
 
+#include <cerrno>
+#include <cstring>
 #include <memory>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <string>
+#include <utility>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

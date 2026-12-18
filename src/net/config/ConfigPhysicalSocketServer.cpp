@@ -53,6 +53,7 @@ namespace net::config {
 
     ConfigPhysicalSocketServer::ConfigPhysicalSocketServer(ConfigInstance* instance)
         : ConfigPhysicalSocket(instance, this) {
+        listenAllOpt = addFlag("--listen-all", "Listen on all resolved local addresses");
         backlogOpt = addOption( //
             "--backlog",
             "Listen backlog",
@@ -73,6 +74,15 @@ namespace net::config {
             "timeout",
             ACCEPT_TIMEOUT,
             CLI::NonNegativeNumber);
+    }
+
+    ConfigPhysicalSocketServer* ConfigPhysicalSocketServer::setListenAll(bool enabled) {
+        setDefaultValue(listenAllOpt, enabled ? "true" : "false");
+        return this;
+    }
+
+    bool ConfigPhysicalSocketServer::getListenAll() const {
+        return getFlag(listenAllOpt);
     }
 
     ConfigPhysicalSocketServer::~ConfigPhysicalSocketServer() {

@@ -47,10 +47,6 @@ namespace core::socket::stream {
     }
 
     bool ClientFlowController::dispatchReconnect() {
-        if (!reconnectTimer) {
-            return false;
-        }
-        reconnectTimer.reset();
         log().debug("reconnect dispatched");
         ++reconnectCount;
         onFlowReconnectCallback(this);
@@ -74,7 +70,13 @@ namespace core::socket::stream {
     void ClientFlowController::armReconnectTimer(double timeoutSeconds, const std::function<void()>& dispatcher) {
         if (reconnectEnabled) {
             log().debug("reconnect scheduled");
-            reconnectTimer = std::make_unique<core::timer::Timer>(core::timer::Timer::singleshotTimer(dispatcher, timeoutSeconds));
+            const auto timer = reconnectTimer.emplace(reconnectTimer.end());
+            *timer = core::timer::Timer::singleshotTimer(
+                [this, timer, dispatcher] {
+                    reconnectTimer.erase(timer);
+                    dispatcher();
+                },
+                timeoutSeconds);
         }
     }
 
@@ -92,11 +94,11 @@ namespace core::socket::stream {
     }
 
     void ClientFlowController::cancelReconnectTimer() {
-        if (reconnectTimer) {
+        for (auto& timer : reconnectTimer) {
             log().debug("reconnect cancelled");
-            reconnectTimer->cancel();
-            reconnectTimer.reset();
+            timer.cancel();
         }
+        reconnectTimer.clear();
     }
 
     template class FlowController<ClientFlowController>;

@@ -58,7 +58,6 @@ namespace core::socket::stream {
 #include <memory>
 #include <optional>
 #include <utility>
-#include <vector>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
@@ -89,11 +88,9 @@ namespace core::socket::stream {
                 return false;
             });
 
-        SocketConnector(const SocketConnector& socketConnector);
-
         ~SocketConnector() override;
 
-        virtual void init();
+        virtual bool init(SocketAddress local, const SocketAddress& remote);
 
         logger::BoundaryLogger log() const {
             // Round 6 backend-backed default semantic logger.
@@ -107,18 +104,6 @@ namespace core::socket::stream {
                                    logger::LogLevel threshold = logger::LogLevel::Trace,
                                    logger::BoundaryLogger::Clock clock = {}) const {
             return logScope.logger(std::move(sink), threshold, std::move(clock));
-        }
-
-    protected:
-        virtual void useNextSocketAddress() = 0;
-
-        std::shared_ptr<SocketConnector> holdForLookup() {
-            observed();
-            return std::shared_ptr<SocketConnector>(this, [alive = std::weak_ptr(resolvingPeer)](SocketConnector* requester) {
-                if (!alive.expired()) {
-                    requester->unObserved();
-                }
-            });
         }
 
     private:
@@ -141,8 +126,7 @@ namespace core::socket::stream {
 
     private:
         PhysicalClientSocket physicalClientSocket;
-        std::shared_ptr<const std::vector<SocketAddress>> remoteAddresses;
-        std::size_t addressIndex = 0;
+        SocketAddress remoteAddress;
 
     protected:
         std::function<void(SocketConnection*)> onConnect;

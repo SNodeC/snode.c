@@ -178,11 +178,12 @@ namespace core::socket::stream {
     }
 
     template <typename ConcreteFlowController>
+    bool FlowController<ConcreteFlowController>::hasPendingRetry() const {
+        return !retryTimer.empty();
+    }
+
+    template <typename ConcreteFlowController>
     bool FlowController<ConcreteFlowController>::dispatchRetry() {
-        if (!retryTimer) {
-            return false;
-        }
-        retryTimer.reset();
         log().debug("retry dispatched");
         ++retryCount;
         onFlowRetryCallback(dynamic_cast<ConcreteFlowController*>(this));
@@ -193,17 +194,23 @@ namespace core::socket::stream {
     void FlowController<ConcreteFlowController>::armRetryTimer(double timeoutSeconds, const std::function<void()>& dispatcher) {
         if (retryEnabled) {
             log().debug("retry scheduled");
-            retryTimer = std::make_unique<core::timer::Timer>(core::timer::Timer::singleshotTimer(dispatcher, timeoutSeconds));
+            const auto timer = retryTimer.emplace(retryTimer.end());
+            *timer = core::timer::Timer::singleshotTimer(
+                [this, timer, dispatcher] {
+                    retryTimer.erase(timer);
+                    dispatcher();
+                },
+                timeoutSeconds);
         }
     }
 
     template <typename ConcreteFlowController>
     void FlowController<ConcreteFlowController>::cancelRetryTimer() {
-        if (retryTimer) {
+        for (auto& timer : retryTimer) {
             log().debug("retry cancelled");
-            retryTimer->cancel();
-            retryTimer.reset();
+            timer.cancel();
         }
+        retryTimer.clear();
     }
 
     template <typename ConcreteFlowController>
