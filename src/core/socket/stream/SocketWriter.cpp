@@ -181,7 +181,7 @@ namespace core::socket::stream {
             log().warn("Send while shutdown in progress: ignoring");
         } else if (!isEnabled()) {
             log().warn("Send while not enabled");
-        } else if (chunkLen == 0 || queuedBytes() != 0 || writeActivationBlocked || !isSuspended() || resume()) {
+        } else if (!registrationFailed() && (chunkLen == 0 || queuedBytes() != 0 || writeActivationBlocked || !isSuspended() || resume())) {
             if (chunkLen != 0) {
                 const std::size_t queued = queuedBytes();
                 if (writePuffer.size() != queued && chunkLen > writePuffer.capacity() - writePuffer.size()) {

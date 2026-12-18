@@ -7,6 +7,7 @@
 #include "core/eventreceiver/WriteEventReceiver.h"
 #include "core/pipe/Pipe.h"
 #include "support/TestResult.h"
+#include "utils/Timeval.h"
 
 #include EXPECTED_MUX_HEADER
 
@@ -39,6 +40,7 @@ namespace {
         using ReadEventReceiver::disable;
         using ReadEventReceiver::enable;
         using ReadEventReceiver::resume;
+        using ReadEventReceiver::setTimeout;
         using ReadEventReceiver::suspend;
         int reads = 0;
 
@@ -223,7 +225,24 @@ int main(int, char** argv) {
         reader.suspend();
         pipe.closeRead();
         result.expectTrue(!reader.resume() && errno == EBADF, "failed epoll rearm returns the descriptor error");
-        result.expectTrue(!reader.isEnabled(), "failed epoll rearm retires the receiver");
+        result.expectTrue(reader.isEnabled(), "resume returns before error handling retires the receiver");
+        reader.setTimeout(1);
+        publisher.checkTimedOutEvents(utils::Timeval::currentTime() + 2);
+        result.expectTrue(reader.isEnabled(), "a due timeout cannot consume the pending registration error");
+        core::SNodeC::tick(0);
+        result.expectTrue(!reader.isEnabled(), "the next tick retires the receiver");
+        core::pipe::Pipe replacement;
+        result.expectTrue(reader.enable(replacement.getReadFd()), "released receiver can register again");
+        reader.suspend();
+        replacement.closeRead();
+        result.expectTrue(!reader.resume(), "second registration fails to resume");
+        reader.disable();
+        publisher.releaseDisabledEvents({});
+        core::pipe::Pipe live;
+        result.expectTrue(reader.enable(live.getReadFd()), "receiver registers a fresh descriptor before error delivery");
+        core::SNodeC::tick(0);
+        result.expectTrue(reader.isEnabled(), "stale error cannot retire a new registration");
+        reader.disable();
         publisher.releaseDisabledEvents({});
         result.expectEqual(before, publisher.getObservedEventReceiverCount(), "failed resume leaves no logical interest");
     }

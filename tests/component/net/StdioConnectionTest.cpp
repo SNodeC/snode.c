@@ -149,6 +149,12 @@ namespace {
             } else if (mode == "resume" || mode == "handover") {
                 failResume = mode == "resume";
                 const bool accepted = sendToPeer("abc");
+                result.expectEqual(0, writeError, "send returns before onWriteError runs");
+                result.expectEqual(0, disconnected, "send returns before disconnection");
+                if (mode == "resume") {
+                    result.expectTrue(static_cast<Connection*>(getSocketConnection())->isActive(), "send returns before hard close");
+                    result.expectTrue(!sendToPeer("second"), "a pending registration error rejects another send");
+                }
                 result.expectTrue(accepted == (mode == "handover"), "write acceptance follows registration");
                 result.expectEqual(mode == "resume" ? 0 : 3, static_cast<int>(getTotalQueued()), "rejected bytes are never queued");
             } else if (initiator) {
@@ -305,9 +311,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    if (mode != "resume") {
-        result.expectEqual(0, writeError, "no write error until loop dispatch");
-    }
+    result.expectEqual(0, writeError, "no write error until loop dispatch");
     const auto started = std::chrono::steady_clock::now();
     result.expectEqual(0, core::SNodeC::start(), "normal loop result, including EPIPE");
     const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();

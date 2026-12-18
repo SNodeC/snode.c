@@ -51,6 +51,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <memory>
 #include <tuple>
 #include <utility>
 
@@ -125,14 +126,19 @@ namespace core {
     }
 
     bool DescriptorEventPublisher::resume(DescriptorEventReceiver* descriptorEventReceiver) {
-        const bool resumed = !isActive(descriptorEventReceiver) || muxOn(descriptorEventReceiver);
-        if (!resumed) {
-            const int error = errno != 0 ? errno : EIO;
-            errno = error;
-            const utils::PreserveErrno preserveErrno;
-            muxOff(descriptorEventReceiver);
-            descriptorEventReceiver->log().sysError(logger::LogLevel::Error, error, "{} descriptor registration failed", getName());
-            descriptorEventReceiver->errorEvent(*descriptorEventReceiver, error);
+        bool resumed = false;
+        if (descriptorEventReceiver->registrationError) {
+            errno = *descriptorEventReceiver->registrationError;
+        } else {
+            resumed = !isActive(descriptorEventReceiver) || muxOn(descriptorEventReceiver);
+            if (!resumed) {
+                const int error = errno != 0 ? errno : EIO;
+                errno = error;
+                const utils::PreserveErrno preserveErrno;
+                muxOff(descriptorEventReceiver);
+                descriptorEventReceiver->log().sysError(logger::LogLevel::Error, error, "{} descriptor registration failed", getName());
+                descriptorEventReceiver->deferRegistrationError(error);
+            }
         }
 
         return resumed;

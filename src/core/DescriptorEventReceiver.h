@@ -54,6 +54,7 @@ namespace core {
 
 #include "utils/Timeval.h"
 
+#include <memory>
 #include <string>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -111,6 +112,7 @@ namespace core {
 
     protected:
         bool enable(int fd);
+        bool registrationFailed() const;
         void disable();
 
         void suspend();
@@ -133,6 +135,8 @@ namespace core {
         void setEnabled(const utils::Timeval& currentTime);
         void setDisabled();
 
+        void deferRegistrationError(int error);
+
         virtual void dispatchEvent() = 0;
         virtual void timeoutEvent() = 0;
         virtual void signalEvent(int signum) = 0;
@@ -143,6 +147,7 @@ namespace core {
         DescriptorEventPublisher& descriptorEventPublisher;
         logger::LogScopeOwner logScope;
 
+        std::shared_ptr<const int> registrationError;
         int observedFd = -1;
 
         bool enabled = false;

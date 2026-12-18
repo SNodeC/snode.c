@@ -90,7 +90,7 @@ namespace core::pipe {
 
     bool PipeSource::send(const char* chunk, std::size_t chunkLen) {
         const std::size_t queuedBytes = getQueuedBytes();
-        bool accepted = !closeWhenDrained && WriteEventReceiver::isEnabled() && queuedBytes <= maxQueuedBytes &&
+        bool accepted = !registrationFailed() && !closeWhenDrained && WriteEventReceiver::isEnabled() && queuedBytes <= maxQueuedBytes &&
                         chunkLen <= maxQueuedBytes - queuedBytes;
         if (accepted && chunkLen != 0) {
             accepted = !WriteEventReceiver::isSuspended() || WriteEventReceiver::resume();

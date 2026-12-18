@@ -117,6 +117,10 @@ namespace core {
         return suspended;
     }
 
+    bool DescriptorEventReceiver::registrationFailed() const {
+        return registrationError != nullptr;
+    }
+
     bool DescriptorEventReceiver::enable(int fd) {
         bool registered = false;
         // A disabled receiver keeps its original fd until the publisher releases it.
@@ -142,6 +146,7 @@ namespace core {
 
     void DescriptorEventReceiver::disable() {
         if (enabled) {
+            registrationError.reset();
             enabled = false;
             descriptorEventPublisher.disable(this);
             log().trace("{} descriptor disabled", descriptorEventPublisher.getName());
@@ -165,7 +170,7 @@ namespace core {
 
     bool DescriptorEventReceiver::resume() {
         bool resumed = enabled;
-        if (enabled && suspended) {
+        if (enabled && (suspended || registrationFailed())) {
             resumed = descriptorEventPublisher.resume(this);
             if (resumed) {
                 suspended = false;
@@ -178,6 +183,16 @@ namespace core {
         }
 
         return resumed;
+    }
+
+    void DescriptorEventReceiver::deferRegistrationError(int error) {
+        registrationError = std::make_shared<const int>(error);
+        atNextTick(
+            registrationError,
+            [this, error] {
+                errorEvent(*this, error);
+            },
+            DuringStopping::Run);
     }
 
     void DescriptorEventReceiver::errorEvent(const DescriptorEventReceiver&, int) {
@@ -195,7 +210,7 @@ namespace core {
     }
 
     utils::Timeval DescriptorEventReceiver::getTimeout(const utils::Timeval& currentTime) const {
-        return enabled && maxInactivity > 0 ? maxInactivity - (currentTime - lastTriggered) : TIMEOUT::MAX;
+        return enabled && !registrationError && maxInactivity > 0 ? maxInactivity - (currentTime - lastTriggered) : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::checkTimeout(const utils::Timeval& currentTime) {
@@ -205,7 +220,7 @@ namespace core {
     }
 
     void DescriptorEventReceiver::onEvent(const utils::Timeval& currentTime) {
-        if (enabled) {
+        if (enabled && !registrationError) {
             ++eventCounter;
             if (readinessIsActivity()) {
                 triggered(currentTime);
