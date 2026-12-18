@@ -623,11 +623,16 @@ int main() {
 
     {
         const web::http::ParserLimits defaults;
-        testResult.expectEqual(std::size_t{0}, defaults.maximumStartLineBytes, "HTTP start-line size is unlimited by default");
+        testResult.expectEqual(std::size_t{8192}, defaults.maximumStartLineBytes, "HTTP start-line size default");
         testResult.expectEqual(std::size_t{8192}, defaults.maximumHeaderLineBytes, "HTTP header-line default remains 8192 bytes");
-        testResult.expectEqual(std::size_t{0}, defaults.maximumHeaderBytes, "HTTP header section is unlimited by default");
-        testResult.expectEqual(std::size_t{0}, defaults.maximumHeaderFields, "HTTP header field count is unlimited by default");
-        testResult.expectEqual(std::size_t{0}, defaults.maximumBodyBytes, "HTTP body size is unlimited by default");
+        testResult.expectEqual(std::size_t{65536}, defaults.maximumHeaderBytes, "HTTP header section default");
+        testResult.expectEqual(std::size_t{100}, defaults.maximumHeaderFields, "HTTP header field count default");
+        testResult.expectEqual(std::size_t{8388608}, defaults.maximumBodyBytes, "HTTP body size default");
+        const std::string longRequest = "GET /" + std::string(8192, 'x') + " HTTP/1.1\r\nHost: x\r\n\r\n";
+        testResult.expectEqual(431, parseRequestMessage(longRequest, defaults).errorCode, "default start line is bounded");
+        web::http::ParserLimits unlimited;
+        unlimited.maximumStartLineBytes = 0;
+        testResult.expectTrue(parseRequestMessage(longRequest, unlimited).parsed, "explicit zero removes the start-line limit");
 
         web::http::ParserLimits limits;
         limits.maximumStartLineBytes = 16;

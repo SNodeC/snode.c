@@ -17,11 +17,11 @@
 namespace web::http {
 
     struct ParserLimits {
-        static constexpr std::size_t DEFAULT_MAXIMUM_START_LINE_BYTES = 0;
+        static constexpr std::size_t DEFAULT_MAXIMUM_START_LINE_BYTES = 8192;
         static constexpr std::size_t DEFAULT_MAXIMUM_HEADER_LINE_BYTES = 8192;
-        static constexpr std::size_t DEFAULT_MAXIMUM_HEADER_BYTES = 0;
-        static constexpr std::size_t DEFAULT_MAXIMUM_HEADER_FIELDS = 0;
-        static constexpr std::size_t DEFAULT_MAXIMUM_BODY_BYTES = 0;
+        static constexpr std::size_t DEFAULT_MAXIMUM_HEADER_BYTES = 64 * 1024;
+        static constexpr std::size_t DEFAULT_MAXIMUM_HEADER_FIELDS = 100;
+        static constexpr std::size_t DEFAULT_MAXIMUM_BODY_BYTES = 8 * 1024 * 1024;
 
         std::size_t maximumStartLineBytes = DEFAULT_MAXIMUM_START_LINE_BYTES;
         std::size_t maximumHeaderLineBytes = DEFAULT_MAXIMUM_HEADER_LINE_BYTES; // Header, trailer and chunk-size lines, including CRLF.

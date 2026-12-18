@@ -24,11 +24,11 @@ int main() {
         web::http::ConfigHttpParser* parserConfig = clientConfig.getParserConfig();
 
         testResult.expectTrue(parserConfig != nullptr, "HTTP client owns the shared parser configuration section");
-        testResult.expectEqual(std::size_t{0}, parserConfig->getMaximumStartLineBytes(), "start-line default is unlimited");
+        testResult.expectEqual(std::size_t{8192}, parserConfig->getMaximumStartLineBytes(), "start-line default");
         testResult.expectEqual(std::size_t{8192}, parserConfig->getMaximumHeaderLineBytes(), "header-line default remains 8192");
-        testResult.expectEqual(std::size_t{0}, parserConfig->getMaximumHeaderBytes(), "header-section default is unlimited");
-        testResult.expectEqual(std::size_t{0}, parserConfig->getMaximumHeaderFields(), "header-field default is unlimited");
-        testResult.expectEqual(std::size_t{0}, parserConfig->getMaximumBodyBytes(), "body default is unlimited");
+        testResult.expectEqual(std::size_t{65536}, parserConfig->getMaximumHeaderBytes(), "header-section default");
+        testResult.expectEqual(std::size_t{100}, parserConfig->getMaximumHeaderFields(), "header-field default");
+        testResult.expectEqual(std::size_t{8388608}, parserConfig->getMaximumBodyBytes(), "body default");
 
         parserConfig->setMaximumStartLineBytes(101)
             ->setMaximumHeaderLineBytes(102)
