@@ -97,6 +97,10 @@ namespace core::socket::stream {
         return totalQueued - totalSent;
     }
 
+    utils::Timeval SocketWriter::getTimeout(const utils::Timeval& currentTime) const {
+        return queuedBytes() == 0 && !shutdownInProgress ? TIMEOUT::MAX : WriteEventReceiver::getTimeout(currentTime);
+    }
+
     void SocketWriter::writeEvent() {
         if (writeActivationBlocked) {
             if (isEnabled() && !isSuspended()) {
@@ -128,6 +132,7 @@ namespace core::socket::stream {
 
             if (retWrite > 0) {
                 totalSent += static_cast<std::size_t>(retWrite);
+                onWritten(utils::Timeval::currentTime());
                 const std::size_t remaining = queuedBytes();
                 if (writePuffer.capacity() - remaining > remaining) {
                     writePuffer.erase(writePuffer.begin(), writePuffer.end() - static_cast<std::ptrdiff_t>(remaining));
@@ -176,7 +181,7 @@ namespace core::socket::stream {
             log().warn("Send while shutdown in progress: ignoring");
         } else if (!isEnabled()) {
             log().warn("Send while not enabled");
-        } else {
+        } else if (chunkLen == 0 || queuedBytes() != 0 || writeActivationBlocked || !isSuspended() || resume()) {
             if (chunkLen != 0) {
                 const std::size_t queued = queuedBytes();
                 if (writePuffer.size() != queued && chunkLen > writePuffer.capacity() - writePuffer.size()) {
@@ -184,8 +189,8 @@ namespace core::socket::stream {
                 }
                 writePuffer.insert(writePuffer.end(), chunk, chunk + chunkLen);
                 totalQueued += chunkLen;
-                if (queued == 0 && !writeActivationBlocked) {
-                    resume();
+                if (queued == 0) {
+                    triggered(utils::Timeval::currentTime());
                 }
                 suspendSourceAtHighWatermark();
             }
@@ -266,8 +271,7 @@ namespace core::socket::stream {
 
     void SocketWriter::unblockWriteActivation() {
         writeActivationBlocked = false;
-        if (isEnabled() && queuedBytes() != 0) {
-            resume();
+        if (isEnabled() && queuedBytes() != 0 && (!isSuspended() || resume())) {
             span();
         }
     }

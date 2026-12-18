@@ -288,6 +288,10 @@ namespace core::socket::stream::tls {
         }
     }
 
+    void TLSShutdown::errorEvent(const core::DescriptorEventReceiver&, int errnum) {
+        finishError(SSL_ERROR_SYSCALL, errnum);
+    }
+
     void TLSShutdown::readEvent() {
         if (completed) {
             return;

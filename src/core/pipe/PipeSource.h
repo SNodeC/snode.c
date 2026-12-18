@@ -100,6 +100,7 @@ namespace core::pipe {
 
         void destruct() final;
         void writeEvent() override;
+        void errorEvent(const core::DescriptorEventReceiver&, int errnum) override;
         void unobservedEvent() override;
         void shutdownEvent(const core::ShutdownContext& context) override;
         void closeDescriptor() noexcept;

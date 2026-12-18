@@ -76,7 +76,7 @@ namespace core::multiplexer::select {
     private:
         bool muxAdd(core::DescriptorEventReceiver* eventReceiver) override;
         void muxDel(int fd) override;
-        void muxOn(core::DescriptorEventReceiver* eventReceiver) override;
+        bool muxOn(core::DescriptorEventReceiver* eventReceiver) override;
         void muxOff(core::DescriptorEventReceiver* eventReceiver) override;
 
         void spanActiveEvents() override;

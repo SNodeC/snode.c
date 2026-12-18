@@ -805,9 +805,22 @@ add_executable(StdioConnectionTest StdioConnectionTest.cpp)
 target_link_libraries(
     StdioConnectionTest
     PRIVATE snodec-test-support snodec::core-socket-stream-stdio
-            snodec::net-stdio-phy-stream
+            snodec::net-stdio-phy-stream ${CMAKE_DL_LIBS}
 )
-foreach(mode IN ITEMS pipes duplex epipe timeout terminate)
+set(stdio_modes
+    pipes
+    duplex
+    epipe
+    timeout
+    terminate
+    receive
+    transmit
+    blocked
+)
+if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
+    list(APPEND stdio_modes resume handover)
+endif()
+foreach(mode IN LISTS stdio_modes)
     add_test(NAME StdioConnection-${mode} COMMAND StdioConnectionTest ${mode})
     set_tests_properties(
         StdioConnection-${mode} PROPERTIES TIMEOUT 5 LABELS

@@ -77,8 +77,9 @@ namespace core::multiplexer::poll {
         pollFds.muxDel(fd, events);
     }
 
-    void DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
+    bool DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
         pollFds.muxOn(eventReceiver, events);
+        return true;
     }
 
     void DescriptorEventPublisher::muxOff(core::DescriptorEventReceiver* eventReceiver) {

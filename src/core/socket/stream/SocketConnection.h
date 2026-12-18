@@ -45,6 +45,7 @@
 #include "log/LogScopeOwner.h"
 
 namespace core {
+    class DescriptorEventReceiver;
 
     struct ShutdownContext;
 
@@ -259,6 +260,8 @@ namespace core::socket::stream {
         void doWriteShutdown(const std::function<void()>& onShutdown) override;
 
         void onDrain() override;
+        void onWritten(const utils::Timeval& currentTime) final;
+        void errorEvent(const core::DescriptorEventReceiver& receiver, int errnum) final;
         void onWriteError(int errnum);
         void onReadError(int errnum);
         void onReadReleased() final;

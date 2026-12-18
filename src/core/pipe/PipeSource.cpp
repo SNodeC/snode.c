@@ -90,27 +90,20 @@ namespace core::pipe {
 
     bool PipeSource::send(const char* chunk, std::size_t chunkLen) {
         const std::size_t queuedBytes = getQueuedBytes();
-        if (closeWhenDrained || !WriteEventReceiver::isEnabled() || queuedBytes > maxQueuedBytes ||
-            chunkLen > maxQueuedBytes - queuedBytes) {
-            return false;
+        bool accepted = !closeWhenDrained && WriteEventReceiver::isEnabled() && queuedBytes <= maxQueuedBytes &&
+                        chunkLen <= maxQueuedBytes - queuedBytes;
+        if (accepted && chunkLen != 0) {
+            accepted = !WriteEventReceiver::isSuspended() || WriteEventReceiver::resume();
+            if (accepted) {
+                if (writeOffset > 0 && writeOffset >= writeBuffer.size() / 2) {
+                    writeBuffer.erase(writeBuffer.begin(), writeBuffer.begin() + static_cast<std::ptrdiff_t>(writeOffset));
+                    writeOffset = 0;
+                }
+                writeBuffer.insert(writeBuffer.end(), chunk, chunk + chunkLen);
+            }
         }
 
-        if (chunkLen == 0) {
-            return true;
-        }
-
-        if (writeOffset > 0 && (writeOffset == writeBuffer.size() || writeOffset >= writeBuffer.size() / 2)) {
-            writeBuffer.erase(writeBuffer.begin(), writeBuffer.begin() + static_cast<std::ptrdiff_t>(writeOffset));
-            writeOffset = 0;
-        }
-
-        writeBuffer.insert(writeBuffer.end(), chunk, chunk + chunkLen);
-
-        if (chunkLen > 0 && WriteEventReceiver::isSuspended()) {
-            WriteEventReceiver::resume();
-        }
-
-        return true;
+        return accepted;
     }
 
     bool PipeSource::send(const std::string& data) {
@@ -154,12 +147,7 @@ namespace core::pipe {
             } else if (errno == EINTR) {
                 continue;
             } else {
-                const int errnum = errno;
-                WriteEventReceiver::disable();
-
-                if (onError) {
-                    onError(errnum);
-                }
+                errorEvent(*this, errno);
                 return;
             }
         }
@@ -172,6 +160,13 @@ namespace core::pipe {
             } else {
                 WriteEventReceiver::suspend();
             }
+        }
+    }
+
+    void PipeSource::errorEvent(const core::DescriptorEventReceiver&, int errnum) {
+        WriteEventReceiver::disable();
+        if (onError) {
+            onError(errnum);
         }
     }
 

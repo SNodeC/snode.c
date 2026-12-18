@@ -45,6 +45,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "log/Logger.h"
+#include "utils/PreserveErrno.h"
 #include "utils/Timeval.h"
 
 #include <algorithm>
@@ -122,10 +124,24 @@ namespace core {
         }
     }
 
-    void DescriptorEventPublisher::resume(DescriptorEventReceiver* descriptorEventReceiver) {
-        if (isActive(descriptorEventReceiver)) {
-            muxOn(descriptorEventReceiver);
+    bool DescriptorEventPublisher::resume(DescriptorEventReceiver* descriptorEventReceiver) {
+        const bool resumed = !isActive(descriptorEventReceiver) || muxOn(descriptorEventReceiver);
+        if (!resumed) {
+            const int error = errno != 0 ? errno : EIO;
+            errno = error;
+            const utils::PreserveErrno preserveErrno;
+            muxOff(descriptorEventReceiver);
+            descriptorEventReceiver->log().sysError(logger::LogLevel::Error, error, "{} descriptor registration failed", getName());
+            descriptorEventReceiver->errorEvent(*descriptorEventReceiver, error);
         }
+
+        return resumed;
+    }
+
+    bool DescriptorEventPublisher::isObserved(const DescriptorEventReceiver* descriptorEventReceiver) const {
+        const auto it = observedEventReceiverLists.find(descriptorEventReceiver->getRegisteredFd());
+        return it != observedEventReceiverLists.end() &&
+               std::find(it->second.begin(), it->second.end(), descriptorEventReceiver) != it->second.end();
     }
 
     bool DescriptorEventPublisher::isActive(const DescriptorEventReceiver* descriptorEventReceiver) const {
@@ -148,6 +164,7 @@ namespace core {
 
         for (auto& [dirtyDescriptEventReceiverList, disabledDescriptorEventReceivers] : pending) {
             for (DescriptorEventReceiver* disabledDescriptorEventReceiver : disabledDescriptorEventReceivers) {
+                const bool wasFront = dirtyDescriptEventReceiverList->front() == disabledDescriptorEventReceiver;
                 dirtyDescriptEventReceiverList->remove(disabledDescriptorEventReceiver);
 
                 if (dirtyDescriptEventReceiverList->empty()) {
@@ -155,12 +172,12 @@ namespace core {
 
                     muxDel(fd);
                     observedEventReceiverLists.erase(fd);
-                } else {
+                } else if (wasFront) {
                     DescriptorEventReceiver* activeDescriptorEventReceiver = dirtyDescriptEventReceiverList->front();
-
-                    activeDescriptorEventReceiver->triggered(currentTime);
-                    if (!activeDescriptorEventReceiver->isSuspended()) {
-                        muxOn(activeDescriptorEventReceiver);
+                    if (activeDescriptorEventReceiver->isEnabled() && !activeDescriptorEventReceiver->isSuspended()) {
+                        if (resume(activeDescriptorEventReceiver) && activeDescriptorEventReceiver->readinessIsActivity()) {
+                            activeDescriptorEventReceiver->triggered(currentTime);
+                        }
                     } else {
                         muxOff(activeDescriptorEventReceiver);
                     }
@@ -213,7 +230,9 @@ namespace core {
     void DescriptorEventPublisher::disable() {
         for (auto& [fd, eventReceivers] : observedEventReceiverLists) {
             for (DescriptorEventReceiver* eventReceiver : eventReceivers) {
-                eventReceiver->disable();
+                if (eventReceiver->isEnabled()) {
+                    eventReceiver->disable();
+                }
             }
         }
     }

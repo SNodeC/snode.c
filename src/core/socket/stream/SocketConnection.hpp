@@ -170,12 +170,18 @@ namespace core::socket::stream {
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     bool SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::activate(std::function<void(int)> onFailure) {
         bool active = false;
+        const bool observed = SocketReader::getRegisteredFd() >= 0 || SocketWriter::getRegisteredFd() >= 0;
         bool prepared = true;
         if constexpr (requires { physicalSocket.prepare(); }) {
-            prepared = physicalSocket.prepare();
+            prepared = !observed && physicalSocket.prepare();
         }
 
-        if (!prepared || !SocketReader::enable(detail::readFd(physicalSocket))) {
+        if (observed) {
+            errno = EALREADY;
+            if (onFailure) {
+                onFailure(errno);
+            }
+        } else if (!prepared || !SocketReader::enable(detail::readFd(physicalSocket))) {
             const utils::PreserveErrno preserveErrno;
             const int error = errno;
             this->destruct();
@@ -404,6 +410,28 @@ namespace core::socket::stream {
         } else {
             finishContextSwitch();
         }
+    }
+
+    template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
+    void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::onWritten(const utils::Timeval& currentTime) {
+        SocketWriter::triggered(currentTime);
+        if (!SocketReader::shutdownInProgress) {
+            SocketReader::triggered(currentTime);
+        }
+    }
+
+    template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
+    void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::errorEvent(const core::DescriptorEventReceiver& receiver,
+                                                                                           int errnum) {
+        recordDisconnectError(errnum);
+        if (socketContext != nullptr) {
+            if (&receiver == static_cast<SocketWriter*>(this)) {
+                socketContext->onWriteError(errnum);
+            } else {
+                socketContext->onReadError(errnum);
+            }
+        }
+        close();
     }
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>

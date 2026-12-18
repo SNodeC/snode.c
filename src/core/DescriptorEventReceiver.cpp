@@ -118,26 +118,26 @@ namespace core {
     }
 
     bool DescriptorEventReceiver::enable(int fd) {
-        if (enabled) {
+        bool registered = false;
+        // A disabled receiver keeps its original fd until the publisher releases it.
+        if (enabled || (observedFd >= 0 && descriptorEventPublisher.isObserved(this))) {
             log().warn("{} descriptor: Double enable", descriptorEventPublisher.getName());
-
-            return false;
+            errno = EALREADY;
+        } else {
+            observedFd = fd;
+            registered = descriptorEventPublisher.enable(this);
+            if (registered) {
+                enabled = true;
+                log().trace("{} descriptor enabled", descriptorEventPublisher.getName());
+            } else {
+                const int registrationError = errno != 0 ? errno : EIO;
+                observedFd = -1;
+                log().error("{} descriptor registration failed: fd={}", descriptorEventPublisher.getName(), fd);
+                errno = registrationError;
+            }
         }
 
-        observedFd = fd;
-        if (descriptorEventPublisher.enable(this)) {
-            enabled = true;
-            log().trace("{} descriptor enabled", descriptorEventPublisher.getName());
-
-            return true;
-        }
-
-        const int registrationError = errno != 0 ? errno : EIO;
-        observedFd = -1;
-        log().error("{} descriptor registration failed: fd={}", descriptorEventPublisher.getName(), fd);
-        errno = registrationError;
-
-        return false;
+        return registered;
     }
 
     void DescriptorEventReceiver::disable() {
@@ -163,18 +163,25 @@ namespace core {
         }
     }
 
-    void DescriptorEventReceiver::resume() {
-        if (enabled) {
-            if (suspended) {
+    bool DescriptorEventReceiver::resume() {
+        bool resumed = enabled;
+        if (enabled && suspended) {
+            resumed = descriptorEventPublisher.resume(this);
+            if (resumed) {
                 suspended = false;
-                lastTriggered = utils::Timeval::currentTime();
-                descriptorEventPublisher.resume(this);
-            } else {
-                log().warn("{} descriptor: Double resume", descriptorEventPublisher.getName());
+                if (readinessIsActivity()) {
+                    triggered(utils::Timeval::currentTime());
+                }
             }
         } else {
-            log().warn("{} descriptor: Resume while not enabled", descriptorEventPublisher.getName());
+            log().warn("{} descriptor: {}", descriptorEventPublisher.getName(), enabled ? "Double resume" : "Resume while not enabled");
         }
+
+        return resumed;
+    }
+
+    void DescriptorEventReceiver::errorEvent(const DescriptorEventReceiver&, int) {
+        disable();
     }
 
     void DescriptorEventReceiver::setTimeout(const utils::Timeval& timeout) {
@@ -188,19 +195,21 @@ namespace core {
     }
 
     utils::Timeval DescriptorEventReceiver::getTimeout(const utils::Timeval& currentTime) const {
-        return maxInactivity > 0 ? currentTime > lastTriggered ? maxInactivity - (currentTime - lastTriggered) : 0 : TIMEOUT::MAX;
+        return enabled && maxInactivity > 0 ? maxInactivity - (currentTime - lastTriggered) : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::checkTimeout(const utils::Timeval& currentTime) {
-        if (maxInactivity > 0 && currentTime - lastTriggered >= maxInactivity) {
+        if (getTimeout(currentTime) <= 0) {
             timeoutEvent();
         }
     }
 
     void DescriptorEventReceiver::onEvent(const utils::Timeval& currentTime) {
         if (enabled) {
-            eventCounter++;
-            triggered(currentTime);
+            ++eventCounter;
+            if (readinessIsActivity()) {
+                triggered(currentTime);
+            }
 
             dispatchEvent();
         }

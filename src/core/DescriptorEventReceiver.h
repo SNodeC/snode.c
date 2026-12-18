@@ -114,18 +114,22 @@ namespace core {
         void disable();
 
         void suspend();
-        void resume();
+        bool resume();
 
         void setTimeout(const utils::Timeval& timeout);
-        utils::Timeval getTimeout(const utils::Timeval& currentTime) const;
+        virtual utils::Timeval getTimeout(const utils::Timeval& currentTime) const;
 
+        void triggered(const utils::Timeval& currentTime);
         void checkTimeout(const utils::Timeval& currentTime);
 
     private:
         void onEvent(const utils::Timeval& currentTime) final;
         void notifyShutdown(const ShutdownContext& context);
 
-        void triggered(const utils::Timeval& currentTime);
+        virtual bool readinessIsActivity() const {
+            return true;
+        }
+        virtual void errorEvent(const DescriptorEventReceiver& receiver, int errnum);
         void setEnabled(const utils::Timeval& currentTime);
         void setDisabled();
 

@@ -202,6 +202,10 @@ namespace core::socket::stream::tls {
         }
     }
 
+    void TLSHandshake::errorEvent(const core::DescriptorEventReceiver&, int errnum) {
+        finishError(SSL_ERROR_SYSCALL, errnum);
+    }
+
     void TLSHandshake::readEvent() {
         if (completed) {
             return;

@@ -263,6 +263,9 @@ namespace net::in {
                 }
                 return observed;
             }
+            void errorEvent(const core::DescriptorEventReceiver&, int errnum) override {
+                owner.socketError = errnum;
+            }
             void interest(bool read, bool write) {
                 if (Reader::isSuspended() == read) {
                     if (read) {

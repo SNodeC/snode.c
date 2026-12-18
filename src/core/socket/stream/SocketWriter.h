@@ -85,16 +85,24 @@ namespace core::socket::stream {
         std::size_t getTotalQueued() const;
 
     private:
-        void writeEvent() final;
+        bool readinessIsActivity() const final {
+            return false;
+        }
         void releasedEvent() final;
         virtual void onWriteReleased();
 
         void doWrite();
+        utils::Timeval getTimeout(const utils::Timeval& currentTime) const final;
+
+        virtual void onWritten(const utils::Timeval& currentTime) {
+            triggered(currentTime);
+        }
 
         virtual bool onSignal(int sigNum) = 0;
         virtual void doWriteShutdown(const std::function<void()>& onShutdown) = 0;
 
     protected:
+        void writeEvent() override;
         virtual ssize_t write(const char* chunk, std::size_t chunkLen);
         virtual void onDrain() = 0;
 

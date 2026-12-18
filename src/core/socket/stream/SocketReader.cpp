@@ -108,6 +108,7 @@ namespace core::socket::stream {
             }
 
             if (retRead > 0) {
+                triggered(utils::Timeval::currentTime());
                 totalRead += static_cast<std::size_t>(retRead);
 
                 size += static_cast<std::size_t>(retRead);

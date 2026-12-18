@@ -82,7 +82,8 @@ namespace {
             ++deleteCount;
         }
 
-        void muxOn([[maybe_unused]] core::DescriptorEventReceiver* receiver) override {
+        bool muxOn([[maybe_unused]] core::DescriptorEventReceiver* receiver) override {
+            return accept;
         }
 
         void muxOff([[maybe_unused]] core::DescriptorEventReceiver* receiver) override {
@@ -194,6 +195,8 @@ int main(int argc, char* argv[]) {
     PublisherProbe upper(stack);
     testResult.expectTrue(lower.registerFd(44) && upper.registerFd(44), "stacked receivers register");
     upper.disable();
+    testResult.expectTrue(!upper.registerFd(45) && upper.getRegisteredFd() == 44,
+                          "a receiver awaiting release cannot replace the registered descriptor");
     testResult.expectEqual(0, upper.released, "disable does not synchronously release publisher interest");
     stack.releaseDisabledEvents({});
     testResult.expectTrue(upper.released == 11 && lower.isEnabled() && stack.deleteCount == 0,
@@ -201,6 +204,11 @@ int main(int argc, char* argv[]) {
     lower.disable();
     stack.releaseDisabledEvents({});
     testResult.expectTrue(lower.released == 111 && stack.deleteCount == 1, "final hook follows removal and precedes deletion");
+
+    testResult.expectTrue(upper.registerFd(45), "a released receiver may register another descriptor");
+    upper.disable();
+    stack.releaseDisabledEvents({});
+    testResult.expectEqual(0, stack.getObservedEventReceiverCount(), "reused receiver leaves no publisher entries behind");
 
     core::SNodeC::init(argc, argv);
     core::DescriptorEventPublisher& readPublisher =

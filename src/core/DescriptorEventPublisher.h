@@ -76,7 +76,7 @@ namespace core {
         bool enable(DescriptorEventReceiver* descriptorEventReceiver);
         void disable(DescriptorEventReceiver* descriptorEventReceiver);
         void suspend(DescriptorEventReceiver* descriptorEventReceiver);
-        void resume(DescriptorEventReceiver* descriptorEventReceiver);
+        bool resume(DescriptorEventReceiver* descriptorEventReceiver);
 
         virtual void spanActiveEvents() = 0;
         void checkTimedOutEvents(const utils::Timeval& currentTime);
@@ -97,11 +97,13 @@ namespace core {
         unsigned long eventCounter = 0;
 
     private:
+        friend class DescriptorEventReceiver;
+        bool isObserved(const DescriptorEventReceiver* descriptorEventReceiver) const;
         bool isActive(const DescriptorEventReceiver* descriptorEventReceiver) const;
 
         virtual bool muxAdd(DescriptorEventReceiver* descriptorEventReceiver) = 0;
         virtual void muxDel(int fd) = 0;
-        virtual void muxOn(DescriptorEventReceiver* descriptorEventReceiver) = 0;
+        virtual bool muxOn(DescriptorEventReceiver* descriptorEventReceiver) = 0;
         virtual void muxOff(DescriptorEventReceiver* descriptorEventReceiver) = 0;
 
         std::string name;

@@ -110,8 +110,9 @@ namespace core::multiplexer::select {
         fdSet.clr(fd);
     }
 
-    void DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
+    bool DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
         fdSet.set(eventReceiver->getRegisteredFd());
+        return true;
     }
 
     void DescriptorEventPublisher::muxOff(core::DescriptorEventReceiver* eventReceiver) {

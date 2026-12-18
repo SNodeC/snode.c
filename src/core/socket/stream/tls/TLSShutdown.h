@@ -115,6 +115,7 @@ namespace core::socket::stream::tls {
 
         ~TLSShutdown() override;
 
+        void errorEvent(const core::DescriptorEventReceiver&, int errnum) final;
         void readEvent() final;
         void writeEvent() final;
         void signalEvent(int signum) final;
