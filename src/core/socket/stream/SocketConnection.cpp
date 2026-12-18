@@ -57,7 +57,6 @@
 #include <sstream>
 #include <utility>
 #include <vector>
-struct tm;
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

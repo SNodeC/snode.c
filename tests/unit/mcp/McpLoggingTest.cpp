@@ -51,11 +51,9 @@
 #include "tests/support/TestResult.h"
 #include "utils/Timeval.h"
 
-#include <cmath>
 #include <map>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <functional>
-#include <initializer_list>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>

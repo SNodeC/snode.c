@@ -40,6 +40,7 @@
  */
 
 #include "core/socket/stream/stdio/DescriptorOwnership.h"
+#include "core/socket/State.h"
 #include "net/config/ConfigAddressReverse.h"
 #include "net/config/ConfigInstance.h"
 #include "net/stdio/SocketAddress.h"

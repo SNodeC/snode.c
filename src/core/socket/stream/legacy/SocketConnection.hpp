@@ -39,7 +39,7 @@
  * THE SOFTWARE.
  */
 
-#include "core/socket/stream/SocketConnection.hpp"
+#include "core/socket/stream/SocketConnection.hpp" // IWYU pragma: export
 #include "core/socket/stream/legacy/SocketConnection.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

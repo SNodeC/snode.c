@@ -49,9 +49,7 @@
 #include "tests/support/TestResult.h"
 #include "utils/Config.h"
 
-#include <cmath>
 #include <cstddef>
-#include <initializer_list>
 #include <map>
 #include <string>
 

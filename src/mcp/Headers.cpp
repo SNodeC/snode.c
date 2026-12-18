@@ -43,7 +43,6 @@
 
 #include "utils/base64.h"
 
-#include <cmath>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 // IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
 // IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>

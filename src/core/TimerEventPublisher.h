@@ -48,6 +48,8 @@ namespace core {
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+// IWYU pragma: no_forward_declare core::TimerEventPublisher::timernode_lt
+
 #include "utils/Timeval.h"
 
 #include <list>

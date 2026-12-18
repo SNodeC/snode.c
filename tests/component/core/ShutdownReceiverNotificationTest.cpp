@@ -17,8 +17,7 @@
 #include <chrono>
 #include <compare>
 #include <csignal>
-#include <functional>
-#include <stdlib.h>
+#include <cstdlib>
 #include <string>
 #include <sys/wait.h>
 

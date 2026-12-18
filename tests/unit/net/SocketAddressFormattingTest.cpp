@@ -22,6 +22,7 @@
  */
 
 #include "net/in/SocketAddress.h"
+#include "core/socket/State.h"
 #include "net/in6/SocketAddress.h"
 #include "net/un/SocketAddress.h"
 #include "support/DispatchTick.h"

@@ -43,8 +43,6 @@
 
 #include "mcp/client/http/Client.hpp" // IWYU pragma: keep
 
-#include <cmath>
-
 namespace mcp::client::http::detail {
     Events::~Events() = default;
 }

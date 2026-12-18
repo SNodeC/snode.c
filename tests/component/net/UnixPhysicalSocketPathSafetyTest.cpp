@@ -18,6 +18,7 @@
  */
 
 #include "net/phy/PhysicalSocketOption.h"
+#include "core/socket/State.h"
 #include "net/un/phy/stream/PhysicalSocketServer.h"
 #include "support/DispatchTick.h"
 #include "support/TestResult.h"
@@ -32,6 +33,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>

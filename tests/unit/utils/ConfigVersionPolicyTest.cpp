@@ -2,6 +2,7 @@
 #include "support/TestResult.h"
 #include "utils/Config.h"
 
+#include <string>
 #include <string_view>
 
 int main(int argc, char* argv[]) {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 #include "core/DescriptorEventPublisher.h"
 #include "core/EventLoop.h"
-#include "core/EventMultiplexer.h"
+#include "core/EventMultiplexer.h" // IWYU pragma: keep
 #include "core/SNodeC.h"
 #include "core/eventreceiver/ReadEventReceiver.h"
 #include "core/eventreceiver/WriteEventReceiver.h"
 #include "core/pipe/Pipe.h"
+#include "log/SemanticLogger.h"
 #include "support/TestResult.h"
 #include "utils/Timeval.h"
 
@@ -14,7 +15,7 @@
 #include <cerrno>
 #include <chrono>
 #include <compare>
-#include <csignal>
+#include <csignal> // IWYU pragma: keep
 #include <ctime>
 #include <fcntl.h>
 #include <string>
@@ -22,6 +23,10 @@
 #include <type_traits>
 #include <typeinfo>
 #include <unistd.h>
+
+namespace core::multiplexer::epoll {
+    class EventMultiplexer; // IWYU pragma: keep
+}
 
 namespace {
     class Reader final : public core::eventreceiver::ReadEventReceiver {

@@ -46,8 +46,6 @@
 
 #include "utils/system/time.h"
 
-struct timeval;
-
 #include <initializer_list>
 #include <iostream>
 

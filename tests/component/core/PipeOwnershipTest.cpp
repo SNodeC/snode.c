@@ -20,6 +20,7 @@
 #include <type_traits>
 #include <unistd.h>
 #include <utility>
+#include <variant>
 
 namespace {
     bool isClosed(int fd) {

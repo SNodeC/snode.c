@@ -42,10 +42,8 @@
 #ifndef APPS_WEBSOCKET_SUBPROTOCOL_ECHO_SERVER_ECHOINTERFACE_H
 #define APPS_WEBSOCKET_SUBPROTOCOL_ECHO_SERVER_ECHOINTERFACE_H
 
-#include "Echo.h" // IWYU pragma: export
+#include "apps/websocket/subprotocol/client/echo/Echo.h" // IWYU pragma: export
 #include "web/websocket/SubProtocolFactory.h"
-
-// IWYU pragma: no_include "apps/websocket/subprotocol/client/echo/Echo.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

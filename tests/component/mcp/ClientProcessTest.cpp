@@ -48,14 +48,13 @@
 #include "net/stdio/stream/config/ConfigClient.h"
 #include "tests/support/TestResult.h"
 
-#include <nlohmann/json.hpp>
-#include <stdlib.h>
 #include <string_view>
 #include <variant>
 #include <vector>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <spawn.h>
 #include <sys/types.h>
 #include <sys/wait.h>

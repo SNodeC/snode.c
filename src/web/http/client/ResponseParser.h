@@ -43,11 +43,8 @@
 #define WEB_HTTP_CLIENT_RESPONSEPARSER_H
 
 #include "web/http/Parser.h"
+#include "web/http/ParserLimits.h"
 #include "web/http/client/Response.h" // IWYU pragma: export
-
-namespace web::http {
-    struct ParserLimits;
-}
 
 namespace core::socket::stream {
     class SocketContext;

@@ -53,7 +53,6 @@
 #include <optional>
 #include <sstream>
 #include <utility>
-struct tm;
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

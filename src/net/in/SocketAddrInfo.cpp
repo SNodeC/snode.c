@@ -75,7 +75,6 @@
 #include <utility>
 
 struct iovec;
-struct timeval;
 
 namespace net::in {
     namespace {

@@ -43,8 +43,6 @@
 #include "web/http/legacy/in/Client.h"
 #include "web/http/tls/in/Client.h"
 
-#include <cmath>
-
 namespace mcp::client {
     class Mcp;
 }

@@ -46,16 +46,15 @@
 #include "mcp/Protocol.h"
 #include "mcp/Results.h"
 #include "mcp/Types.h"
+#include "mcp/detail/Tasks.h"
 #include "mcp/server/Reply.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <functional>
-#include <initializer_list>
 #include <map>
 #include <variant>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

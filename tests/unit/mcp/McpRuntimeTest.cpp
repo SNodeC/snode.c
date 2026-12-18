@@ -51,7 +51,6 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <map>

@@ -13,7 +13,6 @@
 #include "web/http/server/ConfigHttpServer.h"
 
 #include <cstddef>
-#include <initializer_list>
 #include <string>
 
 int main() {

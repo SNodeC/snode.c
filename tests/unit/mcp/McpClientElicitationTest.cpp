@@ -49,9 +49,6 @@
 #include "mcp/client/Mcp.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
-#include <functional>
-#include <initializer_list>
 #include <map>
 #include <utility>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

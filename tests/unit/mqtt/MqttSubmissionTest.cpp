@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "MqttTestConnection.h"
+#include "iot/mqtt/MqttContext.h"
 #include "iot/mqtt/SocketContext.h"
-#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/client/Mqtt.h"
 #include "iot/mqtt/packets/Connack.h"
 #include "iot/mqtt/packets/Puback.h"
 #include "iot/mqtt/packets/Pubcomp.h"
+#include "iot/mqtt/packets/Publish.h"
 #include "iot/mqtt/packets/Pubrec.h"
 #include "iot/mqtt/packets/Pubrel.h"
 #include "iot/mqtt/packets/Suback.h"
 #include "iot/mqtt/packets/Subscribe.h"
 #include "iot/mqtt/packets/Unsuback.h"
-#include "iot/mqtt/server/Mqtt.h"
-#include "iot/mqtt/server/broker/Broker.h"
 #include "log/Logger.h"
 #include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <list>
+#include <nlohmann/json.hpp>
+#include <string>
 #include <string_view>
 #include <unistd.h>
+#include <vector>
 
 namespace {
     using namespace iot::mqtt;

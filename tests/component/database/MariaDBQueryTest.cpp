@@ -44,9 +44,9 @@
 #include "database/mariadb/commands/async/MariaDBQueryCommand.h"
 #include "support/TestResult.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <memory>
-#include <stdlib.h>
 #include <type_traits>
 
 static_assert(!std::is_copy_constructible_v<database::mariadb::commands::async::MariaDBQueryCommand>);

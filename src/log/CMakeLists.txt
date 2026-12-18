@@ -64,11 +64,8 @@ set(LOGGER_CPP Log.cpp Logger.cpp SemanticLogger.cpp LogScopeOwner.cpp
 
 set(LOGGER_H Logger.h SemanticLogger.h LogScopeOwner.h detail/SpdlogBackend.h)
 
-set(TMP_CMAKE_CXX_INCLUDE_WHAT_YOU_USE ${CMAKE_CXX_INCLUDE_WHAT_YOU_USE})
-unset(CMAKE_CXX_INCLUDE_WHAT_YOU_USE)
 add_library(logger SHARED ${LOGGER_CPP} ${LOGGER_H})
 add_library(snodec::logger ALIAS logger)
-set(CMAKE_CXX_INCLUDE_WHAT_YOU_USE ${TMP_CMAKE_CXX_INCLUDE_WHAT_YOU_USE})
 
 target_include_directories(
     logger PUBLIC "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>"

@@ -53,11 +53,8 @@
 #include "log/LogScopeOwner.h"
 #include "log/Logger.h"
 
-#include <cmath>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <utility>

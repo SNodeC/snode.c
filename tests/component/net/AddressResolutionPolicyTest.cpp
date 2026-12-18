@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 // Controlled resolver and syscall fixtures exercise the real public socket APIs.
-#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/SocketContextFactory.h"
@@ -20,7 +19,6 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <fstream>
-#include <initializer_list>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <openssl/asn1.h>
@@ -32,6 +30,7 @@
 #include <openssl/x509.h>
 #include <sys/epoll.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 int destroyedResolverChannels();

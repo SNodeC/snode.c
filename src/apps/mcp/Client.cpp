@@ -53,13 +53,11 @@
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
 
-#include <cmath>
 #include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <exception>
-#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>

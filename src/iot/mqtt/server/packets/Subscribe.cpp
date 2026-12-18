@@ -41,7 +41,6 @@
 
 #include "iot/mqtt/server/packets/Subscribe.h"
 
-#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/server/Mqtt.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

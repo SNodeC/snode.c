@@ -4,7 +4,6 @@
 #include "support/TestResult.h"
 #include "utils/system/time.h"
 
-#include <functional>
 #include <string>
 
 namespace {

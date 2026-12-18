@@ -39,12 +39,12 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 #include "iot/mqtt/client/Mqtt.h"
 
 #include "core/socket/stream/SocketConnection.h"
 #include "iot/mqtt/MqttContext.h"
 #include "iot/mqtt/SemanticLog.h"
-#include "iot/mqtt/Topic.h"
 #include "iot/mqtt/client/packets/Connack.h"
 #include "iot/mqtt/client/packets/Pingresp.h"
 #include "iot/mqtt/client/packets/Puback.h"
@@ -67,6 +67,7 @@
 #include "log/LogScopeOwner.h"
 #include "log/Logger.h"
 
+#include <cstddef>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -80,7 +81,6 @@
 #include <unistd.h>
 #include <utility>
 
-// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

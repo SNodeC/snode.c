@@ -51,7 +51,6 @@
 #include "mcp/server/detail/Server.h"
 
 #include <algorithm>
-#include <cmath>
 #include <functional>
 #include <memory>
 #include <nlohmann/json.hpp>

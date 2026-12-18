@@ -3,6 +3,11 @@
 #include "net/rc/SocketAddress.h"
 #include "support/TestResult.h"
 
+#include <bluetooth/bluetooth.h>
+#include <bluetooth/l2cap.h>
+#include <bluetooth/rfcomm.h>
+#include <string>
+
 int main() {
     tests::support::TestResult result;
     const bdaddr_t fullAddress{{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}};

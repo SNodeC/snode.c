@@ -55,11 +55,11 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstddef>
-#include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <stdexcept>
+#include <variant>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

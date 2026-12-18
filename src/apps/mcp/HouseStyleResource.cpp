@@ -43,6 +43,7 @@
 
 #include "Tools.h"
 #include "mcp/server/Request.h"
+#include "mcp/server/Resource.h"
 #include "mcp/server/Results.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

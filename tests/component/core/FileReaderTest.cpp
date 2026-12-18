@@ -21,8 +21,6 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <functional>
-#include <initializer_list>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <sys/types.h>

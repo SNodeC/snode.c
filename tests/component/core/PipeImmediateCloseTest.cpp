@@ -15,7 +15,6 @@
 
 #include <cstddef>
 #include <fcntl.h>
-#include <functional>
 #include <optional>
 #include <string>
 #include <sys/types.h>

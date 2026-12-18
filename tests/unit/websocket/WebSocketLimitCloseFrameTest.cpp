@@ -14,7 +14,7 @@
 #include "web/websocket/server/SubProtocol.h"
 
 #include <cstddef>
-#include <stdint.h>
+#include <cstdint>
 #include <string_view>
 #include <vector>
 

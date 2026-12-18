@@ -3,7 +3,6 @@
 #include "support/SemanticLogCapture.h"
 #include "support/TestResult.h"
 
-#include <initializer_list>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <string>

@@ -11,6 +11,12 @@
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
 
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
 namespace {
     class Client final : public iot::mqtt::client::Mqtt {
     public:

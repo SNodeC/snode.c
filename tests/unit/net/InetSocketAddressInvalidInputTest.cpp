@@ -22,12 +22,12 @@
  */
 
 #include "net/in/SocketAddress.h"
+#include "core/socket/State.h"
 #include "support/DispatchTick.h"
 #include "support/TestResult.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <exception>
 #include <netdb.h>
 #include <string>
 

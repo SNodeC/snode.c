@@ -47,6 +47,7 @@
 #include "jsonrpc/JsonRpcContext.h"
 #include "jsonrpc/messages/Error.h"
 #include "jsonrpc/messages/Result.h"
+#include "log/SemanticLogger.h"
 #include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
@@ -58,13 +59,12 @@
 #include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
-#include <initializer_list>
 #include <map>
 #include <optional>
 #include <variant>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <nlohmann/json.hpp>

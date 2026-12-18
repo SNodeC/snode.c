@@ -45,7 +45,6 @@
 #include "mcp/detail/Headers.h"
 #include "tests/support/TestResult.h"
 
-#include <initializer_list>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>

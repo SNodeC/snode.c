@@ -58,7 +58,6 @@
 
 #include <chrono>
 #include <csignal>
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>

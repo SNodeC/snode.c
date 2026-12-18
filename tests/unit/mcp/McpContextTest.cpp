@@ -53,16 +53,15 @@
 #include "tests/support/TestResult.h"
 #include "utils/Timeval.h"
 
-#include <cmath>
-#include <initializer_list>
 #include <map>
 #include <memory>
-#include <stdint.h>
 #include <string>
 #include <utility>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <cstdint>
+#include <functional>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>

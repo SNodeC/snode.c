@@ -13,7 +13,6 @@
 #include "web/websocket/server/SubProtocolFactorySelector.h"
 
 #include <cstddef>
-#include <initializer_list>
 #include <nlohmann/json.hpp>
 
 namespace web {

@@ -39,6 +39,7 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 #include "Log.h"
 #include "database/mariadb/MariaDBClient.h"
 #include "express/legacy/in/WebApp.h"
@@ -55,7 +56,6 @@
 #include <sstream>
 #include <utility>
 
-// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 
 void addQueryParamToUri(std::string& uri, const std::string& queryParamName, const std::string& queryParamValue) {

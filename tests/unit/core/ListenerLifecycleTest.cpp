@@ -9,7 +9,6 @@
 #include "utils/Timeval.h"
 
 #include <cerrno>
-#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>

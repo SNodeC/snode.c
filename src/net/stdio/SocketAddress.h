@@ -52,7 +52,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <cstddef>
 #include <string>
 #include <type_traits>
 

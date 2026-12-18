@@ -58,7 +58,6 @@
 #include <string>
 #include <tuple>
 #include <utility>
-#include <variant>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

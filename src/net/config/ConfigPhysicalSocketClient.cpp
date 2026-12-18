@@ -47,7 +47,6 @@
 
 #include "utils/Timeval.h"
 
-#include <functional>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

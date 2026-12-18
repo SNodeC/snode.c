@@ -47,9 +47,8 @@
 #include "Stdio.h"
 #include "core/SNodeC.h"
 #include "core/file/File.h"
-#include "core/socket/State.h"
-#include "core/socket/stream/SocketConnection.h"
 #include "core/timer/Timer.h"
+#include "mcp/Types.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Reply.h"
 #include "mcp/server/Results.h"
@@ -58,6 +57,7 @@
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigSection.h"
 #include "net/stdio/SocketAddress.h"
+#include "net/stdio/phy/stream/PhysicalSocket.h"
 #include "net/stdio/stream/Server.h"
 #include "net/stdio/stream/config/ConfigServer.h"
 #include "utils/Config.h"
@@ -68,19 +68,14 @@
 
 #include <atomic>
 #include <cerrno>
-#include <cstddef>
 #include <cstdlib>
 #include <dlfcn.h>
 #include <exception>
-#include <fcntl.h>
 #include <fstream>
-#include <functional>
 #include <iostream>
-#include <memory>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
-#include <string>
 #include <unistd.h>
 #include <vector>
 

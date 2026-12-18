@@ -46,6 +46,8 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <compare>
+#include <map>
 #include <nlohmann/json.hpp>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS

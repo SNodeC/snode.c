@@ -45,6 +45,12 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "express/Next.h"
+#include "express/Request.h"
+#include "express/Response.h"
+#include "express/RootRoute.h"
+
+#include <functional>
 #include <memory> // IWYU pragma: export
 #include <string>
 

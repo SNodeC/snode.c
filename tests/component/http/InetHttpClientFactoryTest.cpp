@@ -1,22 +1,16 @@
 #include "core/SNodeC.h"
-#include "core/socket/State.h"
-#include "net/in/SocketAddress.h"
 #include "net/in/stream/legacy/SocketClient.h"
 #include "support/TestResult.h"
-#include "utils/Timeval.h"
 #include "web/http/client/Client.h"
-#include "web/http/client/Request.h"
-#include "web/http/client/Response.h"
-#include "web/http/client/SocketContextFactory.h"
 #include "web/http/legacy/in/Server.h"
-#include "web/http/server/Request.h"
-#include "web/http/server/Response.h"
+#include "web/http/server/Response.h" // IWYU pragma: keep
 
-#include <functional>
-#include <memory>
-#include <string>
 #include <tuple>
 #include <utility>
+
+namespace net::config {
+    class ConfigInstance;
+}
 
 namespace {
     using Request = std::shared_ptr<web::http::client::MasterRequest>;

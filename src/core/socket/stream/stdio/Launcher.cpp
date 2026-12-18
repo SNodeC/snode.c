@@ -54,7 +54,6 @@
 #include <csignal>
 #include <fcntl.h>
 #include <functional>
-#include <initializer_list>
 #include <spawn.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>

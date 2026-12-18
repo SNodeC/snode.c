@@ -51,7 +51,6 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
-#include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <set>
 // IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>

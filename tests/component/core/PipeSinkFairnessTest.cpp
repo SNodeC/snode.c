@@ -15,7 +15,6 @@
 
 #include <cstddef>
 #include <fcntl.h>
-#include <functional>
 #include <string>
 #include <unistd.h>
 

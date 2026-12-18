@@ -15,7 +15,6 @@
 #include <compare>
 #include <csignal>
 #include <cstdlib>
-#include <functional>
 #include <string>
 #include <sys/types.h>
 #include <sys/wait.h>

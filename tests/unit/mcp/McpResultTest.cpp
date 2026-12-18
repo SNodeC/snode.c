@@ -50,12 +50,11 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
 #include <map>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <initializer_list>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <optional>

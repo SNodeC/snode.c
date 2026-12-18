@@ -14,7 +14,6 @@
 #include "support/TestResult.h"
 
 #include <cstddef>
-#include <optional>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

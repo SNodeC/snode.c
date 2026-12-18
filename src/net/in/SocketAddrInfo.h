@@ -42,6 +42,8 @@
 #ifndef NET_IN_SOCKETADDRINFO_H
 #define NET_IN_SOCKETADDRINFO_H
 
+// IWYU pragma: no_forward_declare net::in::SocketAddrInfo::Result::CanonicalName
+
 #include "core/socket/State.h"
 
 #include <cstddef>

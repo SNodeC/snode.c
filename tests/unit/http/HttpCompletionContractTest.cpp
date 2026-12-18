@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "HttpTestConnection.h"
 #include "core/SNodeC.h"
+#include "core/socket/stream/SocketConnection.h"
 #include "express/Response.h"
 #include "tests/support/DispatchTick.h"
 #include "tests/support/TestResult.h"
@@ -9,6 +10,8 @@
 #include "web/http/server/Response.h"
 #include "web/http/server/SocketContext.h"
 #include "web/http/server/SocketContextUpgradeFactory.h"
+
+#include <string_view>
 
 namespace {
     using tests::http::TestSocketConnection;

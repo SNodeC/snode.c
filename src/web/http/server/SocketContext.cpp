@@ -57,10 +57,6 @@
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
-namespace web::http {
-    struct ParserLimits;
-}
-
 namespace web::http::server {
 
     SocketContext::SocketContext(

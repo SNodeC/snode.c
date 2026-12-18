@@ -6,9 +6,16 @@
 #include "web/http/server/SocketContextFactory.h"
 
 #include <functional>
-#include <memory>
 #include <string>
 #include <utility>
+
+namespace web::http::server {
+    class Response;
+} // namespace web::http::server
+
+namespace web::http::client {
+    class MasterRequest;
+} // namespace web::http::client
 
 namespace {
     class Config final : public net::config::ConfigInstance {

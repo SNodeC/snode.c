@@ -39,6 +39,7 @@
  * THE SOFTWARE.
  */
 
+#include "web/websocket/Receiver.h"
 #include "web/websocket/SubProtocolContext.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 #include "core/EventLoop.h"
+#include "core/timer/Timer.h"
 #include "express/Dispatcher.h"
 #include "express/legacy/in/WebApp.h"
+#include "support/TestResult.h"
 #include "tests/support/NetworkTest.h"
-#include "web/http/server/SocketContext.h"
 
+#include <cstddef>
 #include <iostream>
+#include <list>
 
 namespace {
     // Count traversal at its first boundary. A failed assertion here never needs a stale socket context.

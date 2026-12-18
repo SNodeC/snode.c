@@ -53,7 +53,6 @@
 #include "jsonrpc/messages/Result.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
 #include <map>
 #include <nlohmann/json_fwd.hpp>
 

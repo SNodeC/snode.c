@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 #include "core/SNodeC.h"
+#include "core/socket/stream/SocketContext.h"
 #include "net/in/stream/legacy/SocketClient.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "tests/support/NetworkTest.h"

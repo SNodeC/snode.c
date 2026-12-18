@@ -40,7 +40,6 @@
  */
 
 #include "core/SNodeC.h"
-#include "core/socket/State.h"
 #include "mcp/server/Config.h"
 #include "mcp/server/Server.h"
 #include "mcp/server/SocketContextFactory.h"
@@ -51,14 +50,10 @@
 #include "tests/support/TestResult.h"
 #include "utils/Config.h"
 
-#include <memory>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <fcntl.h>
-#include <string>
 #include <sys/stat.h>
-#include <type_traits>
 #include <unistd.h>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

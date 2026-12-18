@@ -39,19 +39,23 @@
  * THE SOFTWARE.
  */
 
+// IWYU pragma: no_include <nlohmann/detail/iterators/iteration_proxy.hpp>
+// IWYU pragma: no_include <nlohmann/detail/iterators/iter_impl.hpp>
+// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include "Session.h"
 
 #include "iot/mqtt/Topic.h"
 #include "iot/mqtt/detail/MessageJson.h"
-#include "iot/mqtt/types/String.h"
 #include "utils/base64.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <compare>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 

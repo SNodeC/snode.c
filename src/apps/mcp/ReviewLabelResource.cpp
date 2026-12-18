@@ -42,6 +42,7 @@
 #include "ReviewLabelResource.h"
 
 #include "mcp/server/Request.h"
+#include "mcp/server/Resource.h"
 #include "mcp/server/Results.h"
 #include "mcp/server/Server.h"
 

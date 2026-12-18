@@ -4,7 +4,7 @@
 #include "utils/Config.h"
 
 #include <csignal>
-#include <stdlib.h>
+#include <cstdlib>
 #include <string>
 #include <sys/types.h>
 #include <sys/wait.h>

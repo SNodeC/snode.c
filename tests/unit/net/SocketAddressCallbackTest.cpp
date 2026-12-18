@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
 #include "core/SNodeC.h"
+#include "core/socket/State.h"
+#include "net/in/SocketAddress.h"
 #include "net/in/stream/legacy/config/ConfigSocketClient.h"
+#include "net/in6/SocketAddress.h"
 #include "net/in6/stream/legacy/config/ConfigSocketClient.h"
 #include "net/stdio/SocketAddress.h"
 #include "net/un/SocketAddress.h"
@@ -11,7 +14,9 @@
 #include "net/rc/SocketAddress.h"
 #endif
 
+#include <cstddef>
 #include <netdb.h>
+#include <utility>
 #include <vector>
 
 namespace {

@@ -43,6 +43,7 @@
 
 #include "Tools.h"
 #include "mcp/Types.h"
+#include "mcp/server/Prompt.h"
 #include "mcp/server/Request.h"
 #include "mcp/server/Results.h"
 

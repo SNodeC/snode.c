@@ -3,9 +3,7 @@
 
 #include "tests/support/TestResult.h"
 
-#include <cstddef>
 #include <cstdlib>
-#include <initializer_list>
 #include <string>
 
 namespace {

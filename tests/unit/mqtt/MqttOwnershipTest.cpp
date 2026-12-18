@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "iot/mqtt/server/broker/Broker.h"
-#include "iot/mqtt/server/broker/Message.h"
 #include "iot/mqtt/server/broker/RetainTree.h"
-#include "iot/mqtt/server/broker/Session.h"
 #include "log/Logger.h"
 #include "tests/support/TestResult.h"
 
+#include <list>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <utility>

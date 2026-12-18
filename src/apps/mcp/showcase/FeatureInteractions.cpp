@@ -52,12 +52,9 @@
 #include "utils/Uuid.h"
 
 #include <chrono>
-#include <cmath>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <functional>
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>

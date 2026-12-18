@@ -51,7 +51,6 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>

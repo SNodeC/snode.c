@@ -13,8 +13,6 @@
 #include "web/http/http_utils.h"
 #include "web/http/server/RequestParser.h"
 
-#include <initializer_list>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>

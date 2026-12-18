@@ -42,6 +42,7 @@
 #include "ReadTool.h"
 
 #include "Tools.h"
+#include "mcp/server/Tool.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 

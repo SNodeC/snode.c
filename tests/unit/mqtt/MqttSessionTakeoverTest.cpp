@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
 #include "MqttTestConnection.h"
 #include "iot/mqtt/packets/Connack.h"
+#include "iot/mqtt/packets/Connect.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
 
+#include <list>
+#include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
 
 int main() {
     using namespace tests::mqtt;

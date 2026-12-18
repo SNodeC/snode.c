@@ -51,7 +51,6 @@
 #include "mcp/server/detail/Server.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
 #include <map>
 #include <optional>
 #include <variant>
@@ -62,6 +61,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
+#include <stdexcept>
 #include <string>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */

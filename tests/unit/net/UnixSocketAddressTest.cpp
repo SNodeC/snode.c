@@ -40,6 +40,7 @@
  */
 
 #include "net/un/SocketAddress.h"
+#include "core/socket/State.h"
 #include "support/DispatchTick.h"
 #include "support/TestResult.h"
 

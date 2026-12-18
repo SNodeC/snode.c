@@ -44,7 +44,6 @@
 #include "utils/SubCommand.h"
 #include "utils/Timeval.h"
 
-#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>

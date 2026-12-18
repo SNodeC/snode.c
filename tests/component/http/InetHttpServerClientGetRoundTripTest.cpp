@@ -5,7 +5,6 @@
 #include "web/http/legacy/in/Client.h"
 #include "web/http/legacy/in/Server.h"
 
-#include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
 #include <string_view>

@@ -49,14 +49,14 @@
 #include <cstddef>
 #include <iostream>
 #include <mysql.h>
+#include <openssl/asn1.h>
+#include <openssl/crypto.h>
+#include <openssl/obj_mac.h>
 #include <openssl/ssl.h>
+#include <openssl/types.h>
+#include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
-// IWYU pragma: no_include <openssl/x509.h>
-// IWYU pragma: no_include <openssl/types.h>
-// IWYU pragma: no_include <openssl/asn1.h>
-// IWYU pragma: no_include <openssl/obj_mac.h>
-// IWYU pragma: no_include <openssl/crypto.h>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

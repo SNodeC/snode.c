@@ -55,17 +55,16 @@
 #include "support/TestResult.h"
 #include "utils/Config.h"
 
-#include <cstddef>
 #include <optional>
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cerrno>
+#include <cstdlib>
 #include <fcntl.h>
 #include <iostream>
 #include <map>
 #include <stdexcept>
-#include <stdlib.h>
 #include <system_error>
 #include <unistd.h>
 #include <variant>

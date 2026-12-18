@@ -45,6 +45,7 @@
 #include "mcp/Types.h"
 #include "mcp/server/Request.h"
 #include "mcp/server/Results.h"
+#include "mcp/server/Tool.h"
 
 #include <map>
 

@@ -44,6 +44,7 @@
 #include "core/SNodeC.h"
 #include "core/timer/Timer.h"
 #include "jsonrpc/JsonRpcContext.h"
+#include "log/SemanticLogger.h"
 #include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/client/Mcp.h"
@@ -55,11 +56,9 @@
 #include "tests/support/SemanticLogCapture.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 #include <exception>
 #include <functional>
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>

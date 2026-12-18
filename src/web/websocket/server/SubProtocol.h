@@ -44,6 +44,10 @@
 
 #include "web/websocket/SubProtocol.h"
 
+namespace web::websocket {
+    template <typename SubProtocolT, typename RequestT, typename ResponseT> class SocketContextUpgrade;
+} // namespace web::websocket
+
 namespace web::websocket::server {
     class SocketContextUpgrade;
 } // namespace web::websocket::server

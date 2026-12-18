@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later OR MIT
+// IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include "MqttTestConnection.h"
 #include "iot/mqtt/packets/Connack.h"
 #include "iot/mqtt/packets/Puback.h"
+#include "iot/mqtt/packets/Publish.h"
 #include "iot/mqtt/packets/Pubrec.h"
 #include "iot/mqtt/packets/Pubrel.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
 
+#include <algorithm>
+#include <compare>
+#include <cstdint>
+#include <map>
+#include <memory>
+// IWYU pragma: no_include <nlohmann/json_fwd.hpp>
 #include <nlohmann/json.hpp>
+#include <string>
+#include <vector>
 int main() {
     using namespace tests::mqtt;
     using namespace iot::mqtt;

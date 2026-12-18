@@ -42,7 +42,6 @@
 #ifndef MCP_SERVER_SERVER_H
 #define MCP_SERVER_SERVER_H
 
-#include "mcp/Protocol.h"
 #include "mcp/Types.h"
 #include "mcp/server/Prompt.h" // IWYU pragma: export
 #include "mcp/server/Reply.h"
@@ -63,6 +62,10 @@
 #include <string>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
+
+namespace mcp {
+    struct Extension;
+} // namespace mcp
 
 namespace mcp::server {
 

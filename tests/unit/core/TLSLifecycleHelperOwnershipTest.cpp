@@ -1,11 +1,11 @@
 #include "core/socket/stream/tls/TLSHandshake.h"
+#include "core/SNodeC.h"
 #include "core/socket/stream/tls/TLSShutdown.h"
 #include "support/TestResult.h"
 #include "tests/support/DispatchTick.h"
 #include "tests/support/NetworkTest.h"
 #include "utils/Timeval.h"
 
-#include <functional>
 #include <openssl/ssl.h>
 #include <openssl/types.h>
 #include <string>

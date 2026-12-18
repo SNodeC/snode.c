@@ -44,8 +44,6 @@
 #include "mysql.h"
 #include "support/TestResult.h"
 
-#include <functional>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdlib>

@@ -48,10 +48,10 @@
 #include <algorithm>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <ranges>
 #include <regex>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 // IWYU pragma: no_include <nlohmann/detail/json_ref.hpp>
 #include <cmath>

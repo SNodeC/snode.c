@@ -52,11 +52,8 @@
 #include "mcp/server/detail/UriTemplate.h"
 #include "tests/support/TestResult.h"
 
-#include <cmath>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>

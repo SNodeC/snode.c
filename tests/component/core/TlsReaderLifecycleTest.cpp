@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: MIT OR LGPL-3.0-or-later
-#include "core/EventReceiver.h"
 #include "net/in/stream/tls/SocketServer.h"
+#include "core/SNodeC.h"
+#include "core/socket/stream/SocketContext.h"
 #include "support/NetworkTest.h"
 #include "support/SemanticLogCapture.h"
+#include "support/TestResult.h"
 
 #include <cerrno>
 #include <cstddef>
 #include <dlfcn.h>
+#include <map>
+#include <nlohmann/json.hpp>
+#include <openssl/ssl.h>
+#include <openssl/types.h>
 #include <poll.h>
+#include <vector>
 
 namespace {
     int serverFd = -1;

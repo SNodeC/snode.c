@@ -48,12 +48,9 @@
 #include "mcp/server/Results.h"
 #include "mcp/server/Server.h"
 
-#include <cmath>
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstdint>
-#include <initializer_list>
 #include <map>
 #include <memory>
 #include <nlohmann/json.hpp>

@@ -45,10 +45,10 @@
 #include "mysql.h"
 #include "support/TestResult.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <memory>
-#include <stdlib.h>
 #include <string>
 
 int main(int argc, char* argv[]) {

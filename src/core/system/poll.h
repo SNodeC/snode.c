@@ -49,9 +49,9 @@
 #include <csignal>
 #include <poll.h>
 
-struct timespec;
-
 // IWYU pragma: end_exports
+
+struct timespec;
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 

@@ -6,9 +6,8 @@
 
 #include <csignal>
 #include <cstdint>
-#include <functional>
+#include <cstdlib>
 #include <memory>
-#include <stdlib.h>
 #include <string>
 
 int main(int argc, char** argv) {

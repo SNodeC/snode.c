@@ -10,6 +10,8 @@
 #include "iot/mqtt/packets/Unsubscribe.h"
 #include "tests/support/TestResult.h"
 
+#include <list>
+#include <string>
 #include <vector>
 
 int main() {

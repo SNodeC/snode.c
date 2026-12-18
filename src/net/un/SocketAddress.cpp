@@ -46,7 +46,6 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cerrno>
-#include <cstddef>
 #include <cstring>
 #include <utility>
 

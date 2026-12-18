@@ -8,7 +8,9 @@
 #include "support/TestResult.h"
 
 #include <ares.h>
+#include <arpa/inet.h>
 #include <array>
+#include <cerrno>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <functional>
@@ -16,6 +18,7 @@
 #include <string>
 #include <tuple>
 #include <typeinfo>
+#include <unistd.h>
 
 namespace {
     const ares_socket_functions* sockets = nullptr;

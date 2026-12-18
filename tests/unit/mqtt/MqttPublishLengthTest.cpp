@@ -3,9 +3,17 @@
 #include "iot/mqtt/client/Mqtt.h"
 #include "iot/mqtt/packets/Connack.h"
 #include "iot/mqtt/packets/Puback.h"
+#include "iot/mqtt/packets/Publish.h"
 #include "iot/mqtt/server/Mqtt.h"
 #include "iot/mqtt/server/broker/Broker.h"
 #include "tests/support/TestResult.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace {
     class Receiver final : public iot::mqtt::client::Mqtt {
