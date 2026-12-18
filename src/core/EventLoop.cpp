@@ -273,6 +273,7 @@ namespace core {
             struct sigaction oldPipeAct{};
             logSigactionFailure(sigaction(SIGPIPE, &sact, &oldPipeAct), SIGPIPE, "tick-install-ignore");
 
+            // During a manual tick, RUNNING means the loop is dispatching.
             eventLoopState = State::RUNNING;
             tickStatus = EventLoop::instance()._tick(timeOut);
             if (eventLoopState == State::RUNNING) {
