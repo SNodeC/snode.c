@@ -259,9 +259,7 @@ namespace core::socket::stream::tls {
                 }
             }
             if (!sslErr) {
-                if (sslConfig.sslOptions != 0) {
-                    SSL_CTX_set_options(ctx, sslConfig.sslOptions);
-                }
+                SSL_CTX_set_options(ctx, sslConfig.sslOptions | SSL_OP_NO_RENEGOTIATION);
                 if (!sslConfig.cipherList.empty()) {
                     if (SSL_CTX_set_cipher_list(ctx, sslConfig.cipherList.c_str()) != 1) {
                         sslErr = EINVAL;
