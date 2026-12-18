@@ -304,7 +304,7 @@ namespace core::socket::stream {
 
     template <typename PhysicalSocket, typename SocketReader, typename SocketWriter, typename Config>
     void SocketConnectionT<PhysicalSocket, SocketReader, SocketWriter, Config>::shutdownWrite() {
-        if (!SocketWriter::shutdownInProgress) {
+        if (SocketWriter::isEnabled() && !SocketWriter::shutdownInProgress) {
             Super::log().trace("Stop writing");
 
             SocketWriter::shutdownWrite([this]() {
@@ -394,7 +394,7 @@ namespace core::socket::stream {
         finishContextSwitch();
         std::size_t consumed = socketContext->readFromPeer();
 
-        if (available != 0 && consumed == 0) {
+        if (available != 0 && consumed == 0 && !SocketReader::shutdownInProgress) {
             this->log().trace("Data available: {} but nothing read", available);
 
             close();

@@ -181,8 +181,7 @@ namespace tests::component::http {
     handleLargeResponseRequest(const std::shared_ptr<Request>& request, const std::shared_ptr<Response>& response, BehaviorState& state) {
         ++state.serverRequestCount;
         state.serverUrls.push_back(request->url);
-        const std::string body = makePatternBody(boundedBodySize);
-        response->status(200).type("application/octet-stream").set("Connection", "close").send(body);
+        response->status(200).type("application/octet-stream").set("Connection", "close").send(state.serverBody);
     }
 
     template <typename MasterRequest>
@@ -196,7 +195,7 @@ namespace tests::component::http {
                     ++state.clientResponseCount;
                     state.clientStatuses.push_back(response->statusCode);
                     state.clientBodies.push_back(toString(response->body));
-                    state.clientSawContentLength = response->get("Content-Length") == std::to_string(boundedBodySize);
+                    state.clientSawContentLength = response->get("Content-Length") == std::to_string(state.serverBody.size());
                     core::SNodeC::stop();
                 },
                 [&state](const auto&, const std::string&) {

@@ -4,6 +4,9 @@
 #include "web/http/legacy/in/Client.h"
 #include "web/http/legacy/in/Server.h"
 
+#include <string_view>
+#include <sys/socket.h>
+
 int main(int argc, char* argv[]) {
     tests::support::TestResult testResult;
     int result = tests::support::cTestSkipReturnCode;
@@ -13,13 +16,22 @@ int main(int argc, char* argv[]) {
     } else {
         tests::component::http::BehaviorState state;
 
-        core::SNodeC::init(argc, argv);
+        const bool lateInput = argc == 2 && std::string_view(argv[1]) == "late-input";
+        const auto bodySize = lateInput ? 4U * 1024U * 1024U : tests::component::http::boundedBodySize;
+        state.serverBody = tests::component::http::makePatternBody(bodySize);
+        core::SNodeC::init(lateInput ? 1 : argc, argv);
 
         using Server = web::http::legacy::in::Server;
         using Client = web::http::legacy::in::Client;
 
-        const Server server("ipv4-http-behavior-server", [&state](const auto& request, const auto& response) {
+        int peer = -1;
+        const Server server("ipv4-http-behavior-server", [&](const auto& request, const auto& response) {
             tests::component::http::handleLargeResponseRequest(request, response, state);
+            if (lateInput) {
+                constexpr std::string_view extra = "\r\nGET /late HTTP/1.1\r\nHost: localhost\r\n\r\n";
+                testResult.expectTrue(::send(peer, extra.data(), extra.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(extra.size()),
+                                      "extra input arrives after the response is queued");
+            }
         });
         Client client(
             "ipv4-http-behavior-client",
@@ -31,6 +43,13 @@ int main(int argc, char* argv[]) {
             });
 
         tests::component::http::configureHttpBehaviorTest(server, client, state);
+
+        if (lateInput) {
+            server.getConfig()->Connection::setWriteBlockSize(1024);
+            client.setOnConnected([&peer](auto* connection) {
+                peer = connection->getFd();
+            });
+        }
 
         server.listen(net::in::SocketAddress("127.0.0.1", 0),
                       [&client, &state](const auto& socketAddress, core::socket::State listenState) {
@@ -66,12 +85,12 @@ int main(int argc, char* argv[]) {
                               "IPv4 legacy HTTP server observes large-response target");
         testResult.expectTrue(state.clientStatuses == std::vector<std::string>({"200"}),
                               "IPv4 legacy HTTP client observes large-response status 200");
-        testResult.expectEqual(static_cast<int>(tests::component::http::boundedBodySize),
-                               static_cast<int>(state.clientBodies.front().size()),
-                               "IPv4 legacy HTTP client observes large-response body size");
-        testResult.expectTrue(state.clientBodies.front() ==
-                                  tests::component::http::makePatternBody(tests::component::http::boundedBodySize),
-                              "IPv4 legacy HTTP client observes exact large-response body");
+        testResult.expectEqual(1, static_cast<int>(state.clientBodies.size()), "one complete response body");
+        if (!state.clientBodies.empty()) {
+            testResult.expectEqual(
+                static_cast<int>(bodySize), static_cast<int>(state.clientBodies.front().size()), "complete response size");
+            testResult.expectTrue(state.clientBodies.front() == state.serverBody, "exact response bytes");
+        }
         testResult.expectTrue(state.clientSawContentLength, "IPv4 legacy HTTP client observes expected large-response Content-Length");
         result = testResult.processResult();
         core::SNodeC::free();

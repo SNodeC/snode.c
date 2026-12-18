@@ -83,52 +83,11 @@ namespace web::http::server {
                   frameworkLog().debug() << "HTTP: Request parse success: " << request.method << " " << request.url << " HTTP/"
                                          << request.httpMajor << "." << request.httpMinor;
 
-                  const bool pipelineRejected = !this->serverPolicy.allowPipelining && !pendingRequests.empty();
-                  const bool pendingLimitReached =
-                      this->serverPolicy.maximumPendingRequests != 0 && pendingRequests.size() >= this->serverPolicy.maximumPendingRequests;
-                  if (pipelineRejected || pendingLimitReached) {
-                      frameworkLog().warn() << "HTTP: Request rejected by server resource policy";
-                      semantic::httpServerLog(*getSocketConnection()).debug() << "request failed: id=" << parsingRequestId;
-                      parsingRequest = false;
-                      shutdownRead();
-                      close();
-                      return;
-                  }
-
-                  pendingRequests.push_back({std::make_shared<Request>(std::move(request)), parsingRequestId, false});
-                  parsingRequest = false;
-
-                  const bool bufferedPipelinedRequest = !this->serverPolicy.allowPipelining && getTotalRead() > getTotalProcessed();
-                  if (bufferedPipelinedRequest) {
-                      closeAfterCurrentResponse = true;
-                      shutdownRead();
-                  }
-
-                  if (pendingRequests.size() == 1) {
-                      deliverRequest();
-                  }
+                  queueRequest(std::move(request));
               },
               [this](int status, const std::string& reason) {
                   frameworkLog().error() << "HTTP: Request parse error: " << reason << " (" << status << ") ";
-                  if (parsingRequest) {
-                      semantic::httpServerLog(*getSocketConnection()).debug() << "request failed: id=" << parsingRequestId;
-                  }
-                  parsingRequest = false;
-                  shutdownRead();
-
-                  const bool pipelineRejected = !this->serverPolicy.allowPipelining && !pendingRequests.empty();
-                  const bool pendingLimitReached =
-                      this->serverPolicy.maximumPendingRequests != 0 && pendingRequests.size() >= this->serverPolicy.maximumPendingRequests;
-                  if (pipelineRejected || pendingLimitReached) {
-                      close();
-                      return;
-                  }
-
-                  pendingRequests.push_back({std::make_shared<Request>(Request(status, reason)), parsingRequestId, true});
-
-                  if (pendingRequests.size() == 1) {
-                      deliverRequest();
-                  }
+                  queueRequest(Request(status, reason));
               },
               parserLimits,
               serverPolicy.allowChunkedTransfer) {
@@ -149,6 +108,36 @@ namespace web::http::server {
     void SocketContext::setOnRequestAborted(std::function<void()> onAborted) {
         if (!pendingRequests.empty()) {
             pendingRequests.front().onAborted = std::move(onAborted);
+        }
+    }
+
+    void SocketContext::queueRequest(Request&& request) {
+        const bool malformed = request.status != 0;
+        const bool pipelineRejected = !serverPolicy.allowPipelining && !pendingRequests.empty();
+        const bool pendingLimitReached =
+            serverPolicy.maximumPendingRequests != 0 && pendingRequests.size() >= serverPolicy.maximumPendingRequests;
+        if (parsingRequest && (malformed || pipelineRejected || pendingLimitReached)) {
+            semantic::httpServerLog(*getSocketConnection()).debug() << "request failed: id=" << parsingRequestId;
+        }
+        parsingRequest = false;
+
+        if (pipelineRejected || pendingLimitReached) {
+            frameworkLog().warn() << "HTTP: Request rejected by server resource policy";
+            closeAfterCurrentResponse = pipelineRejected;
+            shutdownRead();
+            if (!pipelineRejected) {
+                shutdownWrite();
+            }
+        } else {
+            const auto* connection = getSocketConnection();
+            closeAfterCurrentResponse = !serverPolicy.allowPipelining && connection->getTotalRead() > connection->getTotalProcessed();
+            if (malformed || closeAfterCurrentResponse) {
+                shutdownRead();
+            }
+            pendingRequests.push_back({std::make_shared<Request>(std::move(request)), parsingRequestId, malformed});
+            if (pendingRequests.size() == 1) {
+                deliverRequest();
+            }
         }
     }
 
@@ -283,7 +272,10 @@ namespace web::http::server {
     std::size_t SocketContext::onReceivedFromPeer() {
         std::size_t consumed = 0;
 
-        if (!serverSentEvent && !httpClose) {
+        if (serverSentEvent || httpClose) {
+            closeAfterCurrentResponse = true;
+            shutdownRead();
+        } else {
             consumed = parser.parse();
         }
 
@@ -318,6 +310,13 @@ namespace web::http::server {
 
     bool SocketContext::onSignal([[maybe_unused]] int signum) {
         return true;
+    }
+
+    void SocketContext::onReadError(int errnum) {
+        // Local read shutdown can precede a deferred response.
+        if (errnum != 0 || !closeAfterCurrentResponse || httpClose) {
+            Super::onReadError(errnum);
+        }
     }
 
     void SocketContext::onWriteError([[maybe_unused]] int errnum) {

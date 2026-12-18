@@ -167,8 +167,12 @@ set_tests_properties(
                SKIP_RETURN_CODE 77 TIMEOUT 5
 )
 
+add_test(NAME InetHttpServerPipeliningPolicyTest-deferred
+         COMMAND InetHttpServerPipeliningPolicyTest deferred
+)
 set_tests_properties(
     InetHttpServerPipeliningPolicyTest
+    InetHttpServerPipeliningPolicyTest-deferred
     PROPERTIES LABELS
                "component;http;server;request-policy;pipelining;legacy;ipv4"
                SKIP_RETURN_CODE 77 TIMEOUT 5
@@ -441,6 +445,9 @@ set_tests_properties(
                SKIP_RETURN_CODE 77 TIMEOUT 5
 )
 
+add_test(NAME InetHttpServerClientLargeResponseBodyTest-late-input
+         COMMAND InetHttpServerClientLargeResponseBodyTest late-input
+)
 add_test(
     NAME InetHttpServerClientLargeResponseBodyTest-backpressure
     COMMAND
@@ -456,6 +463,7 @@ add_test(
         --write-queue-high-watermark 32
 )
 set_tests_properties(
+    InetHttpServerClientLargeResponseBodyTest-late-input
     InetHttpServerClientLargeResponseBodyTest-backpressure
     InetHttpServerClientLargeRequestBodyTest-backpressure
     PROPERTIES LABELS "component;http;backpressure;legacy;ipv4"
@@ -531,7 +539,9 @@ set_tests_properties(
     PROPERTIES LABELS "component;http;streaming;keep-alive;legacy;ipv4" TIMEOUT
                10
 )
-foreach(mode IN ITEMS sse-keep-alive sse-timeout sse-without-accept)
+foreach(mode IN ITEMS sse-keep-alive sse-timeout sse-without-accept
+                      sse-late-input
+)
     add_test(NAME InetHttpServerSseMode-${mode}
              COMMAND InetHttpServerSseModeTest ${mode}
     )

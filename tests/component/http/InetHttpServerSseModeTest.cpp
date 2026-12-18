@@ -34,6 +34,11 @@ namespace {
             }
         }
 
+        void finish() {
+            send("data: def\n\n", 11);
+            eof();
+        }
+
         void suspend() override {
         }
 
@@ -66,7 +71,8 @@ int main(int argc, char* argv[]) {
     const std::string mode = argc > 1 ? argv[1] : "json-accept-sse";
     const bool json = mode == "json-accept-sse";
     const bool sequential = json || mode == "sse-keep-alive";
-    source.hold = mode == "sse-without-accept";
+    const bool late = mode == "sse-late-input";
+    source.hold = late || mode == "sse-without-accept";
     const std::string prefix = "HTTP/1.1 200 OK\r\nDate: Thu, 01 Jan 1970 00:00:00 GMT\r\nConnection: ";
     const std::string jsonHeaders = "Content-Length: 2\r\nContent-Type: application/json\r\nX-Powered-By: SNode.C\r\n\r\n{}";
     const std::string first = prefix + "keep-alive\r\n" +
@@ -74,7 +80,7 @@ int main(int argc, char* argv[]) {
                                     : "Content-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n"
                                       "X-Powered-By: SNode.C\r\n\r\nB\r\ndata: abc\n\n\r\n" +
                                           std::string(source.hold ? "" : "0\r\n\r\n"));
-    const std::string expected = first + (sequential ? prefix + "close\r\n" + jsonHeaders : "");
+    const std::string expected = first + (sequential ? prefix + "close\r\n" + jsonHeaders : late ? "B\r\ndata: def\n\n\r\n0\r\n\r\n" : "");
     int requests = 0;
     bool accepted = false;
     bool closed = false;
@@ -119,6 +125,9 @@ int main(int argc, char* argv[]) {
                               if (!firstSeen && wire == first) {
                                   firstReceived = now;
                                   firstSeen = true;
+                                  if (late) {
+                                      tests::support::require(peer.write("\r\n") == 2, "write late input during SSE");
+                                  }
                               }
                               elapsed = std::chrono::duration<double>(now - started).count();
                               idle = std::chrono::duration<double>(now - firstReceived).count();
@@ -127,7 +136,11 @@ int main(int argc, char* argv[]) {
                                   tests::support::require(peer.write(next) == static_cast<int>(next.size()), "write second JSON request");
                                   secondSent = true;
                               }
-                              heldOpen = source.hold && firstSeen && idle >= 0.35 && !closed && source.stopped == 0;
+                              if (late && firstSeen && idle >= 0.05 && !secondSent && !closed) {
+                                  source.finish();
+                                  secondSent = true;
+                              }
+                              heldOpen = !late && source.hold && firstSeen && idle >= 0.35 && !closed && source.stopped == 0;
                           }),
                       "bounded connection observation completes");
     result.expectTrue(wire == expected, "status, headers, SSE framing, payload and termination match the exact wire");
@@ -137,6 +150,8 @@ int main(int argc, char* argv[]) {
     }
     if (mode == "sse-timeout") {
         result.expectTrue(firstSeen && closed && idle >= 0.05 && idle < 1, "Source EOF restores the configured 100 ms read timeout");
+    } else if (late) {
+        result.expectTrue(secondSent && closed, "late input permits the final event and closes after SSE EOF");
     } else if (source.hold) {
         result.expectTrue(heldOpen, "open SSE without event-stream Accept survives more than three configured read timeouts");
     } else {

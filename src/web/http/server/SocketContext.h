@@ -98,6 +98,7 @@ namespace web::http::server {
             std::function<void()> onAborted{};
         };
 
+        void queueRequest(Request&& request);
         void deliverRequest();
         void responseStarted(const Response& response);
         void responseCompleted(const Response& response, bool success);
@@ -111,6 +112,7 @@ namespace web::http::server {
         std::size_t onReceivedFromPeer() override;
         void onDisconnected() override;
         bool onSignal(int signum) override;
+        void onReadError(int errnum) override;
         void onWriteError(int errnum) override;
 
         std::list<PendingRequest> pendingRequests;

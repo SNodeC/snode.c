@@ -8,11 +8,14 @@
  */
 
 #include "core/SNodeC.h"
+#include "core/timer/Timer.h"
 #include "support/TestResult.h"
 #include "web/http/client/ConfigHTTP.h"
 #include "web/http/legacy/in/Client.h"
 #include "web/http/legacy/in/Server.h"
 #include "web/http/server/ConfigHttpServer.h"
+
+#include <string_view>
 
 namespace {
 
@@ -39,15 +42,23 @@ int main(int argc, char* argv[]) {
         tests::support::printRootWithoutSNodeCGroupSkipMessage("InetHttpServerPipeliningPolicyTest");
     } else {
         State state;
-        core::SNodeC::init(argc, argv);
+        const bool deferred = argc == 2 && std::string_view(argv[1]) == "deferred";
+        core::SNodeC::init(deferred ? 1 : argc, argv);
 
         using Server = web::http::legacy::in::Server;
         using Client = web::http::legacy::in::Client;
 
-        const Server server("ipv4-http-server-pipelining-policy", [&state](const auto& request, const auto& response) {
+        const Server server("ipv4-http-server-pipelining-policy", [&state, deferred](const auto& request, const auto& response) {
             ++state.serverRequestCount;
             state.serverUrls.push_back(request->url);
-            response->status(200).send("ok");
+            const auto respond = [response] {
+                response->status(200).send("ok");
+            };
+            if (deferred) {
+                core::timer::Timer::singleshotTimer(respond, 0.02);
+            } else {
+                respond();
+            }
         });
         Client client(
             "ipv4-http-server-pipelining-policy-client",
@@ -123,10 +134,10 @@ int main(int argc, char* argv[]) {
         testResult.expectEqual(1, state.clientConnectOkCount, "client connects once");
         testResult.expectEqual(1, state.httpConnectedCount, "HTTP client callback runs once");
         testResult.expectEqual(2, state.queuedRequestCount, "client queues both requests before receiving a response");
-        testResult.expectEqual(1, state.serverRequestCount, "synchronous response does not allow a buffered second request");
+        testResult.expectEqual(1, state.serverRequestCount, "a buffered second request is rejected");
         testResult.expectTrue(state.serverUrls == std::vector<std::string>{"/first"},
-                              "only the first buffered request reaches the synchronous handler");
-        testResult.expectEqual(1, state.successfulResponseCount, "first request receives its synchronous response before policy close");
+                              "only the first buffered request reaches the handler");
+        testResult.expectEqual(1, state.successfulResponseCount, "first request receives its response before policy close");
         testResult.expectEqual(1, state.abortedResponseCount, "buffered second request is reported as aborted on policy close");
         testResult.expectEqual(1, state.clientDisconnectCount, "pipelining policy closes the connection once");
         testResult.expectEqual(0, state.unexpectedStateCount, "pipelining policy test reports no unexpected states");

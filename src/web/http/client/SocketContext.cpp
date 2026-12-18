@@ -343,7 +343,9 @@ namespace web::http::client {
     std::size_t SocketContext::onReceivedFromPeer() {
         std::size_t consumed = 0;
 
-        if (!httpClose && (!deliveredRequests.empty() || onServerSentEvent)) {
+        if (httpClose) {
+            shutdownRead();
+        } else if (!deliveredRequests.empty() || onServerSentEvent) {
             if (!onServerSentEvent) {
                 consumed = parser.parse();
             } else {
