@@ -101,6 +101,32 @@ int main(int argc, char* argv[]) {
     for (const auto& [name, count] : deliveries) {
         result.expectEqual(1, count, name + " delivered exactly once");
     }
+    const auto change = [&](auto& remote, const std::string& host) {
+        int completed = 0;
+        remote.getSocketAddress([&](const auto&, auto) {
+            ++completed;
+        });
+        remote.setPort(81);
+        remote.getSocketAddress([&](auto addresses, auto status) {
+            result.expectTrue(status == State::OK && addresses.size() == 1 && addresses.front().getPort() == 81,
+                              "port-only change invalidates a cached answer");
+            ++completed;
+        });
+        tests::support::dispatchTick();
+        result.expectEqual(1, completed, "stale pending result excluded");
+        remote.setHost(host);
+        remote.getSocketAddress([&](auto addresses, auto status) {
+            result.expectTrue(status == State::OK && addresses.size() == 1 && addresses.front().getHost() == host &&
+                                  addresses.front().getPort() == 81,
+                              "host-only change keeps the port");
+            ++completed;
+        });
+        remote.setHost(host)->setPort(81);
+        tests::support::dispatchTick();
+        result.expectEqual(2, completed, "unchanged effective address keeps pending resolution");
+    };
+    change(static_cast<decltype(v4)::Remote&>(v4), "127.0.0.2");
+    change(static_cast<decltype(v6)::Remote&>(v6), "::");
     deliveries.clear();
     submitAll();
     core::SNodeC::stop();

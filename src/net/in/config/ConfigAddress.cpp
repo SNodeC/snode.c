@@ -162,8 +162,12 @@ namespace net::in::config {
     ConfigAddress<ConfigAddressType>* ConfigAddress<ConfigAddressType>::setHost(const std::string& ipOrHostname) {
         const utils::PreserveErrno preserveErrno;
 
+        const auto previous = getHost();
         setDefaultValue(hostOpt, ipOrHostname);
         required(hostOpt, false);
+        if (previous != getHost()) {
+            this->renew();
+        }
 
         return this;
     }
@@ -177,8 +181,12 @@ namespace net::in::config {
     ConfigAddress<ConfigAddressType>* ConfigAddress<ConfigAddressType>::setPort(uint16_t port) {
         const utils::PreserveErrno preserveErrno;
 
+        const auto previous = getPort();
         setDefaultValue(portOpt, port);
         required(portOpt, false);
+        if (previous != getPort()) {
+            this->renew();
+        }
 
         return this;
     }
