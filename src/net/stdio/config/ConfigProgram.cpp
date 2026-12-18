@@ -42,7 +42,6 @@
 #include "net/stdio/config/ConfigProgram.h"
 
 #include "net/config/ConfigSection.hpp"
-#include "utils/SubCommand.h"
 #include "utils/Timeval.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS

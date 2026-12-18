@@ -5,10 +5,9 @@
 #include "support/SemanticLogCapture.h"
 
 #include <cerrno>
+#include <cstddef>
 #include <dlfcn.h>
 #include <poll.h>
-#include <string>
-#include <sys/socket.h>
 
 namespace {
     int serverFd = -1;

@@ -11,11 +11,12 @@
 #include "web/http/SocketContextUpgradeFactory.hpp"
 #include "web/websocket/SocketContextUpgrade.h"
 #include "web/websocket/SocketContextUpgrade.hpp"
+#include "web/websocket/server/SubProtocol.h"
 
 #include <cstddef>
-#include <memory>
 #include <stdint.h>
 #include <string_view>
+#include <vector>
 
 namespace {
     struct DummyRequest {};

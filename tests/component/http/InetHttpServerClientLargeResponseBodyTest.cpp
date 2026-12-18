@@ -5,7 +5,6 @@
 #include "web/http/legacy/in/Server.h"
 
 #include <string_view>
-#include <sys/socket.h>
 
 int main(int argc, char* argv[]) {
     tests::support::TestResult testResult;

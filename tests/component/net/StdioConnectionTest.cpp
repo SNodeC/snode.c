@@ -45,6 +45,7 @@
 #include "core/socket/stream/stdio/SocketConnection.h"
 #include "core/socket/stream/stdio/SocketConnection.hpp"
 #include "core/timer/Timer.h"
+#include "log/SemanticLogger.h"
 #include "net/config/ConfigAddressReverse.h"
 #include "net/config/ConfigConnection.h"
 #include "net/config/ConfigInstance.h"

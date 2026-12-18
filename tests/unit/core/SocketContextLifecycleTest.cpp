@@ -1,8 +1,8 @@
-#include "core/EventReceiver.h"
 #include "core/socket/stream/SocketContext.h"
 #include "net/in/stream/legacy/SocketServer.h"
 #include "support/TestResult.h"
 #include "tests/support/NetworkTest.h"
+#include <cstddef>
 
 int main(int argc, char**) {
     using namespace tests::support;

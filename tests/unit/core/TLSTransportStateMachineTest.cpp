@@ -1,14 +1,13 @@
 #include "core/DescriptorEventPublisher.h"
 #include "core/EventLoop.h"
 #include "core/EventMultiplexer.h"
-#include "core/socket/stream/SocketConnection.h"
+#include "core/socket/stream/SocketContext.h"
 #include "net/in/stream/tls/SocketServer.h"
 #include "support/TestResult.h"
 #include "tests/support/NetworkTest.h"
 
 #include <fcntl.h>
 #include <openssl/ssl.h>
-#include <sys/socket.h>
 #include <unistd.h>
 
 int main(int argc, char** argv) {

@@ -51,6 +51,7 @@
 #include "net/in/stream/tls/SocketServer.h"
 #include "support/TestResult.h"
 
+#include <compare>
 #include <netinet/in.h>
 #include <sys/select.h>
 

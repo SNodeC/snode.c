@@ -13,6 +13,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <compare>
 #include <csignal>
 #include <ctime>
 #include <fcntl.h>
@@ -21,10 +22,6 @@
 #include <type_traits>
 #include <typeinfo>
 #include <unistd.h>
-
-namespace core::multiplexer::epoll {
-    class EventMultiplexer;
-}
 
 namespace {
     class Reader final : public core::eventreceiver::ReadEventReceiver {
