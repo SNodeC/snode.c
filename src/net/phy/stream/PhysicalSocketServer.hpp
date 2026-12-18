@@ -45,6 +45,8 @@
 
 #include "core/system/socket.h"
 
+#include <sys/socket.h>
+
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
 
 namespace net::phy::stream {
@@ -56,12 +58,12 @@ namespace net::phy::stream {
 
     template <typename SocketAddress>
     int PhysicalSocketServer<SocketAddress>::accept() {
-        return core::system::accept(Super::getFd(), nullptr, nullptr);
+        return accept4(0);
     }
 
     template <typename SocketAddress>
     int PhysicalSocketServer<SocketAddress>::accept4(int flags) {
-        return core::system::accept4(Super::getFd(), nullptr, nullptr, flags);
+        return core::system::accept4(Super::getFd(), nullptr, nullptr, flags | SOCK_CLOEXEC);
     }
 
 } // namespace net::phy::stream

@@ -50,8 +50,11 @@ target_compile_features(
     InetLegacyServerClientCompositionTest PRIVATE cxx_std_20
 )
 
+add_test(NAME ManualTickComposition
+         COMMAND InetLegacyServerClientCompositionTest manual
+)
 set_tests_properties(
-    InetLegacyServerClientCompositionTest
+    InetLegacyServerClientCompositionTest ManualTickComposition
     PROPERTIES LABELS "component;net;stream;legacy;ipv4;composition"
                SKIP_RETURN_CODE 77 TIMEOUT 5
 )

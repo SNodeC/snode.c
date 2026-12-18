@@ -44,6 +44,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <map>
+#include <sys/socket.h>
 #include <utility>
 
 #endif /* DOXYGEN_SHOULD_SKIP_THIS */
@@ -78,7 +79,7 @@ namespace net::phy {
 
     template <typename SocketAddress>
     int PhysicalSocket<SocketAddress>::open(const std::map<int, std::map<int, PhysicalSocketOption>>& socketOptionsMapMap, Flags flags) {
-        int ret = Super::operator=(core::system::socket(domain, type | flags, protocol)).getFd();
+        int ret = Super::operator=(core::system::socket(domain, type | flags | SOCK_CLOEXEC, protocol)).getFd();
 
         if (ret >= 0) {
             for (const auto& [optLevel, socketOptionsMap] : socketOptionsMapMap) {

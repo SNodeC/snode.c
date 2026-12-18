@@ -273,7 +273,11 @@ namespace core {
             struct sigaction oldPipeAct{};
             logSigactionFailure(sigaction(SIGPIPE, &sact, &oldPipeAct), SIGPIPE, "tick-install-ignore");
 
+            eventLoopState = State::RUNNING;
             tickStatus = EventLoop::instance()._tick(timeOut);
+            if (eventLoopState == State::RUNNING) {
+                eventLoopState = State::INITIALIZED;
+            }
 
             logSigactionFailure(sigaction(SIGPIPE, &oldPipeAct, nullptr), SIGPIPE, "tick-restore");
         } else {
