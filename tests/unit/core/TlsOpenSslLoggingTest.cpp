@@ -2,10 +2,12 @@
 #include "log/Logger.h"
 #include "tests/support/TestResult.h"
 
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <openssl/err.h>
+#include <openssl/ssl.h>
 #include <openssl/sslerr.h>
 #include <string>
 #include <system_error>
@@ -95,5 +97,12 @@ int main() {
         core::socket::stream::tls::ssl_log_info(message);
     });
 
+    ERR_clear_error();
+    core::socket::stream::tls::SslConfig missing(true);
+    missing.cert = "/dev/null/missing.pem";
+    auto* context = core::socket::stream::tls::ssl_ctx_new(missing);
+    result.expectTrue(context == nullptr && !core::socket::stream::tls::detail::transientContextError(errno),
+                      "missing certificate is a permanent configuration failure");
+    SSL_CTX_free(context);
     return result.processResult();
 }

@@ -119,46 +119,22 @@ namespace core::socket::stream::tls {
               allocateConnectionId,
               config,
               isFlowTerminated) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            init();
-        } else {
-            Super::destruct();
-        }
-    }
-
-    template <typename PhysicalSocketServer, typename Config>
-    SocketConnector<PhysicalSocketServer, Config>::SocketConnector(const SocketConnector& socketConnector)
-        : Super(socketConnector) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            init();
-        } else {
-            Super::destruct();
-        }
-    }
-
-    template <typename PhysicalClientSocket, typename Config>
-    void SocketConnector<PhysicalClientSocket, Config>::useNextSocketAddress() {
-        new SocketConnector(*this);
     }
 
     template <typename PhysicalSocketClient, typename Config>
-    void SocketConnector<PhysicalSocketClient, Config>::init() {
-        if (core::eventLoopState() == core::State::RUNNING && !config->getDisabled()) {
-            this->log().trace("SSL/TLS: SSL_CTX creating ...");
-
-            if (config->getSslCtx() != nullptr) {
-                this->log().debug("SSL/TLS: SSL_CTX created");
-
-                Super::init();
-            } else {
-                this->log().error("SSL/TLS: SSL_CTX creation failed");
-
-                Super::onStatus(config->Remote::getSocketAddress(), core::socket::STATE_FATAL);
-                Super::destruct();
-            }
+    bool SocketConnector<PhysicalSocketClient, Config>::init(SocketAddress local, const SocketAddress& remote) {
+        this->log().trace("SSL/TLS: SSL_CTX creating ...");
+        bool registered = false;
+        if (config->getSslCtx() != nullptr) {
+            this->log().debug("SSL/TLS: SSL_CTX created");
+            registered = Super::init(std::move(local), remote);
         } else {
-            Super::init();
+            const int error = errno;
+            this->log().error("SSL/TLS: SSL_CTX creation failed");
+            const int state = detail::transientContextError(error) ? core::socket::State::ERROR : core::socket::State::FATAL;
+            Super::onStatus(remote, core::socket::STATE(state, error, std::strerror(error)));
         }
+        return registered;
     }
 
 } // namespace core::socket::stream::tls

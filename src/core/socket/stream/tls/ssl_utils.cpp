@@ -105,10 +105,26 @@ namespace core::socket::stream::tls {
         return static_cast<int>(std::strlen(buf));
     }
 
+    bool detail::transientContextError(int error) {
+        return error == ENOMEM || error == ENFILE || error == EMFILE || error == ENOBUFS || error == EAGAIN;
+    }
+
+    int detail::connectionNameIndex() {
+        static const int index = SSL_get_ex_new_index(0, nullptr, nullptr, nullptr, nullptr);
+        return index;
+    }
+
+    int detail::configIndex() {
+        static const int index = SSL_get_ex_new_index(0, nullptr, nullptr, nullptr, nullptr);
+        return index;
+    }
+
     static int verify_callback(int preverify_ok, X509_STORE_CTX* ctx) {
         const SSL* ssl = static_cast<SSL*>(X509_STORE_CTX_get_ex_data(ctx, SSL_get_ex_data_X509_STORE_CTX_idx()));
 
-        const std::string connectionName = *static_cast<std::string*>(SSL_get_ex_data(ssl, 0));
+        const int index = detail::connectionNameIndex();
+        const auto* name = index >= 0 ? static_cast<const std::string*>(SSL_get_ex_data(ssl, index)) : nullptr;
+        const std::string connectionName = name != nullptr ? *name : std::string{};
 
         const X509* curr_cert = X509_STORE_CTX_get_current_cert(ctx);
         const int depth = X509_STORE_CTX_get_error_depth(ctx);
@@ -147,9 +163,14 @@ namespace core::socket::stream::tls {
     SSL_CTX* ssl_ctx_new(const SslConfig& sslConfig) {
         static int sslSessionCtxId = 1;
 
+        errno = 0;
         SSL_CTX* ctx = SSL_CTX_new(sslConfig.server ? TLS_server_method() : TLS_client_method());
 
-        if (ctx != nullptr) {
+        if (ctx == nullptr) {
+            if (errno == 0) {
+                errno = ERR_GET_REASON(ERR_peek_last_error()) == ERR_R_MALLOC_FAILURE ? ENOMEM : EINVAL;
+            }
+        } else {
             // Disable read-ahead at the context level as a belt-and-braces default: a
             // transport may continue in plaintext after a complete TLS shutdown.
             SSL_CTX_set_read_ahead(ctx, 0);
@@ -157,7 +178,7 @@ namespace core::socket::stream::tls {
             SSL_CTX_set_mode(ctx, SSL_MODE_ENABLE_PARTIAL_WRITE);
             SSL_CTX_set_mode(ctx, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
 
-            bool sslErr = false;
+            int sslErr = 0;
 
             if (sslConfig.server) {
                 SSL_CTX_set_session_id_context(ctx, reinterpret_cast<const unsigned char*>(&sslSessionCtxId), sizeof(sslSessionCtxId));
@@ -167,9 +188,9 @@ namespace core::socket::stream::tls {
                 if (SSL_CTX_load_verify_locations(ctx,
                                                   !sslConfig.caCert.empty() ? sslConfig.caCert.c_str() : nullptr,
                                                   !sslConfig.caCertDir.empty() ? sslConfig.caCertDir.c_str() : nullptr) == 0) {
+                    sslErr = errno != 0 ? errno : EINVAL;
                     ssl_log_error(sslConfig.instanceName + " SSL/TLS: CA certificate error loading file '" + sslConfig.caCert + "', dir '" +
                                   sslConfig.caCertDir + "'");
-                    sslErr = true;
                 } else {
                     if (!sslConfig.caCert.empty()) {
                         tlsLog().trace("{} SSL/TLS: CA certificate loaded", sslConfig.instanceName);
@@ -190,8 +211,8 @@ namespace core::socket::stream::tls {
             }
             if (!sslErr && sslConfig.caCertUseDefaultDir) {
                 if (SSL_CTX_set_default_verify_paths(ctx) == 0) {
+                    sslErr = errno != 0 ? errno : EINVAL;
                     ssl_log_error(sslConfig.instanceName + " SSL/TLS: CA certificates error load from default openssl CA directory");
-                    sslErr = true;
                 } else {
                     tlsLog().trace("{} SSL/TLS: CA certificates enabled load from default openssl CA directory", sslConfig.instanceName);
                 }
@@ -211,22 +232,22 @@ namespace core::socket::stream::tls {
                 }
                 if (!sslConfig.cert.empty()) {
                     if (SSL_CTX_use_certificate_chain_file(ctx, sslConfig.cert.c_str()) == 0) {
+                        sslErr = errno != 0 ? errno : EINVAL;
                         ssl_log_error(sslConfig.instanceName + " SSL/TLS: Cert chain error loading from file '" + sslConfig.cert + "'");
-                        sslErr = true;
                     } else if (!sslConfig.certKey.empty()) {
                         if (!sslConfig.password.empty()) {
                             SSL_CTX_set_default_passwd_cb(ctx, password_callback);
                             SSL_CTX_set_default_passwd_cb_userdata(ctx, ::strdup(sslConfig.password.c_str()));
                         }
                         if (SSL_CTX_use_PrivateKey_file(ctx, sslConfig.certKey.c_str(), SSL_FILETYPE_PEM) == 0) {
+                            sslErr = errno != 0 ? errno : EINVAL;
                             ssl_log_error(sslConfig.instanceName + " SSL/TLS: Cert chain key error loading file '" + sslConfig.certKey +
                                           "'");
-                            sslErr = true;
                         } else if (SSL_CTX_check_private_key(ctx) != 1) {
+                            sslErr = errno != 0 ? errno : EINVAL;
                             ssl_log_error(sslConfig.instanceName + " SSL/TLS: Cert chain key error");
 
                             tlsLog().trace("  {}", sslConfig.certKey);
-                            sslErr = true;
                         } else {
                             tlsLog().trace("{} SSL/TLS: Cert chain key loaded", sslConfig.instanceName);
                             tlsLog().trace("  {}", sslConfig.certKey);
@@ -242,10 +263,15 @@ namespace core::socket::stream::tls {
                     SSL_CTX_set_options(ctx, sslConfig.sslOptions);
                 }
                 if (!sslConfig.cipherList.empty()) {
-                    SSL_CTX_set_cipher_list(ctx, sslConfig.cipherList.c_str());
+                    if (SSL_CTX_set_cipher_list(ctx, sslConfig.cipherList.c_str()) != 1) {
+                        sslErr = EINVAL;
+                        ssl_log_error(sslConfig.instanceName + " SSL/TLS: Invalid cipher list");
+                    }
                 }
-            } else {
+            }
+            if (sslErr != 0) {
                 SSL_CTX_free(ctx);
+                errno = sslErr;
                 ctx = nullptr;
             }
         }

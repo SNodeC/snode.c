@@ -183,11 +183,15 @@ namespace core::socket::stream::tls {
             tlsLifecycle->releaseRequested = false;
 
             if (ssl != nullptr) {
-                SSL_set_ex_data(ssl, 0, const_cast<std::string*>(&Super::getConnectionName()));
+                const int nameIndex = detail::connectionNameIndex();
+                const int configIndex = detail::configIndex();
 
                 // Match the context default explicitly: the transport may continue in plaintext after complete TLS shutdown.
                 SSL_set_read_ahead(ssl, 0);
-                if (SSL_set_fd(ssl, fd) == 1 && SSL_get_read_ahead(ssl) == 0) {
+                if (nameIndex >= 0 && configIndex >= 0 &&
+                    SSL_set_ex_data(ssl, nameIndex, const_cast<std::string*>(&Super::getConnectionName())) == 1 &&
+                    SSL_set_ex_data(ssl, configIndex, Super::getConfig()) == 1 && SSL_set_fd(ssl, fd) == 1 &&
+                    SSL_get_read_ahead(ssl) == 0) {
                     tlsFatalError = false;
                     transitionTo(TlsTransportState::TlsPrepared);
                     SocketReader::ssl = ssl;

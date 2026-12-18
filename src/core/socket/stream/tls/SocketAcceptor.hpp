@@ -116,58 +116,32 @@ namespace core::socket::stream::tls {
               allocateConnectionId,
               config,
               isFlowTerminated) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            init();
-        } else {
-            Super::destruct();
-        }
     }
 
     template <typename PhysicalSocketServer, typename Config>
-    SocketAcceptor<PhysicalSocketServer, Config>::SocketAcceptor(const SocketAcceptor& socketAcceptor)
-        : Super(socketAcceptor) {
-        if (core::eventLoopState() == core::State::RUNNING) {
-            init();
+    bool SocketAcceptor<PhysicalSocketServer, Config>::init(SocketAddress local) {
+        this->log().trace("SSL/TLS: SSL_CTX creating ...");
+        bool registered = false;
+        if (SSL_CTX* sslCtx = config->getSslCtx()) {
+            this->log().debug("SSL/TLS: SSL_CTX created");
+            SSL_CTX_set_client_hello_cb(sslCtx, clientHelloCallback, nullptr);
+            registered = Super::init(std::move(local));
         } else {
-            Super::destruct();
+            const int error = errno;
+            this->log().error("SSL/TLS: SSL_CTX creation failed");
+            this->log().debug("listener start failed");
+            const int state = detail::transientContextError(error) ? core::socket::State::ERROR : core::socket::State::FATAL;
+            Super::onStatus(local, core::socket::STATE(state, error, std::strerror(error)));
         }
-    }
-
-    template <typename PhysicalClientSocket, typename Config>
-    void SocketAcceptor<PhysicalClientSocket, Config>::useNextSocketAddress() {
-        new SocketAcceptor(*this);
-    }
-
-    template <typename PhysicalSocketServer, typename Config>
-    void SocketAcceptor<PhysicalSocketServer, Config>::init() {
-        if (core::eventLoopState() == core::State::RUNNING && !config->getDisabled()) {
-            this->log().trace("SSL/TLS: SSL_CTX creating ...");
-            SSL_CTX* sslCtx = config->getSslCtx();
-
-            if (sslCtx != nullptr) {
-                this->log().debug("SSL/TLS: SSL_CTX created");
-
-                SSL_CTX_set_client_hello_cb(sslCtx, clientHelloCallback, nullptr);
-
-                Super::init();
-            } else {
-                this->log().error("SSL/TLS: SSL/TLS creation failed");
-                this->log().debug("listener start failed");
-
-                Super::onStatus(Super::config->Local::getSocketAddress(), core::socket::STATE_ERROR);
-                Super::destruct();
-            }
-        } else {
-            Super::init();
-        }
+        return registered;
     }
 
     template <typename PhysicalSocketServer, typename Config>
     int SocketAcceptor<PhysicalSocketServer, Config>::clientHelloCallback(SSL* ssl, int* al, [[maybe_unused]] void* arg) {
         int ret = SSL_CLIENT_HELLO_SUCCESS;
 
-        const std::string connectionName = *static_cast<std::string*>(SSL_get_ex_data(ssl, 0));
-        Config* config = static_cast<Config*>(SSL_get_ex_data(ssl, 1));
+        const std::string connectionName = *static_cast<std::string*>(SSL_get_ex_data(ssl, detail::connectionNameIndex()));
+        Config* config = static_cast<Config*>(SSL_get_ex_data(ssl, detail::configIndex()));
 
         std::string serverNameIndication = core::socket::stream::tls::ssl_get_servername_from_client_hello(ssl);
 

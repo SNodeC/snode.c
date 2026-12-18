@@ -93,7 +93,7 @@ namespace net::config::stream::tls {
             sslCtx = core::socket::stream::tls::ssl_ctx_new(sslConfig);
         }
 
-        if (sniCtxMap.empty()) {
+        if (sslCtx != nullptr && sniCtxMap.empty()) {
             std::map<std::string, SSL_CTX*> sslSans = core::socket::stream::tls::ssl_get_sans(sslCtx);
 
             sniCtxMap.insert(sslSans.begin(), sslSans.end());

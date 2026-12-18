@@ -41,6 +41,8 @@ namespace {
     std::string mode;
     std::vector<std::string> attempts;
     int completions = 0;
+    int contexts = 0;
+    int attachments = 0;
     int failRegistration = 0;
     int pendingFd = -1;
     int pendingPeer = -1;
@@ -60,7 +62,16 @@ namespace {
 
 extern "C" SSL_CTX* SSL_CTX_new(const SSL_METHOD* method) {
     static const auto real = reinterpret_cast<decltype(&SSL_CTX_new)>(dlsym(RTLD_NEXT, "SSL_CTX_new"));
-    return mode == "tls-config-error" ? nullptr : real(method);
+    SSL_CTX* context = nullptr;
+    ++contexts;
+    if (mode == "tls-transient" && contexts == 1) {
+        errno = ENOMEM;
+    } else if (mode == "tls-config-error") {
+        errno = EINVAL;
+    } else {
+        context = real(method);
+    }
+    return context;
 }
 
 extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) noexcept {
@@ -221,6 +232,7 @@ namespace {
         server.getConfig()->Instance::forceUnrequired();
         client.getConfig()->Instance::forceUnrequired();
         client.getConfig()->setCaCertAcceptUnknown();
+        const int foreignIndex = SSL_get_ex_new_index(0, nullptr, nullptr, nullptr, nullptr);
         SSL_CTX* context = server.getConfig()->getSslCtx();
         EVP_PKEY_CTX* keyContext = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
         EVP_PKEY* key = nullptr;
@@ -246,17 +258,37 @@ namespace {
         EVP_PKEY_free(key);
         result.expectTrue(ready, "in-memory TLS certificate is installed");
         if (ready) {
+            const auto checkSlot = [&](auto* connection) {
+                SSL* ssl = connection->getSSL();
+                result.expectTrue(foreignIndex >= 0 && SSL_get_ex_data(ssl, foreignIndex) == nullptr &&
+                                      SSL_set_ex_data(ssl, foreignIndex, &result) == 1 &&
+                                      SSL_get_ex_data(ssl, core::socket::stream::tls::detail::connectionNameIndex()) != &result &&
+                                      SSL_get_ex_data(ssl, core::socket::stream::tls::detail::configIndex()) != &result,
+                                  "TLS leaves third-party OpenSSL data intact");
+            };
             int handshakes = 0;
             int failedListeners = 0;
             server.setOnConnected([&](auto* connection) {
+                checkSlot(connection);
                 result.expectTrue(SSL_get_SSL_CTX(connection->getSSL()) == context, "fallback listener uses its shared TLS context");
-                result.expectTrue(SSL_get_ex_data(connection->getSSL(), 1) == server.getConfig(), "SNI uses the retained configuration");
-                if (++handshakes == 2)
+                result.expectTrue(SSL_get_ex_data(connection->getSSL(), core::socket::stream::tls::detail::configIndex()) ==
+                                      server.getConfig(),
+                                  "SNI uses the retained configuration");
+                if (mode == "server-tls-close") {
+                    connection->close();
+                }
+                if (++handshakes == 2) {
                     core::SNodeC::stop();
+                }
             });
-            client.setOnConnected([&](auto*) {
-                if (++handshakes == 2)
+            client.setOnConnected([&](auto* connection) {
+                checkSlot(connection);
+                if (mode == "server-tls-close") {
+                    connection->close();
+                }
+                if (++handshakes == 2) {
                     core::SNodeC::stop();
+                }
             });
             server.listen(net::in::SocketAddress("multi.test", testPort), [&](const auto& address, core::socket::State state) {
                 if (state == core::socket::State::ERROR) {
@@ -458,28 +490,46 @@ int main(int argc, char* argv[]) {
         check.operator()<net::in6::SocketAddress>("::1", AF_INET6);
         core::SNodeC::start();
         result.expectEqual(2, completions, "both address families completed");
-    } else if (mode == "tls-config-error") {
+    } else if (mode == "tls-transient") {
+        net::in::stream::tls::SocketServer<Factory> server("error-server");
+        server.getConfig()->Instance::forceUnrequired();
+        server.getConfig()->setRetry(true)->setRetryTimeout(0.01)->setRetryTries(1);
+        std::vector<int> statuses;
+        server.listen({"mapped.test", 0}, [&](const auto&, auto state) {
+            statuses.push_back(state);
+            if (state == core::socket::State::OK) {
+                core::SNodeC::stop();
+            }
+        });
+        core::SNodeC::start();
+        result.expectTrue(statuses == std::vector<int>{core::socket::State::ERROR, core::socket::State::OK},
+                          "TLS context allocation retries after transient failure");
+    } else if (mode == "tls-config-error" || mode == "tls-dns-error") {
         net::in::stream::tls::SocketClient<Factory> client("error-client");
         net::in::stream::tls::SocketServer<Factory> server("error-server");
-        const net::in::SocketAddress configured("unanswered.test.", 853);
+        const bool dnsFailure = mode == "tls-dns-error";
+        const net::in::SocketAddress configured(dnsFailure ? "missing.test" : "mapped.test", 853);
         client.getConfig()->Instance::forceUnrequired();
         server.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->setRetry(true)->setRetryTries(1)->setRetryTimeout(0.01);
+        server.getConfig()->setRetry(true)->setRetryTries(1)->setRetryTimeout(0.01);
         client.getConfig()->Remote::setSocketAddress(configured);
         server.getConfig()->Local::setSocketAddress(configured);
         result.expectTrue(client.getConfig()->Remote::getSocketAddress().toString(false) == configured.toString(false),
                           "unresolved accessor returns the configured endpoint");
         client.connect(configured, [&](const auto& address, auto state) {
-            result.expectTrue(address.toString(false) == configured.toString(false) && state == core::socket::State::FATAL,
+            result.expectTrue((dnsFailure || address.toString(false) == configured.toString(false)) && state == core::socket::State::FATAL,
                               "TLS client reports configured address and original TLS failure");
             ++completions;
         });
         server.listen(configured, [&](const auto& address, auto state) {
-            result.expectTrue(address.toString(false) == configured.toString(false) && state == core::socket::State::ERROR,
+            result.expectTrue((dnsFailure || address.toString(false) == configured.toString(false)) && state == core::socket::State::FATAL,
                               "TLS server reports configured address and original TLS failure");
             ++completions;
         });
         core::SNodeC::start();
-        result.expectEqual(2, completions, "both TLS failures reported");
+        result.expectEqual(2, completions, "both failures reported once without retry");
+        result.expectEqual(dnsFailure ? 0 : 2, contexts, "TLS setup occurs only after DNS success");
     } else if (mode == "config-list") {
         net::in::stream::legacy::config::ConfigSocketClient config("list-client");
         config.Instance::forceUnrequired();

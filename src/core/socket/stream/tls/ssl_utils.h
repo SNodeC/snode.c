@@ -73,6 +73,12 @@ using ssl_option_t = uint32_t;
 
 namespace core::socket::stream::tls {
 
+    namespace detail {
+        bool transientContextError(int error);
+        int connectionNameIndex();
+        int configIndex();
+    } // namespace detail
+
     struct SslConfig {
         explicit SslConfig(bool server);
 
