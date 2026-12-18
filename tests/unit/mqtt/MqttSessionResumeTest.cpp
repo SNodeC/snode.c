@@ -103,7 +103,7 @@ int main() {
         rejects(bad);
         bad[key] = Json::object();
         rejects(bad);
-        bad[key] = {entry};
+        bad[key] = Json::array({entry});
         bad[key][0]["qos"] = 258;
         rejects(bad);
     }
