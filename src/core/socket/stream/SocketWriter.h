@@ -99,6 +99,7 @@ namespace core::socket::stream {
 
     protected:
         void writeEvent() override;
+        virtual void waitForWrite();
         virtual ssize_t write(const char* chunk, std::size_t chunkLen);
         virtual void onDrain() = 0;
 

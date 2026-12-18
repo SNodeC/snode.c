@@ -80,14 +80,13 @@ namespace core::socket::stream {
     private:
         virtual void onReceivedFromPeer(std::size_t available) = 0;
 
-
         std::size_t doRead();
         void signalEvent(int sigNum) final;
         void releasedEvent() final;
         virtual void onReadReleased();
 
     protected:
-        void readEvent() final;
+        void readEvent() override;
         virtual void waitForRead();
         virtual ssize_t read(char* chunk, std::size_t chunkLen);
 

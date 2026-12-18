@@ -52,9 +52,10 @@ namespace logger {
 
 #include "utils/Timeval.h"
 
-#include <cstdio>
+#include <cstddef>
 #include <functional>
 #include <openssl/types.h>
+#include <optional>
 #include <string>
 #include <sys/types.h>
 
@@ -81,9 +82,8 @@ namespace core::socket::stream::tls {
         ssize_t write(const char* chunk, std::size_t chunkLen) override;
 
     protected:
-        virtual bool doSSLHandshake(const std::function<void()>& onSuccess,
-                                    const std::function<void()>& onTimeout,
-                                    const std::function<void(int)>& onStatus) = 0;
+        std::optional<unsigned long> writeWaitingSinceTick;
+        int pendingWriteLength = 0;
 
         virtual void onTlsFatalError(int errnum) = 0;
 

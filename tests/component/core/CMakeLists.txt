@@ -261,6 +261,14 @@ foreach(scenario IN ITEMS foreign-slot missing-name missing-config)
     set_tests_properties(TlsExData-${scenario} PROPERTIES TIMEOUT 10 LABELS "component;core;tls")
 endforeach()
 
+add_executable(TlsWriterReadinessTest TlsWriterReadinessTest.cpp)
+target_include_directories(TlsWriterReadinessTest PRIVATE ${PROJECT_SOURCE_DIR})
+target_link_libraries(TlsWriterReadinessTest PRIVATE snodec-test-support snodec::net-in-stream-tls ${CMAKE_DL_LIBS})
+foreach(scenario IN ITEMS retry close)
+    add_test(NAME TlsWriterReadiness-${scenario} COMMAND TlsWriterReadinessTest ${scenario})
+    set_tests_properties(TlsWriterReadiness-${scenario} PROPERTIES TIMEOUT 15 LABELS "component;core;stream;tls")
+endforeach()
+
 add_executable(TlsReaderLifecycleTest TlsReaderLifecycleTest.cpp)
 target_include_directories(TlsReaderLifecycleTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(

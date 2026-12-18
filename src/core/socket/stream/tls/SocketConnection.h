@@ -100,7 +100,7 @@ namespace core::socket::stream::tls {
 
         bool doSSLHandshake(const std::function<void()>& onSuccess,
                             const std::function<void()>& onTimeout,
-                            const std::function<void(int)>& onStatus) final;
+                            const std::function<void(int)>& onStatus);
 
         void doSSLShutdown();
 
@@ -142,6 +142,8 @@ namespace core::socket::stream::tls {
         void drainTlsShutdownCallbacks();
 
         void waitForRead() final;
+        void waitForWrite() final;
+        void readEvent() final;
         void writeEvent() final;
         void onReadShutdown() final;
 

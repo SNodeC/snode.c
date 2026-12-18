@@ -45,11 +45,14 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include "core/EventLoop.h"
 #include "core/socket/stream/tls/ssl_utils.h"
 #include "log/SemanticLogger.h"
 #include "utils/PreserveErrno.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <limits>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <string>
@@ -88,7 +91,11 @@ namespace core::socket::stream::tls {
             detail::TlsIoResult result;
             ERR_clear_error();
             errno = 0;
-            ret = SSL_write(ssl, chunk, static_cast<int>(chunkLen));
+            // The queue retains the same unsent prefix across retries even if an append moves it.
+            if (pendingWriteLength == 0) {
+                pendingWriteLength = static_cast<int>(std::min<std::size_t>(chunkLen, std::numeric_limits<int>::max()));
+            }
+            ret = SSL_write(ssl, chunk, pendingWriteLength);
             const int savedErrno = errno;
 
             if (ret > 0) {
@@ -100,22 +107,14 @@ namespace core::socket::stream::tls {
             }
 
             if (const auto* success = std::get_if<detail::TlsIoSuccess>(&result.value)) {
+                pendingWriteLength = 0;
                 ret = success->bytesTransferred;
             } else {
                 const detail::TlsStatusInfo& status = std::get<detail::TlsStatusInfo>(result.value);
                 switch (status.status) {
                     case detail::TlsStatus::WantRead:
-                        log().trace("SSL/TLS: Start renegotiation on write");
-                        doSSLHandshake(
-                            [log = this->log()]() {
-                                log.debug("SSL/TLS: Renegotiation on write success");
-                            },
-                            [log = this->log()]() {
-                                log.warn("SSL/TLS: Renegotiation on write timed out");
-                            },
-                            [this](int sslErr) {
-                                ssl_log(log(), "SSL/TLS: Renegotiation on write", sslErr);
-                            });
+                        log().trace("SSL/TLS: Write waiting for readability");
+                        writeWaitingSinceTick = core::EventLoop::getTickCounter();
                         errno = EAGAIN;
                         ret = -1;
                         break;
