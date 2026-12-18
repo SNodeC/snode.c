@@ -119,9 +119,7 @@ namespace core::socket::stream {
 
                 span();
             } else if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
-                if (isEnabled() && isSuspended()) {
-                    resume();
-                }
+                waitForRead();
             } else {
                 onStatus(errno);
             }
@@ -130,6 +128,12 @@ namespace core::socket::stream {
         }
 
         return size;
+    }
+
+    void SocketReader::waitForRead() {
+        if (isEnabled() && isSuspended()) {
+            resume();
+        }
     }
 
     void SocketReader::setBlockSize(std::size_t readBlockSize) {

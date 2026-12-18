@@ -112,17 +112,8 @@ namespace core::socket::stream::tls {
                         ret = -1;
                         break;
                     case detail::TlsStatus::WantWrite:
-                        log().trace("SSL/TLS: Start renegotiation on read");
-                        doSSLHandshake(
-                            [log = this->log()]() {
-                                log.debug("SSL/TLS: Renegotiation on read success");
-                            },
-                            [log = this->log()]() {
-                                log.warn("SSL/TLS: Renegotiation on read timed out");
-                            },
-                            [this](int sslErr) {
-                                ssl_log(log(), "SSL/TLS: Renegotiation on read", sslErr);
-                            });
+                        log().trace("SSL/TLS: Read waiting for writability");
+                        readNeedsWrite = true;
                         errno = EAGAIN;
                         ret = -1;
                         break;

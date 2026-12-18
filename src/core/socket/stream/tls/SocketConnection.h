@@ -59,6 +59,9 @@
 
 namespace core::socket::stream::tls {
 
+    class TLSHandshake;
+    class TLSShutdown;
+
     template <typename PhysicalSocketT, typename ConfigT>
     class SocketConnection final
         : public core::socket::stream::SocketConnectionT<PhysicalSocketT,
@@ -88,6 +91,7 @@ namespace core::socket::stream::tls {
         ~SocketConnection() override;
 
         SSL* getSSL() const;
+        void close() final;
 
     private:
         SSL* startSSL(int fd, SSL_CTX* ctx);
@@ -137,6 +141,8 @@ namespace core::socket::stream::tls {
         void transitionTo(TlsTransportState next);
         void drainTlsShutdownCallbacks();
 
+        void waitForRead() final;
+        void writeEvent() final;
         void onReadShutdown() final;
 
         void onTlsFatalError(int errnum) final;
@@ -151,9 +157,6 @@ namespace core::socket::stream::tls {
         bool tlsFatalError = false;
         TlsTransportState tlsTransportState = TlsTransportState::Plaintext;
         TlsShutdownIntent tlsShutdownIntent = TlsShutdownIntent::ContinuePlaintext;
-        bool tlsShutdownSemanticComplete = false;
-        bool tlsShutdownFullComplete = false;
-        bool pendingShutdownAfterHandshake = false;
         bool tlsShutdownPending = false;
         bool tlsShutdownFailurePending = false;
         bool tlsCloseEofPending = false;
@@ -161,8 +164,8 @@ namespace core::socket::stream::tls {
         std::vector<char> tlsShutdownHandoffCandidate;
         std::vector<std::function<void()>> tlsShutdownCompletionCallbacks;
         std::shared_ptr<TlsLifecycleControl> tlsLifecycle;
-        std::shared_ptr<bool> sslHandshakeInProgress;
-        std::shared_ptr<bool> sslShutdownInProgress;
+        TLSHandshake* sslHandshakeInProgress = nullptr;
+        TLSShutdown* sslShutdownInProgress = nullptr;
 
         template <typename PhysicalSocket, typename Config>
         friend class SocketAcceptor;

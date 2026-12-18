@@ -91,17 +91,6 @@ namespace core::socket::stream::tls {
 
         enum class CompletionRequirement { CloseNotifySentIsEnough, RequireFullShutdown };
 
-        static void doShutdownTypedWithRelease(const std::string& instanceName,
-                                               logger::LogScope logScope,
-                                               SSL* ssl,
-                                               const std::function<void(TypedSuccess)>& onSuccess,
-                                               const std::function<void(void)>& onTimeout,
-                                               const std::function<void(int)>& onStatus,
-                                               const utils::Timeval& timeout,
-                                               const std::function<void(void)>& onReleased,
-                                               CompletionRequirement completionRequirement = CompletionRequirement::RequireFullShutdown,
-                                               const std::function<bool(const char*, std::size_t)>& onApplicationData = {});
-
         TLSShutdown(const std::string& instanceName,
                     logger::LogScope logScope,
                     SSL* ssl,

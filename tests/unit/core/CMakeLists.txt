@@ -256,7 +256,9 @@ foreach(scenario IN ITEMS success timeout invalid shutdown stopping)
         TLSLifecycleHelperOwnershipTest-${scenario} PROPERTIES TIMEOUT 20
     )
 endforeach()
-foreach(scenario IN ITEMS close plaintext)
+foreach(scenario IN ITEMS close plaintext drain close-first shutdown-first
+                          close-handshake
+)
     add_test(NAME TLSTransportStateMachineTest-${scenario}
              COMMAND TLSTransportStateMachineTest ${scenario}
     )

@@ -76,18 +76,6 @@ namespace core::socket::stream::tls {
         helper->start();
     }
 
-    void TLSHandshake::doHandshakeWithRelease(const std::string& instanceName,
-                                              logger::LogScope logScope,
-                                              SSL* ssl,
-                                              const std::function<void(void)>& onSuccess,
-                                              const std::function<void(void)>& onTimeout,
-                                              const std::function<void(int)>& onStatus,
-                                              const utils::Timeval& timeout,
-                                              const std::function<void(void)>& onReleased) {
-        auto* helper = new TLSHandshake(instanceName, logScope, ssl, onSuccess, onTimeout, onStatus, timeout, onReleased, SSL_get_fd(ssl));
-        helper->start();
-    }
-
     TLSHandshake::TLSHandshake(const std::string& instanceName,
                                logger::LogScope logScope,
                                SSL* ssl,

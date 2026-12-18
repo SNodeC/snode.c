@@ -88,22 +88,6 @@ namespace core::socket::stream::tls {
         helper->start();
     }
 
-    void TLSShutdown::doShutdownTypedWithRelease(const std::string& instanceName,
-                                                 logger::LogScope logScope,
-                                                 SSL* ssl,
-                                                 const std::function<void(TypedSuccess)>& onSuccess,
-                                                 const std::function<void(void)>& onTimeout,
-                                                 const std::function<void(int)>& onStatus,
-                                                 const utils::Timeval& timeout,
-                                                 const std::function<void(void)>& onReleased,
-                                                 CompletionRequirement completionRequirement,
-                                                 const std::function<bool(const char*, std::size_t)>& onApplicationData) {
-        auto* helper = new TLSShutdown(
-            instanceName, logScope, ssl, onSuccess, onTimeout, onStatus, timeout, onReleased, SSL_get_fd(ssl), onApplicationData);
-        helper->completionRequirement = completionRequirement;
-        helper->start();
-    }
-
     TLSShutdown::TLSShutdown(const std::string& instanceName,
                              logger::LogScope logScope,
                              SSL* ssl,

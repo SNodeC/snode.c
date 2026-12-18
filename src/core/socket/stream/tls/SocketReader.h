@@ -52,7 +52,7 @@ namespace logger {
 
 #include "utils/Timeval.h"
 
-#include <cstdio>
+#include <cstddef>
 #include <functional>
 #include <openssl/types.h>
 #include <string>
@@ -81,9 +81,7 @@ namespace core::socket::stream::tls {
         virtual void onReadShutdown() = 0;
 
     protected:
-        virtual bool doSSLHandshake(const std::function<void()>& onSuccess,
-                                    const std::function<void()>& onTimeout,
-                                    const std::function<void(int)>& onStatus) = 0;
+        bool readNeedsWrite = false;
 
         virtual void onTlsFatalError(int errnum) = 0;
 

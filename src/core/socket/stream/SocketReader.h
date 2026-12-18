@@ -90,6 +90,8 @@ namespace core::socket::stream {
         virtual void onReadReleased();
 
     protected:
+        void readEvent() final;
+        virtual void waitForRead();
         virtual ssize_t read(char* chunk, std::size_t chunkLen);
 
         void setBlockSize(std::size_t readBlockSize);

@@ -150,6 +150,8 @@ namespace core::socket::stream::tls {
             case TlsTransportState::Closing:
             case TlsTransportState::Fatal:
             case TlsTransportState::Closed:
+                SocketReader::relax();
+                SocketReader::readNeedsWrite = false;
                 SocketWriter::blockWriteActivation();
                 break;
         }
@@ -226,21 +228,66 @@ namespace core::socket::stream::tls {
         if (tlsLifecycle != nullptr) {
             tlsLifecycle->releaseRequested = true;
         }
-        if (sslHandshakeInProgress != nullptr && *sslHandshakeInProgress) {
+        if (sslHandshakeInProgress != nullptr) {
             transitionTo(TlsTransportState::Closing);
             detachSSL();
-            return;
-        }
-        if (sslShutdownInProgress != nullptr && *sslShutdownInProgress) {
+        } else if (sslShutdownInProgress != nullptr) {
             tlsShutdownIntent = TlsShutdownIntent::CloseTransport;
             tlsCloseEofPending = false;
             detachSSL();
-            return;
+        } else {
+            releaseSSLNow();
+            if (tlsTransportState != TlsTransportState::Closed && tlsTransportState != TlsTransportState::Fatal &&
+                tlsTransportState != TlsTransportState::Closing) {
+                transitionTo(tlsTransportState == TlsTransportState::Handshaking ? TlsTransportState::Closing
+                                                                                 : TlsTransportState::Plaintext);
+            }
         }
-        releaseSSLNow();
-        if (tlsTransportState != TlsTransportState::Closed && tlsTransportState != TlsTransportState::Fatal &&
-            tlsTransportState != TlsTransportState::Closing) {
-            transitionTo(tlsTransportState == TlsTransportState::Handshaking ? TlsTransportState::Closing : TlsTransportState::Plaintext);
+    }
+
+    template <typename PhysicalSocket, typename Config>
+    void SocketConnection<PhysicalSocket, Config>::close() {
+        if (tlsTransportState != TlsTransportState::Closed) {
+            transitionTo(TlsTransportState::Closing);
+        }
+        if (sslHandshakeInProgress != nullptr) {
+            sslHandshakeInProgress->disableRegisteredReceivers();
+        }
+        if (sslShutdownInProgress != nullptr) {
+            sslShutdownInProgress->disableRegisteredReceivers();
+        }
+        Super::close();
+    }
+
+    template <typename PhysicalSocket, typename Config>
+    void SocketConnection<PhysicalSocket, Config>::waitForRead() {
+        if (tlsTransportState == TlsTransportState::TlsActive && SocketReader::readNeedsWrite) {
+            if (SocketWriter::isEnabled()) {
+                if (!SocketReader::isSuspended()) {
+                    SocketReader::suspend();
+                }
+                if (SocketWriter::isSuspended()) {
+                    SocketWriter::relax();
+                    SocketWriter::resume();
+                }
+            } else {
+                this->closeWithError(EPIPE);
+            }
+        } else if (tlsTransportState == TlsTransportState::Plaintext || tlsTransportState == TlsTransportState::TlsActive) {
+            SocketReader::waitForRead();
+        }
+    }
+
+    template <typename PhysicalSocket, typename Config>
+    void SocketConnection<PhysicalSocket, Config>::writeEvent() {
+        if (SocketReader::readNeedsWrite) {
+            SocketReader::readNeedsWrite = false;
+            if (SocketReader::isEnabled()) {
+                SocketReader::readEvent();
+            }
+        }
+        if (!SocketReader::readNeedsWrite && SocketWriter::isEnabled()) {
+            SocketWriter::writeEvent();
         }
     }
 
@@ -249,14 +296,12 @@ namespace core::socket::stream::tls {
                                                                   const std::function<void()>& onTimeout,
                                                                   const std::function<void(int)>& onStatus) {
         bool started = false;
-        if (ssl != nullptr && (sslHandshakeInProgress == nullptr || !*sslHandshakeInProgress) &&
+        if (this->isActive() && ssl != nullptr && sslHandshakeInProgress == nullptr &&
             tlsTransportState != TlsTransportState::ShutdownInProgress &&
             tlsTransportState != TlsTransportState::ShutdownCompleteAwaitingRelease && tlsTransportState != TlsTransportState::Fatal &&
             tlsTransportState != TlsTransportState::Closing && tlsTransportState != TlsTransportState::Closed) {
             started = true;
             transitionTo(TlsTransportState::Handshaking);
-            sslHandshakeInProgress = std::make_shared<bool>(true);
-            const std::weak_ptr<bool> handshakeInProgress = sslHandshakeInProgress;
             const std::shared_ptr<TlsLifecycleControl> lifecycle = tlsLifecycle;
             if (!SocketReader::isSuspended()) {
                 SocketReader::suspend();
@@ -265,7 +310,7 @@ namespace core::socket::stream::tls {
                 SocketWriter::suspend();
             }
 
-            TLSHandshake::doHandshakeWithRelease(
+            sslHandshakeInProgress = new TLSHandshake(
                 Super::getConnectionName(),
                 core::socket::stream::SocketConnection::logScope.scope(),
                 lifecycle->ssl,
@@ -301,23 +346,18 @@ namespace core::socket::stream::tls {
                     onStatus(sslErr);
                 },
                 sslInitTimeout,
-                [handshakeInProgress, lifecycle]() {
-                    if (const std::shared_ptr<bool> inProgress = handshakeInProgress.lock()) {
-                        *inProgress = false;
+                [lifecycle]() {
+                    if (auto* owner = lifecycle->owner) {
+                        owner->sslHandshakeInProgress = nullptr;
+                        if (lifecycle->releaseRequested) {
+                            owner->releaseSSLNow();
+                        } else if (owner->isActive() && owner->tlsTransportState == TlsTransportState::TlsActive) {
+                            owner->startPendingTlsShutdown();
+                        }
                     }
-                    auto* owner = lifecycle->owner;
-                    if (owner == nullptr) {
-                        return;
-                    }
-                    if (lifecycle->releaseRequested) {
-                        owner->releaseSSLNow();
-                        return;
-                    }
-                    if (owner->pendingShutdownAfterHandshake && owner->tlsTransportState == TlsTransportState::TlsActive) {
-                        owner->pendingShutdownAfterHandshake = false;
-                        owner->startPendingTlsShutdown();
-                    }
-                });
+                },
+                SSL_get_fd(lifecycle->ssl));
+            sslHandshakeInProgress->start();
         }
 
         return started;
@@ -387,27 +427,21 @@ namespace core::socket::stream::tls {
 
     template <typename PhysicalSocket, typename Config>
     void SocketConnection<PhysicalSocket, Config>::completeTlsShutdownAfterRelease() {
-        if (tlsShutdownFailurePending) {
-            discardTlsShutdownHandoff();
-            finalizeTlsCloseTransport(tlsCloseEofPending);
-            return;
-        }
-        if (tlsShutdownIntent == TlsShutdownIntent::ContinuePlaintext && tlsShutdownFullComplete) {
-            if (!commitTlsShutdownHandoff()) {
+        if (tlsShutdownIntent == TlsShutdownIntent::ContinuePlaintext &&
+            tlsTransportState == TlsTransportState::ShutdownCompleteAwaitingRelease) {
+            if (commitTlsShutdownHandoff()) {
+                releaseSSLNow();
+                transitionTo(TlsTransportState::Plaintext);
+                if (!SocketReader::isSuspended() || SocketReader::resume()) {
+                    drainTlsShutdownCallbacks();
+                }
+            } else {
                 markTlsShutdownFailure(EPROTO);
                 finalizeTlsCloseTransport(false);
-                return;
             }
-            releaseSSLNow();
-            transitionTo(TlsTransportState::Plaintext);
-            if (SocketReader::isSuspended()) {
-                SocketReader::resume();
-            }
-            drainTlsShutdownCallbacks();
-            return;
+        } else {
+            finalizeTlsCloseTransport(tlsCloseEofPending);
         }
-
-        finalizeTlsCloseTransport(tlsCloseEofPending);
     }
 
     template <typename PhysicalSocket, typename Config>
@@ -484,39 +518,27 @@ namespace core::socket::stream::tls {
             tlsTransportState == TlsTransportState::Closing || tlsTransportState == TlsTransportState::Closed) {
             return;
         }
-        if (sslHandshakeInProgress != nullptr && *sslHandshakeInProgress) {
-            pendingShutdownAfterHandshake = true;
-            return;
-        }
-        if (sslShutdownInProgress != nullptr && *sslShutdownInProgress) {
+        if (sslHandshakeInProgress != nullptr || sslShutdownInProgress != nullptr) {
             return;
         }
 
         tlsShutdownPending = false;
         discardTlsShutdownHandoff();
         transitionTo(TlsTransportState::ShutdownInProgress);
-        tlsShutdownSemanticComplete = false;
-        tlsShutdownFullComplete = false;
-        sslShutdownInProgress = std::make_shared<bool>(true);
-        const std::weak_ptr<bool> shutdownInProgress = sslShutdownInProgress;
         const std::shared_ptr<TlsLifecycleControl> lifecycle = tlsLifecycle;
 
         if (!SocketReader::isSuspended()) {
             SocketReader::suspend();
         }
 
-        TLSShutdown::doShutdownTypedWithRelease(
+        sslShutdownInProgress = new TLSShutdown(
             Super::getConnectionName(),
             core::socket::stream::SocketConnection::logScope.scope(),
             lifecycle->ssl,
-            [lifecycle](TLSShutdown::TypedSuccess success) {
-                auto* owner = lifecycle->owner;
-                if (owner == nullptr) {
-                    return;
+            [lifecycle](TLSShutdown::TypedSuccess) {
+                if (auto* owner = lifecycle->owner) {
+                    owner->transitionTo(TlsTransportState::ShutdownCompleteAwaitingRelease);
                 }
-                owner->tlsShutdownSemanticComplete = true;
-                owner->tlsShutdownFullComplete = success == TLSShutdown::TypedSuccess::FullShutdownComplete;
-                owner->transitionTo(TlsTransportState::ShutdownCompleteAwaitingRelease);
             },
             [lifecycle]() {
                 auto* owner = lifecycle->owner;
@@ -535,31 +557,25 @@ namespace core::socket::stream::tls {
                 owner->markTlsShutdownFailure(error);
             },
             sslShutdownTimeout,
-            [shutdownInProgress, lifecycle]() {
-                if (const std::shared_ptr<bool> inProgress = shutdownInProgress.lock()) {
-                    *inProgress = false;
-                }
-                auto* owner = lifecycle->owner;
-                if (owner == nullptr) {
-                    return;
-                }
-                if (owner->tlsShutdownFailurePending) {
-                    owner->completeTlsShutdownAfterRelease();
-                    return;
-                }
-                if (lifecycle->releaseRequested && owner->tlsTransportState != TlsTransportState::ShutdownCompleteAwaitingRelease) {
-                    owner->releaseSSLNow();
-                    return;
-                }
-                if (owner->tlsTransportState == TlsTransportState::ShutdownCompleteAwaitingRelease) {
-                    owner->completeTlsShutdownAfterRelease();
+            [lifecycle]() {
+                if (auto* owner = lifecycle->owner) {
+                    owner->sslShutdownInProgress = nullptr;
+                    if (owner->isActive() && (owner->tlsShutdownFailurePending ||
+                                              owner->tlsTransportState == TlsTransportState::ShutdownCompleteAwaitingRelease)) {
+                        owner->completeTlsShutdownAfterRelease();
+                    } else if (lifecycle->releaseRequested) {
+                        owner->releaseSSLNow();
+                    }
                 }
             },
-            TLSShutdown::CompletionRequirement::RequireFullShutdown,
+            SSL_get_fd(lifecycle->ssl),
             [lifecycle](const char* data, std::size_t size) {
                 auto* owner = lifecycle->owner;
-                return owner != nullptr && owner->collectTlsShutdownApplicationData(data, size);
+                return owner != nullptr && (owner->tlsShutdownIntent == TlsShutdownIntent::CloseTransport ||
+                                            owner->collectTlsShutdownApplicationData(data, size));
             });
+        sslShutdownInProgress->completionRequirement = TLSShutdown::CompletionRequirement::RequireFullShutdown;
+        sslShutdownInProgress->start();
     }
 
     template <typename PhysicalSocket, typename Config>
@@ -574,10 +590,8 @@ namespace core::socket::stream::tls {
         const TlsShutdownIntent intent = closeNotifyIsEOF ? TlsShutdownIntent::CloseTransport : TlsShutdownIntent::ContinuePlaintext;
         if (intent == TlsShutdownIntent::CloseTransport) {
             tlsCloseEofPending = true;
-            requestTlsShutdown(intent);
-        } else {
-            requestTlsShutdown(intent);
         }
+        requestTlsShutdown(intent);
     }
 
     template <typename PhysicalSocket, typename Config>

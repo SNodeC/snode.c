@@ -246,7 +246,7 @@ namespace core::socket::stream {
         void shutdownRead() final;
         void shutdownWrite() final;
 
-        void close() final;
+        void close() override;
 
         Config* getConfig() const;
 

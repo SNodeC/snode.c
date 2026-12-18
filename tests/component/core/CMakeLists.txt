@@ -259,7 +259,9 @@ target_link_libraries(
     TlsReaderLifecycleTest PRIVATE snodec-test-support
                                    snodec::net-in-stream-tls ${CMAKE_DL_LIBS}
 )
-foreach(scenario IN ITEMS fatal-read peer-close-notify shutdown-during-read)
+foreach(scenario IN ITEMS fatal-read peer-close-notify shutdown-during-read
+                          read-wants-write blocked-retry blocked-close
+)
     add_test(NAME TlsReaderLifecycle-${scenario} COMMAND TlsReaderLifecycleTest
                                                          ${scenario}
     )
