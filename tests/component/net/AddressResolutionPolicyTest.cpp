@@ -163,6 +163,7 @@ namespace {
     class Factory : public core::socket::stream::SocketContextFactory {
     public:
         core::socket::stream::SocketContext* create(core::socket::stream::SocketConnection* connection) override {
+            ++attachments;
             return new Context(connection);
         }
     };
@@ -272,6 +273,7 @@ namespace {
             core::SNodeC::start();
             result.expectEqual(1, failedListeners, "first acceptor fails before fallback accepts a connection");
             result.expectEqual(2, handshakes, "client and fallback server complete TLS handshakes");
+            result.expectEqual(mode == "server-tls-close" ? 0 : 2, attachments, "only active TLS connections attach a context");
         }
         close(blocker);
     }
@@ -551,7 +553,7 @@ int main(int argc, char* argv[]) {
             listFallback<net::in6::stream::legacy::SocketClient<Factory>>(
                 result, mode.starts_with("stop") ? std::vector<std::string>{"::1"} : std::vector<std::string>{"::1", "::ffff:127.0.0.1"});
         }
-    } else if (mode == "server-tls") {
+    } else if (mode.starts_with("server-tls")) {
         tlsServerFallback(result);
     } else if (mode == "server6") {
         const int blocker = socket(AF_INET6, SOCK_STREAM, 0);

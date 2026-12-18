@@ -732,6 +732,7 @@ foreach(
     addrconfig
     server
     server-tls
+    server-tls-close
     retry
     mapped
     host

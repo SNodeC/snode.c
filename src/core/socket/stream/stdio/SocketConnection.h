@@ -76,9 +76,7 @@ namespace core::socket::stream::stdio {
         using Super::setSocketContext;
 
         /// Inspect establishment on this loop turn; a close request immediately makes this false.
-        bool isActive() const {
-            return stdio::SocketReader::isEnabled() && stdio::SocketWriter::isEnabled();
-        }
+        using Super::isActive;
 
     private:
         template <typename Facade, typename Socket, typename ConfigT, typename Factory, typename... Args>

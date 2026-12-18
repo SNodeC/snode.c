@@ -68,46 +68,46 @@ namespace core::socket::stream::tls {
         const std::shared_ptr<Config>& config,
         const std::function<bool()>& isFlowTerminated)
         : Super(
-              [onConnect, config](SocketConnection* socketConnection) { // onConnect
-                  onConnect(socketConnection);
+              onConnect,
+              [socketContextFactory, onConnected, config](SocketConnection* socketConnection) {
+                  if (socketConnection->isActive()) {
+                      SSL* ssl = socketConnection->startSSL(socketConnection->getFd(), config->getSslCtx());
+                      if (ssl != nullptr) {
+                          SSL_set_connect_state(ssl);
 
-                  SSL* ssl = socketConnection->startSSL(socketConnection->getFd(), config->getSslCtx());
-                  if (ssl != nullptr) {
-                      SSL_set_connect_state(ssl);
-                      SSL_set_ex_data(ssl, 1, config.get());
+                          ssl_set_sni(ssl, config->getSni());
+                      }
+                      socketConnection->log().trace("SSL/TLS: Start handshake");
+                      if (!socketConnection->doSSLHandshake(
+                              [socketContextFactory,
+                               onConnected,
+                               socketConnection,
+                               log = socketConnection->log()]() { // onSuccess
+                                  log.debug("SSL/TLS: Handshake success");
+                                  log.info("transport ready");
 
-                      ssl_set_sni(ssl, config->getSni());
-                  }
-              },
-              [socketContextFactory, onConnected](SocketConnection* socketConnection) { // onConnected
-                  socketConnection->log().trace("SSL/TLS: Start handshake");
-                  if (!socketConnection->doSSLHandshake(
-                          [socketContextFactory,
-                           onConnected,
-                           socketConnection,
-                           log = socketConnection->log()]() { // onSuccess
-                              log.debug("SSL/TLS: Handshake success");
-                              log.info("transport ready");
+                                  onConnected(socketConnection);
 
-                              onConnected(socketConnection);
+                                  if (socketConnection->isActive()) {
+                                      socketConnection->setSocketContext(socketContextFactory);
+                                  }
+                              },
+                              [socketConnection,
+                               log = socketConnection->log()]() { // onTimeout
+                                  log.error("SSL/TLS: Handshake timed out");
 
-                              socketConnection->setSocketContext(socketContextFactory);
-                          },
-                          [socketConnection,
-                           log = socketConnection->log()]() { // onTimeout
-                              log.error("SSL/TLS: Handshake timed out");
+                                  socketConnection->close();
+                              },
+                              [socketConnection,
+                               log = socketConnection->log()](int sslErr) { // onError
+                                  ssl_log(log, "SSL/TLS: Handshake failed", sslErr);
 
-                              socketConnection->close();
-                          },
-                          [socketConnection,
-                           log = socketConnection->log()](int sslErr) { // onError
-                              ssl_log(log, "SSL/TLS: Handshake failed", sslErr);
+                                  socketConnection->close();
+                              })) {
+                          socketConnection->log().error("SSL/TLS: Handshake failed");
 
-                              socketConnection->close();
-                          })) {
-                      socketConnection->log().error("SSL/TLS: Handshake failed");
-
-                      socketConnection->close();
+                          socketConnection->close();
+                      }
                   }
               },
               [onDisconnect](SocketConnection* socketConnection) { // onDisconnect

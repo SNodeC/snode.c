@@ -64,9 +64,12 @@ namespace core::socket::stream::legacy {
         : Super(
               onConnect,
               [socketContextFactory, onConnected](SocketConnection* socketConnection) {
-                  onConnected(socketConnection);
-
-                  socketConnection->setSocketContext(socketContextFactory);
+                  if (socketConnection->isActive()) {
+                      onConnected(socketConnection);
+                      if (socketConnection->isActive()) {
+                          socketConnection->setSocketContext(socketContextFactory);
+                      }
+                  }
               },
               onDisconnect,
               onInitState,

@@ -221,6 +221,10 @@ namespace core::socket::stream {
         }
 
     protected:
+        bool isActive() const {
+            return SocketReader::isEnabled() && SocketWriter::isEnabled();
+        }
+
         // Establishment reports failure after release, which can follow reader deregistration.
         bool activate(std::function<void(int)> onFailure);
 

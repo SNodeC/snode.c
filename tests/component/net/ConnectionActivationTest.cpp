@@ -151,13 +151,27 @@ namespace {
     void run(tests::support::TestResult& result, char* program) {
         Endpoint endpoint("activation");
         endpoint.getConfig()->Instance::forceUnrequired();
+        const bool recovered = mode.ends_with("accept-recovery");
+        const bool exhausted = mode.ends_with("accept-exhausted") || recovered;
+        const bool closeEarly = mode.ends_with("-connect");
+        const bool closeReady = mode.ends_with("-connected");
+        const bool sockError = mode.ends_with("client-sockerror");
+        endpoint.getConfig()->setRetry(false);
         int callbacks = 0;
         int failures = 0;
         std::string failure;
-        endpoint.setOnConnect([&](auto*) {
+        int recoveredConnections = 0;
+        endpoint.setOnConnect([&](auto* connection) {
+            if (recovered || closeEarly) {
+                ++recoveredConnections;
+                connection->close();
+            }
             ++callbacks;
         });
-        endpoint.setOnConnected([&](auto*) {
+        endpoint.setOnConnected([&](auto* connection) {
+            if (closeReady) {
+                connection->close();
+            }
             ++callbacks;
         });
         endpoint.setOnDisconnect([&](auto*) {
@@ -198,9 +212,14 @@ namespace {
             } else if (state != core::socket::State::OK) {
                 ++failures;
                 failure = state.what();
+                if (sockError) {
+                    result.expectTrue(state == core::socket::State::FATAL, "status identifies the failed operation");
+                    result.expectEqual(ntohs(address.sin_port), bound.getPort(), "report the affected port");
+                }
             }
         };
         if constexpr (requires { endpoint.listen(onStatus); }) {
+            endpoint.getConfig()->setAcceptsPerTick(8);
             flow = endpoint.listen(net::in::SocketAddress("127.0.0.1", 0), onStatus);
         } else {
             flow = endpoint.connect(net::in::SocketAddress("127.0.0.1", ntohs(address.sin_port)), onStatus);
@@ -211,26 +230,40 @@ namespace {
                 [&] {
                     flow->terminateFlow();
                 },
-                0.03);
+                recovered ? 1.35 : 0.03);
             core::timer::Timer::singleshotTimer(
                 [] {
                     core::SNodeC::stop();
                 },
-                0.06);
+                recovered ? 1.4 : 0.06);
         });
         result.expectEqual(0, core::SNodeC::start(), "event loop exits normally");
-        result.expectEqual(0, callbacks, "no connect, connected or disconnect callback for failed activation");
+        if (recovered) {
+            result.expectEqual(1, recoveredConnections, "same pending client is accepted with endpoint retry off");
+            result.expectTrue(pauseDuration >= std::chrono::milliseconds(990), "listener waits one second before retrying");
+        }
+        if (recovered || closeEarly || closeReady) {
+            result.expectEqual(closeReady ? 3 : 2, callbacks, "setup stops at close and notifies disconnection once");
+        } else {
+            result.expectEqual(0, callbacks, "no connect, connected or disconnect callback for failed activation");
+        }
         result.expectEqual(0, contexts, "no context is created");
-        result.expectEqual(1, closed, "connection descriptor closed exactly once");
-        result.expectEqual(serverCase() ? 0 : 1, failures, "failed client attempt reports exactly once");
-        if (mode == "accept-select") {
+        result.expectEqual(serverCase() && (!exhausted || recovered) ? 1 : 0, emptyAccepts, "the first empty accept ends the batch");
+        result.expectEqual(exhausted && !recovered ? 0 : 1, closed, "connection descriptor closed exactly once");
+        result.expectEqual(serverCase() || closeEarly || closeReady ? 0 : 1, failures, "only endpoint failures reach the status callback");
+        if (exhausted || sockError) {
+            result.expectEqual(1, injections, "the failed operation does not spin");
+            if (sockError) {
+                result.expectTrue(failure.find("[" + std::to_string(EIO) + "]") != std::string::npos, "errno reaches the callback");
+            }
+        } else if (mode == "accept-select") {
             std::cout << "accepted fd=" << targetFd << " FD_SETSIZE=" << FD_SETSIZE << std::endl;
             result.expectTrue(targetFd >= FD_SETSIZE, "real accepted descriptor exceeds select capacity");
-        } else {
+        } else if (!closeEarly && !closeReady) {
             result.expectEqual(1, injections, "requested first/second registration failure was exercised");
         }
 
-        if (!serverCase()) {
+        if (!serverCase() && !sockError && !closeEarly && !closeReady) {
             result.expectTrue(failure.find("[28]") != std::string::npos, "activation errno ENOSPC survives deletion and status reporting");
         }
 
