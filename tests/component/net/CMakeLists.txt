@@ -735,6 +735,7 @@ foreach(
     client-mixed
     server-mixed
     client-recover
+    reconnect-dns
     idle-channel
     ptr-burst
     addrconfig

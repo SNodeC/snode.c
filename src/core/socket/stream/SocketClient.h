@@ -262,7 +262,7 @@ namespace core::socket::stream {
             addresses->onStatus({}, state);
             if (addresses->active()) {
                 if (state == core::socket::State::ERROR || (state == core::socket::State::FATAL && this->config->getRetryOnFatal())) {
-                    retryConnect(addresses, 0, tries, retryTimeoutScale);
+                    retryConnect(addresses, tries, retryTimeoutScale, &SocketClient::realConnect);
                 } else {
                     addresses->flow->terminateFlow();
                 }
@@ -319,11 +319,20 @@ namespace core::socket::stream {
                            const core::socket::State& state,
                            unsigned int tries,
                            double retryTimeoutScale) const {
+            const auto retryAddress = [&](std::size_t candidate) {
+                retryConnect(addresses,
+                             tries,
+                             retryTimeoutScale,
+                             [candidate](const SocketClient& client, const auto& attempt, unsigned int nextTry, double scale) {
+                                 ++attempt->pending;
+                                 client.connectAddress(attempt, candidate, nextTry, scale);
+                             });
+            };
             const bool retryable =
                 state == core::socket::State::ERROR || (state == core::socket::State::FATAL && this->config->getRetryOnFatal());
             if (addresses->all) {
                 if (retryable) {
-                    retryConnect(addresses, index, tries, retryTimeoutScale);
+                    retryAddress(index);
                 } else {
                     addresses->finishIfIdle();
                 }
@@ -342,15 +351,15 @@ namespace core::socket::stream {
                     });
                 } else if (!addresses->failed.empty()) {
                     addresses->remote = std::exchange(addresses->failed, {});
-                    retryConnect(addresses, 0, tries, retryTimeoutScale);
+                    retryAddress(0);
                 } else {
                     addresses->finishIfIdle();
                 }
             }
         }
 
-        void
-        retryConnect(const std::shared_ptr<Addresses>& addresses, std::size_t index, unsigned int tries, double retryTimeoutScale) const {
+        template <typename Retry>
+        void retryConnect(const std::shared_ptr<Addresses>& addresses, unsigned int tries, double retryTimeoutScale, Retry retry) const {
             const auto& config = this->config;
             const auto& flow = addresses->flow;
             if (config->getRetry() && flow->isRetryEnabled() && (config->getRetryTries() == 0 || tries < config->getRetryTries())) {
@@ -361,18 +370,13 @@ namespace core::socket::stream {
                 relativeRetryTimeout -=
                     utils::Random::getInRange(-config->getRetryJitter(), config->getRetryJitter()) * relativeRetryTimeout / 100.;
                 log().trace("Retry connect in {} seconds", relativeRetryTimeout);
-                flow->armRetryTimer(relativeRetryTimeout, [*this, addresses, index, tries, retryTimeoutScale] {
+                flow->armRetryTimer(relativeRetryTimeout, [*this, addresses, tries, retryTimeoutScale, retry] {
                     if (!this->config->getRetry()) {
                         addresses->flow->cancelRetryTimer();
                         log().trace("Retry connect disabled during wait");
                     } else if (addresses->flow->dispatchRetry() && addresses->active()) {
                         const double scale = retryTimeoutScale * this->config->getRetryBase();
-                        if (addresses->remote.empty()) {
-                            realConnect(addresses, tries + 1, scale);
-                        } else {
-                            ++addresses->pending;
-                            connectAddress(addresses, index, tries + 1, scale);
-                        }
+                        std::invoke(retry, *this, addresses, tries + 1, scale);
                     }
                 });
             } else {
@@ -395,7 +399,6 @@ namespace core::socket::stream {
                             ++addresses->pending;
                             connectAddress(addresses, index, 0, 1);
                         } else {
-                            addresses->remote.clear();
                             realConnect(addresses, 0, 1);
                         }
                     }

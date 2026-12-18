@@ -429,7 +429,7 @@ int main(int argc, char* argv[]) {
     }
     core::SNodeC::init((mode.starts_with("server") && mode != "server") || mode == "idle-channel" || mode == "ptr-burst" ||
                                mode == "addrconfig" || mode.starts_with("tls-") || mode == "mapped" || mode.ends_with("registration") ||
-                               mode == "dns-timeout" || mode == "resolution" || mode == "config-list"
+                               mode == "dns-timeout" || mode == "reconnect-dns" || mode == "resolution" || mode == "config-list"
                            ? 1
                            : clientArgc,
                        arguments);
@@ -695,6 +695,36 @@ int main(int argc, char* argv[]) {
         const std::vector<std::string> expected =
             mode != "server" ? std::vector<std::string>{"127.0.0.2"} : std::vector<std::string>{"127.0.0.2", "127.0.0.1"};
         result.expectTrue(bound == expected, "listener visits the configured addresses until shutdown");
+    } else if (mode == "reconnect-dns") {
+        net::in::stream::legacy::SocketServer<Factory> server("dns-retry-server");
+        net::in::stream::legacy::SocketClient<Factory> client("dns-retry-client");
+        server.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->Instance::forceUnrequired();
+        client.getConfig()->setReconnect(true)->setReconnectTime(0.01);
+        client.getConfig()->setRetry(true)->setRetryOnFatal(true)->setRetryTries(1)->setRetryTimeout(0.01);
+        int failures = 0;
+        client.setOnConnected([&](auto* connection) {
+            if (attempts.size() == 1) {
+                client.getConfig()->Remote::setHost("missing.test");
+                connection->close();
+            } else {
+                core::SNodeC::stop();
+            }
+        });
+        server.listen({"0.0.0.0", 0}, [&](const auto& bound, auto state) {
+            if (state == core::socket::State::OK) {
+                testPort = bound.getPort();
+                client.connect({"127.0.0.1", testPort}, [&](const auto&, auto status) {
+                    if (status != core::socket::State::OK) {
+                        ++failures;
+                        client.getConfig()->Remote::setHost("127.0.0.2");
+                    }
+                });
+            }
+        });
+        core::SNodeC::start();
+        result.expectEqual(1, failures, "reconnect reports the DNS failure once");
+        result.expectTrue(attempts == std::vector<std::string>{"127.0.0.1", "127.0.0.2"}, "retry resolves the new host");
     } else if (mode == "client-all" || mode == "client-mixed" || mode == "client-first" || mode == "client-recover") {
         const int listener = socket(AF_INET, SOCK_STREAM, 0);
         sockaddr_in bound{};
