@@ -31,6 +31,41 @@ int main(int argc, char* argv[]) {
         tests::support::printRootWithoutSNodeCGroupSkipMessage("TimerEqualDeadlineTest");
     } else {
         core::SNodeC::init(argc, argv);
+        int due = 0;
+        core::timer::Timer::singleshotTimer(
+            [&due] {
+                ++due;
+            },
+            0.01);
+        core::SNodeC::tick(1);
+        testResult.expectEqual(1, due, "manual tick dispatches a timer due during its wait");
+        int intervals = 0;
+        freezeClock = true;
+        frozenTime = {100, 0};
+        auto interval = core::timer::Timer::intervalTimer(
+            [&intervals] {
+                ++intervals;
+            },
+            utils::Timeval({0, 10000}));
+        frozenTime = {101, 5000};
+        core::SNodeC::tick({});
+        core::SNodeC::tick({});
+        testResult.expectEqual(1, intervals, "missed periods do not cause catch-up bursts");
+        frozenTime = {101, 10000};
+        core::SNodeC::tick({});
+        testResult.expectEqual(2, intervals, "next interval keeps the original phase");
+        interval.cancel();
+        core::SNodeC::tick({});
+        freezeClock = false;
+        int repeats = 0;
+        core::timer::Timer self;
+        self = core::timer::Timer::singleshotTimer(
+            [&] {
+                if (++repeats == 1) {
+                    self.restart();
+                }
+            },
+            0.002);
         int first = 0, second = 0, cancelled = 0;
         ::gettimeofday(&frozenTime, nullptr);
         freezeClock = true;
@@ -52,6 +87,7 @@ int main(int argc, char* argv[]) {
         freezeClock = false;
         // Restart and cancellation must identify an individual timer even when
         // all three initially share a deadline.
+        two.cancel();
         two.restart();
         three.cancel();
         core::timer::Timer::singleshotTimer(
@@ -61,8 +97,9 @@ int main(int argc, char* argv[]) {
             utils::Timeval(0.05));
         const int started = core::SNodeC::start(utils::Timeval(1));
         testResult.expectEqual(0, started, "event loop exits normally");
+        testResult.expectEqual(2, repeats, "an explicit restart inside a single-shot callback is retained");
         testResult.expectEqual(1, first, "first equal-deadline timer remains registered after another restarts");
-        testResult.expectEqual(1, second, "second equal-deadline timer fires once");
+        testResult.expectEqual(1, second, "restart overrides pending cancellation and fires once");
         testResult.expectEqual(0, cancelled, "cancellation affects only its timer");
         core::SNodeC::free();
         result = testResult.processResult();

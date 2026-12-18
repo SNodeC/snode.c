@@ -99,13 +99,12 @@ namespace core {
     }
 
     TickStatus EventMultiplexer::tick(const utils::Timeval& tickTimeOut, const sigset_t& sigMask) {
-        const utils::Timeval currentTime = utils::Timeval::currentTime();
-
         int activeDescriptorCount = 0;
 
-        const TickStatus tickStatus = waitForEvents(tickTimeOut, currentTime, sigMask, activeDescriptorCount);
+        const TickStatus tickStatus = waitForEvents(tickTimeOut, sigMask, activeDescriptorCount);
 
         if (tickStatus == TickStatus::SUCCESS) {
+            const utils::Timeval currentTime = utils::Timeval::currentTime();
             const auto workStarted = std::chrono::steady_clock::now();
             spanActiveEvents(currentTime, activeDescriptorCount);
             const SlowestEvent slowest = executeEventQueue(currentTime);
@@ -151,13 +150,12 @@ namespace core {
     }
 
     TickStatus EventMultiplexer::waitForEvents(const utils::Timeval& tickTimeOut,
-                                               const utils::Timeval& currentTime,
                                                const sigset_t& sigMask,
                                                int& activeDescriptorCount) {
         TickStatus tickStatus = TickStatus::SUCCESS;
 
         if (hasPendingResources()) {
-            utils::Timeval nextTimeout = std::min(getNextTimeout(currentTime), tickTimeOut);
+            utils::Timeval nextTimeout = std::min(getNextTimeout(), tickTimeOut);
 
             activeDescriptorCount = monitorDescriptors(nextTimeout, sigMask);
 
@@ -198,10 +196,11 @@ namespace core {
         DynamicLoader::execDlCloseDeleyed();
     }
 
-    utils::Timeval EventMultiplexer::getNextTimeout(const utils::Timeval& currentTime) {
+    utils::Timeval EventMultiplexer::getNextTimeout() {
         utils::Timeval nextTimeout = DescriptorEventReceiver::TIMEOUT::MAX;
 
         if (eventQueue.empty()) {
+            const utils::Timeval currentTime = utils::Timeval::currentTime();
             for (const DescriptorEventPublisher* const descriptorEventPublisher : descriptorEventPublishers) {
                 nextTimeout = std::min(descriptorEventPublisher->getNextTimeout(currentTime), nextTimeout);
             }

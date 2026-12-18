@@ -53,8 +53,8 @@ namespace core::timer {
     }
 
     void SingleshotTimer::dispatchEvent() {
-        dispatcher();
         cancel();
+        dispatcher();
     }
 
     void SingleshotTimer::unobservedEvent() {

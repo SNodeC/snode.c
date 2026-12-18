@@ -122,7 +122,6 @@ namespace core {
 
     private:
         TickStatus waitForEvents(const utils::Timeval& tickTimeOut,
-                                 const utils::Timeval& currentTime,
                                  const sigset_t& sigMask,
                                  int& activeDescriptorCount);
 
@@ -131,7 +130,7 @@ namespace core {
         void checkTimedOutEvents(const utils::Timeval& currentTime);
         void releaseExpiredResources(const utils::Timeval& currentTime);
 
-        utils::Timeval getNextTimeout(const utils::Timeval& currentTime);
+        utils::Timeval getNextTimeout();
 
         virtual void spanActiveEvents(int activeDescriptorCount) = 0;
 

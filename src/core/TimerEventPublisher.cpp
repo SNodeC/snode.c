@@ -92,6 +92,7 @@ namespace core {
     }
 
     void TimerEventPublisher::erase(TimerEventReceiver* timer) {
+        removedList.remove(timer);
         timerList.erase(timer);
     }
 
