@@ -132,6 +132,15 @@ namespace core::socket::stream {
 
         std::shared_ptr<std::list<PhysicalServerSocket>> acceptedSockets = std::make_shared<std::list<PhysicalServerSocket>>();
 
+        void acceptTimeout() final {
+            if (isSuspended()) {
+                setTimeout(config->getAcceptTimeout());
+                resume();
+            } else {
+                core::eventreceiver::AcceptEventReceiver::acceptTimeout();
+            }
+        }
+
         void unobservedEvent() final;
 
     protected:

@@ -789,6 +789,21 @@ if(SNODEC_IO_MULTIPLEXER STREQUAL "select")
     )
 elseif(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
     foreach(transport IN ITEMS legacy tls)
+        set(paths accept-exhausted accept-recovery client-sockerror
+                  accept-connect client-connect
+        )
+        if(transport STREQUAL "legacy")
+            list(APPEND paths accept-connected client-connected)
+        endif()
+        foreach(path IN LISTS paths)
+            add_test(NAME ConnectionActivation-${transport}-${path}
+                     COMMAND ConnectionActivationTest ${transport}-${path}
+            )
+            set_tests_properties(
+                ConnectionActivation-${transport}-${path}
+                PROPERTIES TIMEOUT 5 LABELS "component;net;activation"
+            )
+        endforeach()
         foreach(path IN ITEMS accept client-immediate client-deferred)
             foreach(registration IN ITEMS first second)
                 add_test(

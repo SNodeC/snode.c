@@ -48,7 +48,9 @@
 
 #include "utils/PreserveErrno.h"
 
+#include <cerrno>
 #include <cstdint>
+#include <cstring>
 #include <iomanip>
 #include <string>
 #include <utility>
@@ -295,11 +297,18 @@ namespace core::socket::stream {
                                     });
                             }
                         });
-                } else if (errnum != EINTR && errnum != EAGAIN && errnum != EWOULDBLOCK) {
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    acceptsPerTick = 0;
+                } else if (errno != EINTR) {
+                    const int errnum = errno;
+                    if (errnum == EMFILE || errnum == ENFILE) {
+                        suspend();
+                        setTimeout(1);
+                    }
                     snode::log::framework("core.socket", snode::log::Boundary::Connection).systemError(snode::log::Level::Warning, errnum)
                         << config->getInstanceName() << " accept " << physicalServerSocket.getBindAddress().toString();
                 }
-            } while (--acceptsPerTick > 0);
+            } while (--acceptsPerTick > 0 && isEnabled() && !isSuspended());
         }
     }
 

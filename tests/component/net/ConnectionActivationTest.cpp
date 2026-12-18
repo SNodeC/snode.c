@@ -58,6 +58,7 @@
 
 #include <arpa/inet.h>
 #include <cerrno>
+#include <chrono>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <iostream>
@@ -75,6 +76,10 @@ namespace {
     int closed = 0;
     int injections = 0;
     int contexts = 0;
+    int emptyAccepts = 0;
+    std::chrono::steady_clock::time_point exhaustedAt;
+    std::chrono::steady_clock::duration pauseDuration{};
+
     bool readerAdded = false;
 
     bool serverCase() {
@@ -98,7 +103,7 @@ extern "C" int epoll_ctl(int epfd, int op, int fd, epoll_event* event) noexcept 
     int result = 0;
     const bool second = mode.ends_with("second");
     if (fd == targetFd && op == EPOLL_CTL_ADD && event != nullptr && injections == 0 &&
-        ((!second && (event->events & EPOLLIN) != 0) || (second && readerAdded && (event->events & EPOLLOUT) != 0))) {
+        ((mode.ends_with("first") && (event->events & EPOLLIN) != 0) || (second && readerAdded && (event->events & EPOLLOUT) != 0))) {
         ++injections;
         errno = ENOSPC;
         result = -1;
@@ -114,9 +119,21 @@ extern "C" int epoll_ctl(int epfd, int op, int fd, epoll_event* event) noexcept 
 
 extern "C" int accept4(int fd, sockaddr* address, socklen_t* length, int flags) {
     static const auto real = reinterpret_cast<decltype(&accept4)>(dlsym(RTLD_NEXT, "accept4"));
-    const int result = real(fd, address, length, flags);
+    int result = -1;
+    if (mode.ends_with("accept-exhausted") || (mode.ends_with("accept-recovery") && injections == 0)) {
+        exhaustedAt = std::chrono::steady_clock::now();
+        ++injections;
+        errno = EMFILE;
+    } else {
+        result = real(fd, address, length, flags);
+        if (result >= 0 && mode.ends_with("accept-recovery")) {
+            pauseDuration = std::chrono::steady_clock::now() - exhaustedAt;
+        }
+    }
     if (serverCase() && result >= 0) {
         targetFd = result;
+    } else if (serverCase() && errno == EAGAIN) {
+        ++emptyAccepts;
     }
 
     return result;
@@ -133,6 +150,18 @@ extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
         }
     }
 
+    return result;
+}
+
+extern "C" int getsockopt(int fd, int level, int name, void* value, socklen_t* length) noexcept {
+    static const auto real = reinterpret_cast<decltype(&getsockopt)>(dlsym(RTLD_NEXT, "getsockopt"));
+    int result = -1;
+    if (fd == targetFd && level == SOL_SOCKET && name == SO_ERROR && mode.ends_with("client-sockerror")) {
+        ++injections;
+        errno = EIO;
+    } else {
+        result = real(fd, level, name, value, length);
+    }
     return result;
 }
 
