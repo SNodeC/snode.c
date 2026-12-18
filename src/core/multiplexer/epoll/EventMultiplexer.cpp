@@ -98,7 +98,7 @@ namespace core::multiplexer::epoll {
                                  new core::multiplexer::epoll::DescriptorEventPublisher("WRITE", //
                                                                                         epfds[core::EventMultiplexer::DISP_TYPE::WR],
                                                                                         EPOLLOUT,
-                                                                                        EPOLLOUT),
+                                                                                        EPOLLOUT | EPOLLERR | EPOLLHUP),
                                  new core::multiplexer::epoll::DescriptorEventPublisher("EXCEPT", //
                                                                                         epfds[core::EventMultiplexer::DISP_TYPE::EX],
                                                                                         EPOLLPRI,

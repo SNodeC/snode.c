@@ -52,6 +52,7 @@ namespace core {
 
 #include "core/system/epoll.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -70,22 +71,17 @@ namespace core::multiplexer::epoll {
             bool muxMod(int fd, uint32_t events, core::DescriptorEventReceiver* eventReceiver) const;
 
         public:
-            bool muxAdd(core::DescriptorEventReceiver* eventReceiver);
+            bool muxAdd(core::DescriptorEventReceiver* eventReceiver, std::size_t count);
             void muxDel(int fd);
-
-            void muxOn(core::DescriptorEventReceiver* eventReceiver);
-            void muxOff(core::DescriptorEventReceiver* eventReceiver);
 
             int getEPFd() const;
             epoll_event* getEvents();
-            int getInterestCount() const;
 
         private:
             int& epfd;
             uint32_t events;
 
             std::vector<epoll_event> ePollEvents;
-            std::vector<epoll_event>::size_type interestCount = 0;
         };
 
     public:
@@ -94,7 +90,7 @@ namespace core::multiplexer::epoll {
     private:
         bool muxAdd(core::DescriptorEventReceiver* eventReceiver) override;
         void muxDel(int fd) override;
-        void muxOn(core::DescriptorEventReceiver* eventReceiver) override;
+        bool muxOn(core::DescriptorEventReceiver* eventReceiver) override;
         void muxOff(core::DescriptorEventReceiver* eventReceiver) override;
 
         void spanActiveEvents() override;

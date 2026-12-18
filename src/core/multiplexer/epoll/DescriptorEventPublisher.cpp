@@ -78,68 +78,28 @@ namespace core::multiplexer::epoll {
         ePollEvents.resize(1);
     }
 
-    bool DescriptorEventPublisher::EPollEvents::muxAdd(core::DescriptorEventReceiver* eventReceiver) {
-        if (epfd < 0) {
-            errno = EBADF;
-            return false;
-        }
-
-        if (interestCount >= ePollEvents.size()) {
-            try {
-                ePollEvents.resize(ePollEvents.size() * 2);
-            } catch (...) {
-                errno = ENOMEM;
-                return false;
-            }
-        }
-
-        epoll_event ePollEvent{};
-
-        ePollEvent.data.ptr = eventReceiver;
-        ePollEvent.events = events;
-
+    bool DescriptorEventPublisher::EPollEvents::muxAdd(core::DescriptorEventReceiver* eventReceiver, std::size_t count) {
         const int fd = eventReceiver->getRegisteredFd();
-        if (core::system::epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &ePollEvent) == 0) {
-            interestCount++;
-            return true;
-        } else {
-            const int errnum = errno;
-            if (errnum == EEXIST) {
-                return muxMod(fd, events, eventReceiver);
+        if (count > ePollEvents.size()) {
+            ePollEvents.resize(count);
+        }
+        epoll_event event{events, {eventReceiver}};
+        bool registered = core::system::epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &event) == 0;
+        if (!registered) {
+            if (errno == EEXIST) {
+                registered = muxMod(fd, events, eventReceiver);
             } else {
-                muxLog().sysError(logger::LogLevel::Error, errnum, "core.mux epoll_ctl ADD failed: fd={}", fd);
-                errno = errnum;
-                return false;
+                const utils::PreserveErrno preserveErrno;
+                muxLog().sysError(logger::LogLevel::Error, errno, "core.mux epoll_ctl ADD failed: fd={}", fd);
             }
         }
+        return registered;
     }
 
     void DescriptorEventPublisher::EPollEvents::muxDel(int fd) {
         const utils::PreserveErrno preserveErrno;
-
-        if (epfd < 0) {
-            return;
-        }
-
-        if (core::system::epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr) == 0) {
-            if (interestCount > 0) {
-                interestCount--;
-            }
-        } else {
-            const int errnum = errno;
-            if (errnum == EBADF) {
-                if (interestCount > 0) {
-                    interestCount--;
-                }
-            } else {
-                muxLog().sysError(logger::LogLevel::Error, errnum, "core.mux epoll_ctl DEL failed: fd={}", fd);
-                return;
-            }
-        }
-
-        if (ePollEvents.size() > (interestCount * 2) + 1) {
-            ePollEvents.resize(ePollEvents.size() / 2);
-            ePollEvents.shrink_to_fit();
+        if (core::system::epoll_ctl(epfd, EPOLL_CTL_DEL, fd, nullptr) != 0 && errno != ENOENT && errno != EBADF) {
+            muxLog().sysError(logger::LogLevel::Error, errno, "core.mux epoll_ctl DEL failed: fd={}", fd);
         }
     }
 
@@ -160,24 +120,12 @@ namespace core::multiplexer::epoll {
         return true;
     }
 
-    void DescriptorEventPublisher::EPollEvents::muxOn(core::DescriptorEventReceiver* eventReceiver) {
-        muxMod(eventReceiver->getRegisteredFd(), events, eventReceiver);
-    }
-
-    void DescriptorEventPublisher::EPollEvents::muxOff(DescriptorEventReceiver* eventReceiver) {
-        muxMod(eventReceiver->getRegisteredFd(), 0, eventReceiver);
-    }
-
     int DescriptorEventPublisher::EPollEvents::getEPFd() const {
         return epfd;
     }
 
     epoll_event* DescriptorEventPublisher::EPollEvents::getEvents() {
         return ePollEvents.data();
-    }
-
-    int DescriptorEventPublisher::EPollEvents::getInterestCount() const {
-        return static_cast<int>(interestCount);
     }
 
     DescriptorEventPublisher::DescriptorEventPublisher(const std::string& name, int& epfd, uint32_t events, uint32_t revents)
@@ -187,32 +135,32 @@ namespace core::multiplexer::epoll {
     }
 
     bool DescriptorEventPublisher::muxAdd(core::DescriptorEventReceiver* eventReceiver) {
-        return ePollEvents.muxAdd(eventReceiver);
+        return ePollEvents.muxAdd(eventReceiver, static_cast<std::size_t>(getObservedEventReceiverCount()));
     }
 
     void DescriptorEventPublisher::muxDel(int fd) {
         ePollEvents.muxDel(fd);
     }
 
-    void DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
-        ePollEvents.muxOn(eventReceiver);
+    bool DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
+        return muxAdd(eventReceiver);
     }
 
     void DescriptorEventPublisher::muxOff(core::DescriptorEventReceiver* eventReceiver) {
-        ePollEvents.muxOff(eventReceiver);
+        muxDel(eventReceiver->getRegisteredFd());
     }
 
     void DescriptorEventPublisher::spanActiveEvents() {
-        if (ePollEvents.getEPFd() < 0) {
+        const int interestCount = getObservedEventReceiverCount();
+        if (ePollEvents.getEPFd() < 0 || interestCount == 0) {
             return;
         }
 
-        const int count = core::system::epoll_wait(ePollEvents.getEPFd(), ePollEvents.getEvents(), ePollEvents.getInterestCount(), 0);
+        const int count = core::system::epoll_wait(ePollEvents.getEPFd(), ePollEvents.getEvents(), interestCount, 0);
         if (count < 0) {
             const int errnum = errno;
             if (errnum != EINTR) {
-                muxLog().sysError(
-                    logger::LogLevel::Error, errnum, "core.mux epoll_wait failed: interestCount={}", ePollEvents.getInterestCount());
+                muxLog().sysError(logger::LogLevel::Error, errnum, "core.mux epoll_wait failed: interestCount={}", interestCount);
             }
             return;
         }

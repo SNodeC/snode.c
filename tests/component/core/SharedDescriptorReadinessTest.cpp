@@ -4,15 +4,26 @@
 #include "core/EventMultiplexer.h"
 #include "core/SNodeC.h"
 #include "core/eventreceiver/ReadEventReceiver.h"
+#include "core/eventreceiver/WriteEventReceiver.h"
 #include "core/pipe/Pipe.h"
 #include "support/TestResult.h"
 
 #include EXPECTED_MUX_HEADER
 
+#include <cerrno>
+#include <chrono>
 #include <csignal>
+#include <ctime>
+#include <fcntl.h>
 #include <string>
+#include <sys/socket.h>
+#include <type_traits>
 #include <typeinfo>
 #include <unistd.h>
+
+namespace core::multiplexer::epoll {
+    class EventMultiplexer;
+}
 
 namespace {
     class Reader final : public core::eventreceiver::ReadEventReceiver {
@@ -39,6 +50,104 @@ namespace {
         void unobservedEvent() override {
         }
     };
+
+    class Writer final : public core::eventreceiver::WriteEventReceiver {
+    public:
+        explicit Writer(const std::string& name)
+            : WriteEventReceiver(
+                  name,
+                  logger::LogScope{
+                      logger::LogOrigin::Framework, logger::LogBoundary::System, "core.eventreceiver", name, logger::LogRole::Unknown, {}},
+                  TIMEOUT::DISABLE) {
+        }
+
+        using WriteEventReceiver::disable;
+        using WriteEventReceiver::enable;
+        using WriteEventReceiver::resume;
+        using WriteEventReceiver::suspend;
+        int events = 0;
+
+    private:
+        void writeEvent() override {
+            ++events;
+        }
+
+        void unobservedEvent() override {
+        }
+    };
+
+    void checkBrokenPipe(core::EventMultiplexer& mux, tests::support::TestResult& result) {
+        core::pipe::Pipe pipe(O_NONBLOCK | O_CLOEXEC);
+        char block[4096]{};
+        while (::write(pipe.getWriteFd(), block, sizeof(block)) > 0) {
+        }
+        result.expectEqual(EAGAIN, errno, "pipe is full");
+        core::pipe::Pipe other;
+        Reader first("first"), second("second");
+        result.expectTrue(first.enable(other.getReadFd()), "watch an independent pipe");
+        result.expectTrue(second.enable(pipe.getReadFd()), "watch the reader before closing it");
+        Writer writer("writer");
+        result.expectTrue(writer.enable(pipe.getWriteFd()), "watch full pipe");
+        sigset_t mask{};
+        sigemptyset(&mask);
+        mux.tick({}, mask);
+        result.expectEqual(0, writer.events, "no space while reader is alive");
+        result.expectEqual(1, second.reads, "the full pipe is readable");
+        writer.suspend();
+        first.disable();
+        second.disable();
+        mux.getDescriptorEventPublisher(core::EventMultiplexer::RD).releaseDisabledEvents({});
+        pipe.closeRead();
+        const auto started = std::chrono::steady_clock::now();
+        const auto cpu = std::clock();
+        mux.tick(utils::Timeval({0, 20000}), mask);
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        result.expectTrue(double(std::clock() - cpu) / CLOCKS_PER_SEC < std::chrono::duration<double>(elapsed).count() / 2,
+                          "idle wait spends less than half its time on CPU");
+        result.expectTrue(elapsed >= std::chrono::milliseconds(20), "a suspended writer does not wake the loop on reader loss");
+        result.expectEqual(0, writer.events, "a suspended writer stays suspended on error");
+        Writer front("front");
+        result.expectTrue(front.enable(pipe.getWriteFd()), "another writer takes over the suspended descriptor");
+        mux.tick({}, mask);
+        result.expectEqual(1, front.events, "the new writer observes the pending error");
+        front.disable();
+        mux.getDescriptorEventPublisher(core::EventMultiplexer::WR).releaseDisabledEvents({});
+        mux.tick({}, mask);
+        result.expectEqual(0, writer.events, "restoring a suspended writer preserves suspension");
+        writer.resume();
+        mux.tick({}, mask);
+        result.expectEqual(1, writer.events, "reader loss wakes the writer even without free space");
+        writer.disable();
+        mux.getDescriptorEventPublisher(core::EventMultiplexer::WR).releaseDisabledEvents({});
+    }
+
+    void checkDuplex(core::EventMultiplexer& mux, tests::support::TestResult& result) {
+        int pair[2]{-1, -1};
+        const int status = ::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair);
+        result.expectEqual(0, status, "create a duplex descriptor");
+        if (status == 0) {
+            Reader reader("duplex");
+            Writer writer("duplex");
+            result.expectTrue(reader.enable(pair[0]), "watch for input");
+            result.expectTrue(writer.enable(pair[0]), "watch for output on the same descriptor");
+            writer.suspend();
+            result.expectTrue(::write(pair[1], "x", 1) == 1, "make the descriptor readable");
+            sigset_t mask{};
+            sigemptyset(&mask);
+            mux.tick({}, mask);
+            result.expectEqual(1, reader.reads, "suspending writes preserves read interest");
+            result.expectEqual(0, writer.events, "read readiness leaves the writer suspended");
+            reader.disable();
+            mux.getDescriptorEventPublisher(core::EventMultiplexer::RD).releaseDisabledEvents({});
+            writer.resume();
+            mux.tick({}, mask);
+            result.expectEqual(1, writer.events, "removing the reader preserves the writer's registration");
+            writer.disable();
+            mux.getDescriptorEventPublisher(core::EventMultiplexer::WR).releaseDisabledEvents({});
+            ::close(pair[0]);
+            ::close(pair[1]);
+        }
+    }
 
     enum class Removal { FrontOnly, FrontThenMiddle, MiddleThenFront };
 
@@ -105,6 +214,21 @@ int main(int, char** argv) {
     auto& mux = core::EventLoop::instance().getEventMultiplexer();
     result.expectTrue(&mux == &::EventMultiplexer(), "loop uses the linked multiplexer factory");
     result.expectTrue(typeid(mux) == typeid(EXPECTED_MUX_TYPE), "running the requested backend");
+    if constexpr (std::is_same_v<EXPECTED_MUX_TYPE, core::multiplexer::epoll::EventMultiplexer>) {
+        auto& publisher = mux.getDescriptorEventPublisher(core::EventMultiplexer::RD);
+        const int before = publisher.getObservedEventReceiverCount();
+        core::pipe::Pipe pipe;
+        Reader reader("failed resume");
+        result.expectTrue(reader.enable(pipe.getReadFd()), "watch a real descriptor before suspension");
+        reader.suspend();
+        pipe.closeRead();
+        result.expectTrue(!reader.resume() && errno == EBADF, "failed epoll rearm returns the descriptor error");
+        result.expectTrue(!reader.isEnabled(), "failed epoll rearm retires the receiver");
+        publisher.releaseDisabledEvents({});
+        result.expectEqual(before, publisher.getObservedEventReceiverCount(), "failed resume leaves no logical interest");
+    }
+    checkBrokenPipe(mux, result);
+    checkDuplex(mux, result);
     for (bool suspended : {false, true}) {
         for (const auto order : {Removal::FrontOnly, Removal::FrontThenMiddle, Removal::MiddleThenFront}) {
             checkHandover(mux, result, suspended, order);
