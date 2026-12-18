@@ -34,8 +34,8 @@ namespace {
     bool wantWrite = false;
     int fullServerShutdowns = 0;
 
-    SSL* renegotiatingReader = nullptr;
-    bool renegotiationReadPending = false;
+    SSL* authenticatingReader = nullptr;
+    bool authReadPending = false;
     bool bufferedAfterRetry = false;
 
     long delayHandshakeWrite(BIO* bio, int operation, const char*, std::size_t, int, long, int status, std::size_t*) {
@@ -49,27 +49,26 @@ namespace {
         return result;
     }
 
-    struct RenegotiationRead {
+    struct PostHandshakeRead {
         tests::support::Session client, peer;
-        net::in::stream::tls::SocketServer<tests::support::Factory, tests::support::Session&> server{"renegotiation-server", peer};
-        net::in::stream::tls::SocketClient<tests::support::Factory, tests::support::Session&> endpoint{"renegotiation-client", client};
+        net::in::stream::tls::SocketServer<tests::support::Factory, tests::support::Session&> server{"post-handshake-server", peer};
+        net::in::stream::tls::SocketClient<tests::support::Factory, tests::support::Session&> endpoint{"post-handshake-client", client};
         SSL* clientSsl = nullptr;
         SSL* peerSsl = nullptr;
         const std::string record = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
         bool sent = false;
 
-        RenegotiationRead() {
+        PostHandshakeRead() {
             using tests::support::require;
             server.getConfig()->Instance::forceUnrequired();
             endpoint.getConfig()->Instance::forceUnrequired();
             endpoint.getConfig()->setCaCertAcceptUnknown();
             endpoint.getConfig()->setReadBlockSize(2);
             auto* serverCtx = server.getConfig()->getSslCtx();
-            require(tests::support::installCertificate(serverCtx), "renegotiation certificate");
-            for (auto* ctx : {serverCtx, endpoint.getConfig()->getSslCtx()}) {
-                require(SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) == 1 && SSL_CTX_set_max_proto_version(ctx, TLS1_2_VERSION) == 1,
-                        "use TLS 1.2 for renegotiation");
-            }
+            require(tests::support::installCertificate(serverCtx), "post-handshake certificate");
+            require(SSL_CTX_set_min_proto_version(serverCtx, TLS1_3_VERSION) == 1, "post-handshake authentication requires TLS 1.3");
+            SSL_CTX_set_verify(serverCtx, SSL_VERIFY_PEER | SSL_VERIFY_POST_HANDSHAKE, nullptr);
+            SSL_CTX_set_post_handshake_auth(endpoint.getConfig()->getSslCtx(), 1);
             endpoint.setOnConnected([this](auto* connection) {
                 clientSsl = connection->getSSL();
             });
@@ -87,10 +86,10 @@ namespace {
         void send() {
             using tests::support::require;
             if (!sent && client.context && peer.context) {
-                require(SSL_get_secure_renegotiation_support(clientSsl) && SSL_renegotiate(peerSsl) == 1, "request secure renegotiation");
-                renegotiatingReader = clientSsl;
+                require(SSL_verify_client_post_handshake(peerSsl) == 1, "request post-handshake client authentication");
+                authenticatingReader = clientSsl;
                 BIO_set_callback_ex(SSL_get_wbio(clientSsl), delayHandshakeWrite);
-                require(SSL_do_handshake(peerSsl) == 1, "peer sends HelloRequest");
+                require(SSL_do_handshake(peerSsl) == 1, "peer sends CertificateRequest");
                 require(SSL_write(peerSsl, record.data(), static_cast<int>(record.size())) == static_cast<int>(record.size()),
                         "peer sends a single application record");
                 sent = true;
@@ -98,8 +97,7 @@ namespace {
         }
 
         bool complete() const {
-            return sent && client.context && client.received == record && SSL_total_renegotiations(clientSsl) > 0 &&
-                   SSL_is_init_finished(clientSsl) && !SSL_renegotiate_pending(clientSsl);
+            return sent && client.context && client.received == record && SSL_is_init_finished(clientSsl);
         }
     };
 } // namespace
@@ -128,12 +126,12 @@ extern "C" int SSL_read(SSL* ssl, void* buffer, int size) {
         count = real(ssl, buffer, size);
     }
     const int savedErrno = errno;
-    if (ssl == renegotiatingReader) {
-        if (renegotiationReadPending && count > 0 && SSL_pending(ssl) > 0) {
+    if (ssl == authenticatingReader) {
+        if (authReadPending && count > 0 && SSL_pending(ssl) > 0) {
             pollfd watch{SSL_get_fd(ssl), POLLIN, 0};
             bufferedAfterRetry = bufferedAfterRetry || ::poll(&watch, 1, 0) == 0;
         }
-        renegotiationReadPending = count <= 0 && SSL_get_error(ssl, count) == SSL_ERROR_WANT_WRITE;
+        authReadPending = count <= 0 && SSL_get_error(ssl, count) == SSL_ERROR_WANT_WRITE;
     }
     if (SSL_get_fd(ssl) == serverFd) {
         if (!handshakeComplete) {
@@ -180,9 +178,9 @@ int main(int, char** argv) {
     SemanticLogCapture capture("snodec-tls-reader-" + scenario);
     capture.initCore("TlsReaderLifecycleTest");
     TestResult result;
-    std::optional<RenegotiationRead> renegotiation;
+    std::optional<PostHandshakeRead> authentication;
     if (retryRead) {
-        renegotiation.emplace();
+        authentication.emplace();
     }
     Session session;
     Peer peer;
@@ -240,11 +238,11 @@ int main(int, char** argv) {
     const bool finished = runUntil(
         [&] {
             return session.disconnected == 1 && (fatal || blockedClose || peerShutdownComplete) &&
-                   (!renegotiation || renegotiation->complete());
+                   (!authentication || authentication->complete());
         },
         [&] {
-            if (renegotiation) {
-                renegotiation->send();
+            if (authentication) {
+                authentication->send();
             }
             peer.handshake();
             if (peer.ready && !sent) {
@@ -289,9 +287,9 @@ int main(int, char** argv) {
         result.expectTrue(blockedClose || received == payload, "the normal writer drains its original payload");
     }
     if (retryRead) {
-        renegotiatingReader = nullptr;
+        authenticatingReader = nullptr;
         result.expectTrue(bufferedAfterRetry, "SSL_read retries on writability and leaves decrypted bytes without socket readiness");
-        result.expectTrue(renegotiation->client.received == renegotiation->record, "the context receives the whole application record");
+        result.expectTrue(authentication->client.received == authentication->record, "the context receives the whole application record");
         result.expectEqual(1, retriedReads, "writability restarts a read without new peer data");
         result.expectEqual(0, extraHandshakes, "a blocked read does not restart the handshake");
     }

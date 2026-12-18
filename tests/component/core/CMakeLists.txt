@@ -264,10 +264,24 @@ endforeach()
 add_executable(TlsWriterReadinessTest TlsWriterReadinessTest.cpp)
 target_include_directories(TlsWriterReadinessTest PRIVATE ${PROJECT_SOURCE_DIR})
 target_link_libraries(TlsWriterReadinessTest PRIVATE snodec-test-support snodec::net-in-stream-tls ${CMAKE_DL_LIBS})
-foreach(scenario IN ITEMS retry close)
+foreach(scenario IN ITEMS want-read client-hello)
     add_test(NAME TlsWriterReadiness-${scenario} COMMAND TlsWriterReadinessTest ${scenario})
     set_tests_properties(TlsWriterReadiness-${scenario} PROPERTIES TIMEOUT 15 LABELS "component;core;stream;tls")
 endforeach()
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(
+    NAME TlsRenegotiation-hello-request
+    COMMAND
+        ${Python3_EXECUTABLE} -B
+        ${CMAKE_CURRENT_SOURCE_DIR}/tls_hello_request_test.py
+        $<TARGET_FILE:TlsWriterReadinessTest>
+)
+set_tests_properties(
+    TlsRenegotiation-hello-request
+    PROPERTIES TIMEOUT 20 SKIP_RETURN_CODE 77 LABELS
+               "component;core;stream;tls"
+)
 
 add_executable(TlsReaderLifecycleTest TlsReaderLifecycleTest.cpp)
 target_include_directories(TlsReaderLifecycleTest PRIVATE ${PROJECT_SOURCE_DIR})
