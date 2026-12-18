@@ -158,8 +158,7 @@ namespace core::socket::stream::stdio {
                          const utils::Timeval& killTimeout,
                          core::Descriptor& input,
                          core::Descriptor& output) {
-        auto arguments = CLI::detail::split_up(command);
-        CLI::detail::remove_quotes(arguments);
+        auto arguments = utils::SubCommand::splitArguments(command);
         int error = arguments.empty() || arguments.front().empty() ? EINVAL : 0;
         std::vector<char*> argv;
         for (auto& argument : arguments) {

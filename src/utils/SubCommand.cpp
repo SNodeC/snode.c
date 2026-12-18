@@ -49,11 +49,33 @@
 #include <cstdint>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <vector>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace utils {
+
+    std::vector<std::string> SubCommand::splitArguments(const std::string& command, bool programOnly) {
+        auto arguments = CLI::detail::split_up(command);
+        if (programOnly && arguments.size() > 1) {
+            arguments.resize(1);
+        }
+        CLI::detail::remove_quotes(arguments);
+        return arguments;
+    }
+
+    std::string SubCommand::joinArguments(const std::vector<std::string>& arguments) {
+        return CLI::detail::join(
+            arguments,
+            [](const std::string& argument) {
+                if (argument.find('\0') != std::string::npos) {
+                    throw std::invalid_argument("--exec argument contains NUL");
+                }
+                return '"' + CLI::detail::add_escaped_characters(argument) + '"';
+            },
+            " ");
+    }
 
     SubCommand::SubCommand(SubCommand* parent, std::shared_ptr<utils::AppWithPtr> appWithPtr, const std::string& group, bool final)
         : subCommandApp(appWithPtr.get())
@@ -405,6 +427,14 @@ namespace utils {
                           typeName,
                           validator,
                           !subCommandApp->get_disabled());
+    }
+
+    SubCommand::Option* SubCommand::addFlag(const std::string& name, const std::string& description) const {
+        return addFlag(name + "{true}", description, "BOOL", "false", CLI::IsMember({"true", "false"}));
+    }
+
+    bool SubCommand::getFlag(const Option* option) {
+        return option->as<bool>();
     }
 
     CLI::Option* SubCommand::addFlag(const std::string& name,

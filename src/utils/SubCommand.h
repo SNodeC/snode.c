@@ -51,6 +51,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push
@@ -131,7 +132,14 @@ namespace utils {
         std::string getName() const;
         std::string version() const;
 
+        static std::vector<std::string> splitArguments(const std::string& command, bool programOnly = false);
+        static std::string joinArguments(const std::vector<std::string>& arguments);
+
     protected:
+        using Option = CLI::Option;
+        Option* addFlag(const std::string& name, const std::string& description) const;
+        static bool getFlag(const Option* option);
+
         void parse(int argc, char* argv[]) const;
 
         SubCommand* description(const std::string& description);

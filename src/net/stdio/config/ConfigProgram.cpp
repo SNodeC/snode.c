@@ -42,6 +42,7 @@
 #include "net/stdio/config/ConfigProgram.h"
 
 #include "net/config/ConfigSection.hpp"
+#include "utils/SubCommand.h"
 #include "utils/Timeval.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -64,9 +65,8 @@ namespace net::stdio::config {
                 "command",
                 CLI::Validator(
                     [](const std::string& command) {
-                        auto words = CLI::detail::split_up(command);
-                        return words.empty() || CLI::detail::remove_quotes(words.front()).empty() ? std::string("program must not be empty")
-                                                                                                  : std::string{};
+                        const auto words = utils::SubCommand::splitArguments(command, true);
+                        return words.empty() || words.front().empty() ? std::string("program must not be empty") : std::string{};
                     },
                     "PROGRAM"))
                 ->multi_option_policy(CLI::MultiOptionPolicy::Throw);
@@ -85,16 +85,7 @@ namespace net::stdio::config {
             if (argv.front().empty()) {
                 throw std::invalid_argument("--exec program must not be empty");
             }
-            const auto command = CLI::detail::join(
-                argv,
-                [](const std::string& argument) {
-                    if (argument.find('\0') != std::string::npos) {
-                        throw std::invalid_argument("--exec argument contains NUL");
-                    }
-                    return '"' + CLI::detail::add_escaped_characters(argument) + '"';
-                },
-                " ");
-            setDefaultValue(execOpt, command);
+            setDefaultValue(execOpt, utils::SubCommand::joinArguments(argv));
             required(execOpt, false);
         }
 
