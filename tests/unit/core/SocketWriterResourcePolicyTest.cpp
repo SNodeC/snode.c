@@ -104,6 +104,8 @@ namespace {
     class TestWriter final : public core::socket::stream::SocketWriter {
     public:
         using SocketWriter::blockWriteActivation;
+        using SocketWriter::getTimeout;
+        using SocketWriter::setTimeout;
         using SocketWriter::unblockWriteActivation;
 
         TestWriter(std::size_t blockSize, std::size_t maximum, std::size_t high, std::size_t low)
@@ -270,6 +272,29 @@ int main() {
     char arg0[] = "SocketWriterResourcePolicyTest";
     char* args[] = {arg0, nullptr};
     core::SNodeC::init(1, args);
+
+    {
+        SocketPair pair;
+        TestWriter writer(64);
+        result.expectTrue(writer.open(pair.writerFd()), "activate deadline test writer");
+        writer.setTimeout(2);
+        result.expectTrue(writer.getTimeout({}) == TestWriter::TIMEOUT::MAX, "reconfiguring an idle writer leaves the deadline disarmed");
+        writer.writeError = EAGAIN;
+        writer.enqueue("one");
+        const auto deadline = writer.getTimeout({});
+        result.expectTrue(deadline != TestWriter::TIMEOUT::MAX, "first enqueue arms the deadline");
+        processOneEventLoopTick();
+        writer.enqueue("two");
+        result.expectTrue(writer.getTimeout({}) == deadline, "writability, EAGAIN and a second enqueue cannot extend the deadline");
+        writer.writeError = 0;
+        processOneEventLoopTick();
+        result.expectTrue(writer.queuedBytes() == 0 && writer.getTimeout({}) == TestWriter::TIMEOUT::MAX,
+                          "full drain disarms the deadline");
+        writer.beginShutdown();
+        result.expectTrue(writer.getTimeout({}) != TestWriter::TIMEOUT::MAX, "explicit shutdown arms the idle writer");
+        writer.closeWriter();
+        releaseDisabledWriters();
+    }
 
     {
         WriterPolicyConfig config;

@@ -80,9 +80,6 @@ namespace core::socket::stream {
     private:
         virtual void onReceivedFromPeer(std::size_t available) = 0;
 
-        bool readinessIsActivity() const final {
-            return false;
-        }
 
         std::size_t doRead();
         void signalEvent(int sigNum) final;

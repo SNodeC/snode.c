@@ -181,7 +181,8 @@ namespace core {
                 } else if (wasFront) {
                     DescriptorEventReceiver* activeDescriptorEventReceiver = dirtyDescriptEventReceiverList->front();
                     if (activeDescriptorEventReceiver->isEnabled() && !activeDescriptorEventReceiver->isSuspended()) {
-                        if (resume(activeDescriptorEventReceiver) && activeDescriptorEventReceiver->readinessIsActivity()) {
+                        if (resume(activeDescriptorEventReceiver) &&
+                            activeDescriptorEventReceiver->timeoutMode == DescriptorEventReceiver::TimeoutMode::Readiness) {
                             activeDescriptorEventReceiver->triggered(currentTime);
                         }
                     } else {

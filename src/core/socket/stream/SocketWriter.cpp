@@ -73,6 +73,7 @@ namespace core::socket::stream {
         , configuredWriteQueueHighWatermark(writeQueueHighWatermark)
         , writeQueueLowWatermark(writeQueueLowWatermark)
         , terminateTimeout(terminateTimeout) {
+        timeoutMode = TimeoutMode::Disarmed;
         updateEffectiveHighWatermark();
 
         if (writeQueueLowWatermark > effectiveWriteQueueHighWatermark) {
@@ -95,10 +96,6 @@ namespace core::socket::stream {
 
     std::size_t SocketWriter::queuedBytes() const {
         return totalQueued - totalSent;
-    }
-
-    utils::Timeval SocketWriter::getTimeout(const utils::Timeval& currentTime) const {
-        return queuedBytes() == 0 && !shutdownInProgress ? TIMEOUT::MAX : WriteEventReceiver::getTimeout(currentTime);
     }
 
     void SocketWriter::writeEvent() {
@@ -134,6 +131,9 @@ namespace core::socket::stream {
                 totalSent += static_cast<std::size_t>(retWrite);
                 onWritten(utils::Timeval::currentTime());
                 const std::size_t remaining = queuedBytes();
+                if (remaining == 0 && !shutdownInProgress) {
+                    timeoutMode = TimeoutMode::Disarmed;
+                }
                 if (writePuffer.capacity() - remaining > remaining) {
                     writePuffer.erase(writePuffer.begin(), writePuffer.end() - static_cast<std::ptrdiff_t>(remaining));
                     writePuffer.shrink_to_fit();
@@ -190,6 +190,7 @@ namespace core::socket::stream {
                 writePuffer.insert(writePuffer.end(), chunk, chunk + chunkLen);
                 totalQueued += chunkLen;
                 if (queued == 0) {
+                    timeoutMode = TimeoutMode::Progress;
                     triggered(utils::Timeval::currentTime());
                 }
                 suspendSourceAtHighWatermark();
@@ -286,6 +287,8 @@ namespace core::socket::stream {
 
             SocketWriter::onShutdown = onShutdown;
             if (queuedBytes() == 0) {
+                timeoutMode = TimeoutMode::Progress;
+                triggered(utils::Timeval::currentTime());
                 log().trace("Write shutdown started");
                 doWriteShutdown(onShutdown);
             } else {

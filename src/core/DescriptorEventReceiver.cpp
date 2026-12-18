@@ -174,7 +174,7 @@ namespace core {
             resumed = descriptorEventPublisher.resume(this);
             if (resumed) {
                 suspended = false;
-                if (readinessIsActivity()) {
+                if (timeoutMode == TimeoutMode::Readiness) {
                     triggered(utils::Timeval::currentTime());
                 }
             }
@@ -210,7 +210,8 @@ namespace core {
     }
 
     utils::Timeval DescriptorEventReceiver::getTimeout(const utils::Timeval& currentTime) const {
-        return enabled && !registrationError && maxInactivity > 0 ? maxInactivity - (currentTime - lastTriggered) : TIMEOUT::MAX;
+        return enabled && !registrationError && timeoutMode != TimeoutMode::Disarmed && deadline != TIMEOUT::MAX ? deadline - currentTime
+                                                                                                                 : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::checkTimeout(const utils::Timeval& currentTime) {
@@ -222,7 +223,7 @@ namespace core {
     void DescriptorEventReceiver::onEvent(const utils::Timeval& currentTime) {
         if (enabled && !registrationError) {
             ++eventCounter;
-            if (readinessIsActivity()) {
+            if (timeoutMode == TimeoutMode::Readiness) {
                 triggered(currentTime);
             }
 
@@ -243,11 +244,11 @@ namespace core {
     }
 
     void DescriptorEventReceiver::triggered(const utils::Timeval& currentTime) {
-        lastTriggered = currentTime;
+        deadline = maxInactivity > 0 && maxInactivity < TIMEOUT::MAX - currentTime ? currentTime + maxInactivity : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::setEnabled(const utils::Timeval& currentTime) {
-        lastTriggered = currentTime;
+        triggered(currentTime);
 
         observed();
     }

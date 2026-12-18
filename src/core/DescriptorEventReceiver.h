@@ -118,8 +118,11 @@ namespace core {
         void suspend();
         bool resume();
 
+        enum class TimeoutMode { Readiness, Progress, Disarmed };
+        TimeoutMode timeoutMode = TimeoutMode::Readiness;
+
         void setTimeout(const utils::Timeval& timeout);
-        virtual utils::Timeval getTimeout(const utils::Timeval& currentTime) const;
+        utils::Timeval getTimeout(const utils::Timeval& currentTime) const;
 
         void triggered(const utils::Timeval& currentTime);
         void checkTimeout(const utils::Timeval& currentTime);
@@ -128,9 +131,6 @@ namespace core {
         void onEvent(const utils::Timeval& currentTime) final;
         void notifyShutdown(const ShutdownContext& context);
 
-        virtual bool readinessIsActivity() const {
-            return true;
-        }
         virtual void errorEvent(const DescriptorEventReceiver& receiver, int errnum);
         void setEnabled(const utils::Timeval& currentTime);
         void setDisabled();
@@ -153,7 +153,7 @@ namespace core {
         bool enabled = false;
         bool suspended = false;
 
-        utils::Timeval lastTriggered;
+        utils::Timeval deadline;
         utils::Timeval maxInactivity;
         const utils::Timeval initialTimeout;
 

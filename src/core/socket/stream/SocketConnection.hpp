@@ -362,6 +362,7 @@ namespace core::socket::stream {
         errno = 0;
 
         SocketReader::setTimeout(SocketReader::terminateTimeout);
+        SocketWriter::timeoutMode = SocketWriter::TimeoutMode::Progress;
         SocketWriter::setTimeout(SocketWriter::terminateTimeout);
 
         Super::log().trace("Shutdown (WR)");

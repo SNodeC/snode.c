@@ -62,6 +62,7 @@ namespace core::socket::stream {
         : core::eventreceiver::ReadEventReceiver(name, logScope, timeout)
         , onStatus(onStatus)
         , terminateTimeout(terminateTimeout) {
+        timeoutMode = TimeoutMode::Progress;
         setBlockSize(blockSize);
     }
 

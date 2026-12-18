@@ -85,14 +85,10 @@ namespace core::socket::stream {
         std::size_t getTotalQueued() const;
 
     private:
-        bool readinessIsActivity() const final {
-            return false;
-        }
         void releasedEvent() final;
         virtual void onWriteReleased();
 
         void doWrite();
-        utils::Timeval getTimeout(const utils::Timeval& currentTime) const final;
 
         virtual void onWritten(const utils::Timeval& currentTime) {
             triggered(currentTime);
