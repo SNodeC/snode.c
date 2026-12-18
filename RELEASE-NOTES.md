@@ -2,6 +2,8 @@
 
 ## Compatibility
 
+- TLS clients and servers refuse TLS 1.2 renegotiation. Peers that accept the refusal can continue exchanging data on the existing connection. Peers that require a new handshake must open a new connection. TLS 1.3 post-handshake messages remain supported by the reader.
+
 This release requires source changes for custom MQTT transports and derived packet code. Recompile and link consumers against framework SONAME `.so.6.0`. Custom MQTT transports must report admission and derived code must leave packet identifier ownership to MQTT. Update CMake package lookups to require SNode.C 6.0.0; later 6.x releases remain eligible.
 
 All five MCP libraries now use the independent SONAME `.so.9`. The server protocol constructor and internal dispatch signatures changed. Rebuild the HTTP bindings and consumers together. Their VERSION follows the framework release, 6.0.0.
