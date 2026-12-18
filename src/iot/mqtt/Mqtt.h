@@ -107,6 +107,8 @@ namespace iot::mqtt {
         void setMqttContext(MqttContext* mqttContext);
 
     public:
+        /// Zero leaves only the wire-format Remaining Length ceiling.
+        void setMaximumRemainingLength(uint32_t bytes);
         const MqttContext* getMqttContext() const;
 
     private:
@@ -169,6 +171,7 @@ namespace iot::mqtt {
         std::string clientId;
 
     private:
+        uint32_t maximumRemainingLength = 8 * 1024 * 1024;
         iot::mqtt::FixedHeader fixedHeader;
         iot::mqtt::ControlPacketDeserializer* controlPacketDeserializer = nullptr;
 

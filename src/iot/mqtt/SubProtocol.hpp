@@ -48,7 +48,6 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
-#include <algorithm>
 #include <string_view>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -60,28 +59,13 @@ namespace iot::mqtt {
                                                 const std::string& name,
                                                 iot::mqtt::Mqtt* mqtt)
         : WSSubProtocolRole(subProtocolContext, name, 0)
-        , iot::mqtt::MqttContext(mqtt)
-        , onReceivedFromPeerEvent([this]([[maybe_unused]] const utils::Timeval& currentTime) {
-            iot::mqtt::MqttContext::onReceivedFromPeer();
-
-            if (size > 0) {
-                onReceivedFromPeerEvent.span();
-            } else {
-                buffer.clear();
-                cursor = 0;
-            }
-        }) {
+        , iot::mqtt::MqttContext(mqtt) {
     }
 
     template <typename WSSubProtocolRole>
     std::size_t SubProtocol<WSSubProtocolRole>::recv(char* chunk, std::size_t chunklen) {
-        std::size_t maxReturn = std::min(chunklen, size);
-
-        std::copy(buffer.data() + cursor, buffer.data() + cursor + maxReturn, chunk);
-
-        cursor += maxReturn;
-        size -= maxReturn;
-
+        const std::size_t maxReturn = input.copy(chunk, chunklen);
+        input.remove_prefix(maxReturn);
         return maxReturn;
     }
 
@@ -95,11 +79,13 @@ namespace iot::mqtt {
 
     template <typename WSSubProtocolRole>
     void SubProtocol<WSSubProtocolRole>::end() {
+        closing = true;
         WSSubProtocolRole::sendClose();
     }
 
     template <typename WSSubProtocolRole>
     void SubProtocol<WSSubProtocolRole>::close() {
+        closing = true;
         const std::string reason = "Protocol error";
 
         WSSubProtocolRole::sendClose(1002, reason.data(), reason.length());
@@ -123,7 +109,14 @@ namespace iot::mqtt {
 
     template <typename WSSubProtocolRole>
     void SubProtocol<WSSubProtocolRole>::onMessageData(const char* chunk, std::size_t chunkLen) {
-        data.append(std::string(chunk, chunkLen));
+        // MQTT owns partial packets. This view expires when the frame callback returns.
+        input = {chunk, chunkLen};
+        while (!closing && !input.empty()) {
+            if (iot::mqtt::MqttContext::onReceivedFromPeer() == 0 && !closing) {
+                close();
+            }
+        }
+        input = {};
 
         auto log = iot::mqtt::semantic::mqttWebSocketLog(*getSocketConnection());
         log.hexDump(logger::LogLevel::Debug, "Frame Data", std::string_view(chunk, chunkLen));
@@ -132,17 +125,6 @@ namespace iot::mqtt {
     template <typename WSSubProtocolRole>
     void SubProtocol<WSSubProtocolRole>::onMessageEnd() {
         iot::mqtt::semantic::mqttWebSocketLog(*getSocketConnection()).debug() << "Message END";
-
-        buffer.insert(buffer.end(), data.begin(), data.end());
-        size += data.size();
-        data.clear();
-
-        if (size > 0) {
-            onReceivedFromPeerEvent.span();
-        } else {
-            buffer.clear();
-            cursor = 0;
-        }
     }
 
     template <typename WSSubProtocolRole>
@@ -162,7 +144,7 @@ namespace iot::mqtt {
         iot::mqtt::semantic::mqttWebSocketLog(*getSocketConnection()).info()
             << "exit due to signal SIG" << utils::system::sigabbrev_np(sig) << " (" << sig << ")";
 
-        this->sendClose();
+        end();
 
         return ret;
     }

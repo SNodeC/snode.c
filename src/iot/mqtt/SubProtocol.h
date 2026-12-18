@@ -46,38 +46,22 @@ namespace web::websocket {
     class SubProtocolContext;
 }
 
-namespace utils {
-    class Timeval;
-}
-
 namespace iot::mqtt {
     class Mqtt;
 }
 
-#include "core/EventReceiver.h"
 #include "iot/mqtt/MqttContext.h"
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <string>
-#include <vector>
+#include <string_view>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
 
 namespace iot::mqtt {
-
-    class OnReceivedFromPeerEvent : public core::EventReceiver {
-    public:
-        explicit OnReceivedFromPeerEvent(const std::function<void(const utils::Timeval&)>& onReceivedFromPeer);
-
-    private:
-        void onEvent(const utils::Timeval& currentTime) override;
-
-        std::function<void(const utils::Timeval&)> onReceivedFromPeer;
-    };
 
     template <typename WSSubProtocolRoleT>
     class SubProtocol
@@ -107,12 +91,8 @@ namespace iot::mqtt {
 
         core::socket::stream::SocketConnection* getSocketConnection() const override;
 
-        OnReceivedFromPeerEvent onReceivedFromPeerEvent;
-
-        std::string data;
-        std::vector<char> buffer;
-        std::size_t cursor = 0;
-        std::size_t size = 0;
+        std::string_view input;
+        bool closing = false;
     };
 
 } // namespace iot::mqtt

@@ -120,6 +120,10 @@ namespace iot::mqtt {
         log_.reset();
     }
 
+    void Mqtt::setMaximumRemainingLength(uint32_t bytes) {
+        maximumRemainingLength = bytes;
+    }
+
     const MqttContext* Mqtt::getMqttContext() const {
         return mqttContext;
     }
@@ -147,6 +151,10 @@ namespace iot::mqtt {
                     break;
                 }
                 printFixedHeader(fixedHeader);
+                if (maximumRemainingLength != 0 && fixedHeader.getRemainingLength() > maximumRemainingLength) {
+                    mqttContext->close();
+                    break;
+                }
 
                 controlPacketDeserializer = createControlPacketDeserializer(fixedHeader);
 

@@ -101,6 +101,23 @@ int main() {
         context.onDisconnected();
     }
 
+    {
+        FakeSocketConnection socket(80, "packet-default");
+        BufferContext context(new iot::mqtt::server::Mqtt("packet-default", broker), socket, {});
+        context.receive({0x10, char(0x81), char(0x80), char(0x80)});
+        result.expectTrue(!context.closed, "incomplete Remaining Length is not rejected");
+        context.receive({0x04});
+        result.expectTrue(context.closed, "8 MiB plus one is rejected before receiving a body");
+    }
+    for (const uint32_t limit : {0U, 15U, 16U}) {
+        FakeSocketConnection socket(81, "packet-limit");
+        auto* mqtt = new iot::mqtt::server::Mqtt("packet-limit", broker);
+        mqtt->setMaximumRemainingLength(limit);
+        BufferContext context(mqtt, socket, {});
+        context.receive({0x10, 0x10});
+        result.expectTrue(context.closed == (limit == 15), "zero and exact limits accept the declared length");
+    }
+
     const std::vector<nlohmann::json> records = capture.finish();
     result.expectTrue(countMessage(records, "mqtt session established: client=client-established") == 1,
                       "accepted MQTT session is established exactly once");

@@ -18,6 +18,9 @@ target_include_directories(
 target_link_libraries(
     WebSocketLimitCloseFrameTest
     PRIVATE OpenSSL::SSL snodec-test-support snodec::websocket snodec::http
-            snodec::net-in-stream-legacy
+            snodec::net-in-stream-legacy snodec::mqtt-server-websocket
 )
-set_tests_properties(WebSocketLimitCloseFrameTest PROPERTIES TIMEOUT 20)
+add_test(NAME MqttWebSocketLimitTest COMMAND WebSocketLimitCloseFrameTest mqtt)
+set_tests_properties(
+    WebSocketLimitCloseFrameTest MqttWebSocketLimitTest PROPERTIES TIMEOUT 20
+)

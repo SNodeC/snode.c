@@ -55,6 +55,15 @@ int main() {
         context.process();
         result.expectTrue(context.closed && context.output.empty(), "client requires CONNACK first");
     }
+    for (const uint32_t limit : {0U, 1U, 2U}) {
+        auto* mqtt = new client::Mqtt("client", "first", 0, "");
+        mqtt->setMaximumRemainingLength(limit);
+        BufferContext context(mqtt, socket, {});
+        context.receive({0x20});
+        result.expectTrue(!context.closed, "first byte of CONNACK needs the remaining length");
+        context.receive({0x02});
+        result.expectTrue(context.closed == (limit == 1), "client enforces the limit before the CONNACK body");
+    }
     for (uint8_t code : {0, 2}) {
         BufferContext context(new client::Mqtt("client", "first", 0, ""), socket, packets::Connack(code, 0).serialize());
         context.process();
