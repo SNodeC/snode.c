@@ -128,6 +128,10 @@ namespace core {
         void checkTimeout(const utils::Timeval& currentTime);
 
     private:
+        const utils::Timeval& getDeadline() const {
+            return enabled && !registrationError && timeoutMode != TimeoutMode::Disarmed ? deadline : TIMEOUT::MAX;
+        }
+
         void onEvent(const utils::Timeval& currentTime) final;
         void notifyShutdown(const ShutdownContext& context);
 

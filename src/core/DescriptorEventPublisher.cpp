@@ -166,32 +166,34 @@ namespace core {
     }
 
     void DescriptorEventPublisher::releaseDisabledEvents(const utils::Timeval& currentTime) {
-        auto pending = std::exchange(dirtyEventReceiverLists, {});
+        if (!dirtyEventReceiverLists.empty()) {
+            auto pending = std::exchange(dirtyEventReceiverLists, {});
 
-        for (auto& [dirtyDescriptEventReceiverList, disabledDescriptorEventReceivers] : pending) {
-            for (DescriptorEventReceiver* disabledDescriptorEventReceiver : disabledDescriptorEventReceivers) {
-                const bool wasFront = dirtyDescriptEventReceiverList->front() == disabledDescriptorEventReceiver;
-                dirtyDescriptEventReceiverList->remove(disabledDescriptorEventReceiver);
+            for (auto& [dirtyDescriptEventReceiverList, disabledDescriptorEventReceivers] : pending) {
+                for (DescriptorEventReceiver* disabledDescriptorEventReceiver : disabledDescriptorEventReceivers) {
+                    const bool wasFront = dirtyDescriptEventReceiverList->front() == disabledDescriptorEventReceiver;
+                    dirtyDescriptEventReceiverList->remove(disabledDescriptorEventReceiver);
 
-                if (dirtyDescriptEventReceiverList->empty()) {
-                    const int fd = disabledDescriptorEventReceiver->getRegisteredFd();
+                    if (dirtyDescriptEventReceiverList->empty()) {
+                        const int fd = disabledDescriptorEventReceiver->getRegisteredFd();
 
-                    muxDel(fd);
-                    observedEventReceiverLists.erase(fd);
-                } else if (wasFront) {
-                    DescriptorEventReceiver* activeDescriptorEventReceiver = dirtyDescriptEventReceiverList->front();
-                    if (activeDescriptorEventReceiver->isEnabled() && !activeDescriptorEventReceiver->isSuspended()) {
-                        if (resume(activeDescriptorEventReceiver) &&
-                            activeDescriptorEventReceiver->timeoutMode == DescriptorEventReceiver::TimeoutMode::Readiness) {
-                            activeDescriptorEventReceiver->triggered(currentTime);
+                        muxDel(fd);
+                        observedEventReceiverLists.erase(fd);
+                    } else if (wasFront) {
+                        DescriptorEventReceiver* activeDescriptorEventReceiver = dirtyDescriptEventReceiverList->front();
+                        if (activeDescriptorEventReceiver->isEnabled() && !activeDescriptorEventReceiver->isSuspended()) {
+                            if (resume(activeDescriptorEventReceiver) &&
+                                activeDescriptorEventReceiver->timeoutMode == DescriptorEventReceiver::TimeoutMode::Readiness) {
+                                activeDescriptorEventReceiver->triggered(currentTime);
+                            }
+                        } else {
+                            muxOff(activeDescriptorEventReceiver);
                         }
-                    } else {
-                        muxOff(activeDescriptorEventReceiver);
                     }
-                }
 
-                disabledDescriptorEventReceiver->releasedEvent();
-                disabledDescriptorEventReceiver->setDisabled();
+                    disabledDescriptorEventReceiver->releasedEvent();
+                    disabledDescriptorEventReceiver->setDisabled();
+                }
             }
         }
     }
@@ -215,10 +217,13 @@ namespace core {
 
         if (dirtyEventReceiverLists.empty()) {
             for (const auto& [fd, eventReceivers] : observedEventReceiverLists) {
-                nextTimeout = std::min(eventReceivers.front()->getTimeout(currentTime), nextTimeout);
+                nextTimeout = std::min(eventReceivers.front()->getDeadline(), nextTimeout);
+            }
+            if (!observedEventReceiverLists.empty() && nextTimeout != DescriptorEventReceiver::TIMEOUT::MAX) {
+                nextTimeout -= currentTime;
             }
         } else {
-            nextTimeout = 0;
+            nextTimeout = DescriptorEventReceiver::TIMEOUT::DISABLE;
         }
 
         return nextTimeout;

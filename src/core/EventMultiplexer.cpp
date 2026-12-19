@@ -146,7 +146,7 @@ namespace core {
     }
 
     bool EventMultiplexer::hasPendingResources() {
-        return observedEventReceiverCount() > 0 || !timerEventPublisher->empty() || !eventQueue.empty();
+        return !eventQueue.empty() || !timerEventPublisher->empty() || observedEventReceiverCount() > 0;
     }
 
     TickStatus EventMultiplexer::waitForEvents(const utils::Timeval& tickTimeOut,
@@ -197,17 +197,15 @@ namespace core {
     }
 
     utils::Timeval EventMultiplexer::getNextTimeout() {
-        utils::Timeval nextTimeout = DescriptorEventReceiver::TIMEOUT::MAX;
+        utils::Timeval nextTimeout = DescriptorEventReceiver::TIMEOUT::DISABLE;
 
         if (eventQueue.empty()) {
             const utils::Timeval currentTime = utils::Timeval::currentTime();
+            nextTimeout = timerEventPublisher->getNextTimeout(currentTime);
             for (const DescriptorEventPublisher* const descriptorEventPublisher : descriptorEventPublishers) {
                 nextTimeout = std::min(descriptorEventPublisher->getNextTimeout(currentTime), nextTimeout);
             }
-            nextTimeout = std::min(timerEventPublisher->getNextTimeout(currentTime), nextTimeout);
-            nextTimeout = std::max(nextTimeout, utils::Timeval()); // In case nextTimeout is negative
-        } else {
-            nextTimeout = 0;
+            nextTimeout = std::max(nextTimeout, DescriptorEventReceiver::TIMEOUT::DISABLE);
         }
 
         return nextTimeout;

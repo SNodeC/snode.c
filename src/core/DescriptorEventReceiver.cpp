@@ -210,12 +210,14 @@ namespace core {
     }
 
     utils::Timeval DescriptorEventReceiver::getTimeout(const utils::Timeval& currentTime) const {
-        return enabled && !registrationError && timeoutMode != TimeoutMode::Disarmed && deadline != TIMEOUT::MAX ? deadline - currentTime
-                                                                                                                 : TIMEOUT::MAX;
+        const utils::Timeval& timeout = getDeadline();
+
+        return timeout != TIMEOUT::MAX ? timeout - currentTime : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::checkTimeout(const utils::Timeval& currentTime) {
-        if (getTimeout(currentTime) <= 0) {
+        const utils::Timeval& timeout = getDeadline();
+        if (timeout <= currentTime && timeout != TIMEOUT::MAX) {
             timeoutEvent();
         }
     }
@@ -244,7 +246,8 @@ namespace core {
     }
 
     void DescriptorEventReceiver::triggered(const utils::Timeval& currentTime) {
-        deadline = maxInactivity > 0 && maxInactivity < TIMEOUT::MAX - currentTime ? currentTime + maxInactivity : TIMEOUT::MAX;
+        deadline =
+            maxInactivity > TIMEOUT::DISABLE && maxInactivity < TIMEOUT::MAX - currentTime ? currentTime + maxInactivity : TIMEOUT::MAX;
     }
 
     void DescriptorEventReceiver::setEnabled(const utils::Timeval& currentTime) {

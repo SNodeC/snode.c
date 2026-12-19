@@ -52,14 +52,10 @@
 
 namespace utils {
 
-    Timeval::Timeval() noexcept
-        : timeVal({}) {
-    }
+    Timeval::Timeval() noexcept = default;
 
     Timeval::Timeval(const std::initializer_list<time_t>& initList) noexcept
-        : timeVal({}) {
-        timeVal.tv_sec = *initList.begin();
-        timeVal.tv_usec = static_cast<suseconds_t>(*(initList.begin() + 1));
+        : timeVal{*initList.begin(), static_cast<suseconds_t>(*(initList.begin() + 1))} {
     }
 
     Timeval::Timeval(double time) noexcept {
@@ -80,14 +76,7 @@ namespace utils {
         return currentTime;
     }
 
-    Timeval& Timeval::operator=(const Timeval& timeVal) { // NOLINT
-        if (&this->timeVal != &timeVal) {
-            this->timeVal.tv_sec = timeVal.timeVal.tv_sec;
-            this->timeVal.tv_usec = timeVal.timeVal.tv_usec;
-        }
-
-        return *this;
-    }
+    Timeval& Timeval::operator=(const Timeval& timeVal) = default;
 
     Timeval& Timeval::operator=(const timeval& timeVal) {
         this->timeVal = timeVal;
@@ -123,17 +112,17 @@ namespace utils {
     }
 
     Timeval& Timeval::operator+=(const Timeval& timeVal) {
-        *this = (*this + timeVal).normalize();
+        *this = *this + timeVal;
         return *this;
     }
 
     Timeval& Timeval::operator-=(const Timeval& timeVal) {
-        *this = (*this - timeVal).normalize();
+        *this = *this - timeVal;
         return *this;
     }
 
     Timeval& Timeval::operator*=(double mul) {
-        *this = (*this * mul).normalize();
+        *this = *this * mul;
         return *this;
     }
 
@@ -151,7 +140,7 @@ namespace utils {
     }
 
     bool Timeval::operator<=(const Timeval& timeVal) const {
-        return !(*this > timeVal);
+        return !(timeVal < *this);
     }
 
     bool Timeval::operator>=(const Timeval& timeVal) const {
@@ -159,7 +148,7 @@ namespace utils {
     }
 
     bool Timeval::operator==(const Timeval& timeVal) const {
-        return !(*this < timeVal) && !(*this > timeVal);
+        return this->timeVal.tv_sec == timeVal.timeVal.tv_sec && this->timeVal.tv_usec == timeVal.timeVal.tv_usec;
     }
 
     bool Timeval::operator!=(const Timeval& timeVal) const {

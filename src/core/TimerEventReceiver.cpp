@@ -107,16 +107,18 @@ namespace core {
     void TimerEventReceiver::update() {
         timerEventPublisher.erase(this);
         absoluteTimeout += delay;
-        const utils::Timeval now = utils::Timeval::currentTime();
-        if (delay > 0 && absoluteTimeout <= now) {
-            const auto microseconds = [](const utils::Timeval& value) {
-                const timespec ts = value.getTimespec();
-                return ts.tv_sec * 1'000'000LL + ts.tv_nsec / 1000;
-            };
-            const auto period = microseconds(delay);
-            const auto remaining = period - microseconds(now - absoluteTimeout) % period;
-            absoluteTimeout =
-                now + utils::Timeval({static_cast<time_t>(remaining / 1'000'000), static_cast<time_t>(remaining % 1'000'000)});
+        if (delay > utils::Timeval{}) {
+            const utils::Timeval now = utils::Timeval::currentTime();
+            if (absoluteTimeout <= now) {
+                const auto microseconds = [](const utils::Timeval& value) {
+                    const timespec ts = value.getTimespec();
+                    return ts.tv_sec * 1'000'000LL + ts.tv_nsec / 1000;
+                };
+                const auto period = microseconds(delay);
+                const auto remaining = period - microseconds(now - absoluteTimeout) % period;
+                absoluteTimeout =
+                    now + utils::Timeval({static_cast<time_t>(remaining / 1'000'000), static_cast<time_t>(remaining % 1'000'000)});
+            }
         }
         timerEventPublisher.insert(this);
     }
