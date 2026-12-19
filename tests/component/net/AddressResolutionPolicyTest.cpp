@@ -48,6 +48,7 @@ namespace {
     std::uint16_t testPort = 0;
     int injectedError = 0;
     int forcedFailures = 0;
+    const char* busyListener = nullptr;
 
     std::string numericHost(const sockaddr* address) {
         char host[INET6_ADDRSTRLEN]{};
@@ -81,6 +82,22 @@ extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) no
     } else {
         result = real(epfd, operation, fd, event);
     }
+    return result;
+}
+
+extern "C" int bind(int fd, const sockaddr* address, socklen_t length) {
+    static const auto real = reinterpret_cast<decltype(&bind)>(dlsym(RTLD_NEXT, "bind"));
+    int type = 0;
+    socklen_t size = sizeof(type);
+    int result = -1;
+    if (busyListener && numericHost(address) == busyListener && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0 &&
+        type == SOCK_STREAM) {
+        busyListener = nullptr;
+        errno = EADDRINUSE;
+    } else {
+        result = real(fd, address, length);
+    }
+
     return result;
 }
 
@@ -216,16 +233,6 @@ namespace {
     }
 
     void tlsServerFallback(tests::support::TestResult& result) {
-        const int blocker = socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in occupied{};
-        occupied.sin_family = AF_INET;
-        inet_pton(AF_INET, "127.0.0.2", &occupied.sin_addr);
-        result.expectEqual(0, bind(blocker, reinterpret_cast<sockaddr*>(&occupied), sizeof(occupied)), "first address is occupied");
-        result.expectEqual(0, listen(blocker, 1), "first address cannot be reused by the TLS listener");
-        socklen_t length = sizeof(occupied);
-        getsockname(blocker, reinterpret_cast<sockaddr*>(&occupied), &length);
-        testPort = ntohs(occupied.sin_port);
-
         net::in::stream::tls::SocketServer<Factory> server("policy-server");
         net::in::stream::tls::SocketClient<Factory> client("policy-client");
         server.getConfig()->Instance::forceUnrequired();
@@ -275,7 +282,8 @@ namespace {
                     core::SNodeC::stop();
                 }
             });
-            server.listen(net::in::SocketAddress("multi.test", testPort), [&](const auto& address, core::socket::State state) {
+            busyListener = "127.0.0.2";
+            server.listen(net::in::SocketAddress("multi.test", 0), [&](const auto& address, core::socket::State state) {
                 if (state == core::socket::State::ERROR) {
                     ++failedListeners;
                 } else if (state == core::socket::State::OK) {
@@ -292,7 +300,6 @@ namespace {
             result.expectEqual(2, handshakes, "client and fallback server complete TLS handshakes");
             result.expectEqual(mode == "server-tls-close" ? 0 : 2, attachments, "only active TLS connections attach a context");
         }
-        close(blocker);
     }
 
     template <typename Client>
@@ -471,8 +478,7 @@ int main(int argc, char* argv[]) {
             }
             Address(literal).resolve(
                 [&, available = expected == 0](const auto&, const auto& state) {
-                    result.expectTrue((state == core::socket::State::OK) == available,
-                                      "numeric AI_ADDRCONFIG honors local interfaces");
+                    result.expectTrue((state == core::socket::State::OK) == available, "numeric AI_ADDRCONFIG honors local interfaces");
                 },
                 {.aiFlags = AI_ADDRCONFIG});
             Address("multi.test")
@@ -603,18 +609,11 @@ int main(int argc, char* argv[]) {
     } else if (mode.starts_with("server-tls")) {
         tlsServerFallback(result);
     } else if (mode == "server6") {
-        const int blocker = socket(AF_INET6, SOCK_STREAM, 0);
-        sockaddr_in6 busy{};
-        busy.sin6_family = AF_INET6;
-        busy.sin6_addr = in6addr_loopback;
-        socklen_t length = sizeof(busy);
-        result.expectEqual(0, bind(blocker, reinterpret_cast<sockaddr*>(&busy), length), "reserve the first IPv6 listener address");
-        result.expectEqual(0, listen(blocker, 1), "occupy the first IPv6 listener address");
-        getsockname(blocker, reinterpret_cast<sockaddr*>(&busy), &length);
         net::in6::stream::legacy::SocketServer<Factory> server("policy-server");
         server.getConfig()->Instance::forceUnrequired();
         std::vector<std::pair<std::string, int>> statuses;
-        server.listen({"multi.test", ntohs(busy.sin6_port)}, [&](auto address, core::socket::State state) {
+        busyListener = "::1";
+        server.listen({"multi.test", 0}, [&](auto address, core::socket::State state) {
             statuses.emplace_back(numericHost(&address.getSockAddr()), state);
             if (statuses.size() == 2) {
                 core::SNodeC::stop();
@@ -624,30 +623,20 @@ int main(int argc, char* argv[]) {
         result.expectTrue(statuses ==
                               decltype(statuses){{"::1", core::socket::State::ERROR}, {"::ffff:127.0.0.1", core::socket::State::OK}},
                           "IPv6 bind failure advances to the second listener address");
-        close(blocker);
     } else if (mode == "server-mixed") {
-        const int blocker = socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in busy{};
-        busy.sin_family = AF_INET;
-        busy.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t length = sizeof(busy);
-        result.expectEqual(0, bind(blocker, reinterpret_cast<sockaddr*>(&busy), length), "reserve the last listener address");
-        result.expectEqual(0, listen(blocker, 1), "occupy the last listener address");
-        getsockname(blocker, reinterpret_cast<sockaddr*>(&busy), &length);
         net::in::stream::legacy::SocketServer<Factory> server("policy-server");
         server.getConfig()->Instance::forceUnrequired();
         server.getConfig()->setListenAll(true);
         server.getConfig()->setRetry(true)->setRetryTimeout(0.02)->setRetryTries(1);
         std::vector<std::string> reports;
-        auto flow = server.listen({"multi.test", ntohs(busy.sin_port)}, [&](auto address, auto state) {
+        busyListener = "127.0.0.1";
+        auto flow = server.listen({"multi.test", 0}, [&](auto address, auto state) {
             reports.push_back(numericHost(&address.getSockAddr()));
             const bool blocked = reports.size() == 2;
             result.expectTrue(state == (blocked ? core::socket::State::ERROR : core::socket::State::OK), "last address initially busy");
             result.expectTrue(state.requestedCount == 2 && state.successfulCount == (reports.size() == 3 ? 2U : 1U),
                               "last failure retains first listener");
-            if (blocked) {
-                close(blocker);
-            } else if (reports.size() == 3) {
+            if (reports.size() == 3) {
                 core::SNodeC::stop();
             }
         });
