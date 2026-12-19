@@ -2,12 +2,14 @@ cmake_minimum_required(VERSION 3.18)
 
 project(SNodeCPackageInstalledConsumer LANGUAGES CXX)
 
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/Version.cmake")
+
 include(CheckPIESupported)
 check_pie_supported()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(
-    snodec 6.0.0 CONFIG REQUIRED
+    snodec ${RELEASE_VERSION} EXACT CONFIG REQUIRED
     COMPONENTS jsonrpc
                jsonrpc-server-websocket
                jsonrpc-client-websocket
