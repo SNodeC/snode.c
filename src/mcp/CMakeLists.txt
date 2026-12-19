@@ -70,8 +70,8 @@ set_target_properties(
     nlohmann_json_schema_validator PROPERTIES POSITION_INDEPENDENT_CODE ON
 )
 target_compile_options(
-    nlohmann_json_schema_validator PRIVATE $<$<CXX_COMPILER_ID:GNU>:-Wno-error>
-                                           $<$<CXX_COMPILER_ID:Clang>:-w>
+    nlohmann_json_schema_validator
+    PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wno-error>
 )
 
 add_library(

@@ -96,7 +96,7 @@ add_compile_options(
     -Wno-shadow # yes we do
     $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU>>:-fno-gnu-unique>
     $<$<CXX_COMPILER_ID:Clang>:-Wno-used-but-marked-unused>
-    $<$<CXX_COMPILER_ID:Clang>:-Weverything>
+    $<$<AND:$<CXX_COMPILER_ID:Clang>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:NAME>,nlohmann_json_schema_validator>>>:-Weverything>
     $<$<CXX_COMPILER_ID:Clang>:-Wno-c++98-compat-pedantic>
     $<$<CXX_COMPILER_ID:Clang>:-Wno-exit-time-destructors>
     $<$<CXX_COMPILER_ID:Clang>:-Wno-global-constructors>
