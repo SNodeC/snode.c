@@ -42,6 +42,7 @@
 #include "core/DescriptorEventPublisher.h"
 #include "core/EventLoop.h"
 #include "core/EventMultiplexer.h"
+#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContextFactory.h"
 #include "core/timer/Timer.h"
@@ -62,6 +63,7 @@
 #include <chrono>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <functional>
 #include <iostream>
 #include <sys/epoll.h>
 #include <sys/resource.h>
@@ -80,6 +82,7 @@ namespace {
     int emptyAccepts = 0;
     std::chrono::steady_clock::time_point exhaustedAt;
     std::chrono::steady_clock::duration pauseDuration{};
+    std::function<void()> finishActivation;
 
     bool readerAdded = false;
 
@@ -124,6 +127,10 @@ extern "C" int accept4(int fd, sockaddr* address, socklen_t* length, int flags) 
     if (mode.ends_with("accept-exhausted") || (mode.ends_with("accept-recovery") && injections == 0)) {
         exhaustedAt = std::chrono::steady_clock::now();
         ++injections;
+        if (injections == 1 && mode.ends_with("accept-exhausted")) {
+            // Leave the pending client readable long enough to detect an immediate retry.
+            core::timer::Timer::singleshotTimer(finishActivation, 0.03);
+        }
         errno = EMFILE;
     } else {
         result = real(fd, address, length, flags);
@@ -168,8 +175,11 @@ extern "C" int getsockopt(int fd, int level, int name, void* value, socklen_t* l
 
 extern "C" int close(int fd) {
     static const auto real = reinterpret_cast<decltype(&close)>(dlsym(RTLD_NEXT, "close"));
-    if (fd == targetFd) {
+    if (targetFd >= 0 && fd == targetFd) {
         ++closed;
+        if (closed == 1) {
+            core::EventReceiver::atNextTick(finishActivation);
+        }
     }
 
     return real(fd);
@@ -255,19 +265,12 @@ namespace {
             flow = endpoint.connect(net::in::SocketAddress("127.0.0.1", ntohs(address.sin_port)), onStatus);
         }
 
-        core::EventReceiver::atNextTick([&] {
-            core::timer::Timer::singleshotTimer(
-                [&] {
-                    flow->terminateFlow();
-                },
-                recovered ? 1.35 : 0.03);
-            core::timer::Timer::singleshotTimer(
-                [] {
-                    core::SNodeC::stop();
-                },
-                recovered ? 1.4 : 0.06);
-        });
+        finishActivation = [flow] {
+            flow->terminateFlow();
+            core::EventReceiver::atNextTick(core::SNodeC::stop);
+        };
         result.expectEqual(0, core::SNodeC::start(), "event loop exits normally");
+        finishActivation = {};
         if (recovered) {
             result.expectEqual(1, recoveredConnections, "same pending client is accepted with endpoint retry off");
             result.expectTrue(pauseDuration >= std::chrono::milliseconds(990), "listener waits one second before retrying");
