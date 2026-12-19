@@ -112,7 +112,7 @@ namespace core::pipe {
 
     void PipeSource::eof() {
         closeWhenDrained = true;
-        if (getQueuedBytes() == 0) {
+        if (getQueuedBytes() == 0 && !registrationFailed()) {
             close();
         }
     }
@@ -185,7 +185,7 @@ namespace core::pipe {
     void PipeSource::shutdownEvent(const core::ShutdownContext& context) {
         if (shutdownCallback) {
             shutdownCallback(context);
-        } else {
+        } else if (!registrationFailed()) {
             close();
         }
     }

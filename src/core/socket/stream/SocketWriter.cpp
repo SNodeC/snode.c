@@ -205,7 +205,7 @@ namespace core::socket::stream {
         bool success = false;
 
         if (!shutdownInProgress && !markShutdown) {
-            if (isEnabled()) {
+            if (isEnabled() && !registrationFailed()) {
                 success = source != nullptr;
 
                 if (success) {
@@ -214,7 +214,7 @@ namespace core::socket::stream {
                     log().warn("Stream source is nullptr");
                 }
             } else {
-                log().warn("Stream while not enabled");
+                log().warn("Stream while writer unavailable");
             }
         } else {
             log().warn("Stream while shutdown in progress");
@@ -282,7 +282,7 @@ namespace core::socket::stream {
     }
 
     void SocketWriter::shutdownWrite(const std::function<void()>& onShutdown) {
-        if (!shutdownInProgress) {
+        if (!shutdownInProgress && !registrationFailed()) {
             shutdownInProgress = true;
 
             SocketWriter::onShutdown = onShutdown;

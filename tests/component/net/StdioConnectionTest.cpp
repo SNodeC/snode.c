@@ -41,6 +41,9 @@
 
 #include "core/SNodeC.h"
 #include "core/eventreceiver/WriteEventReceiver.h"
+#include "core/file/FileReader.h"
+#include "core/pipe/Pipe.h"
+#include "core/pipe/PipeSource.h"
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/stdio/SocketConnection.h"
 #include "core/socket/stream/stdio/SocketConnection.hpp"
@@ -147,17 +150,25 @@ namespace {
                 if (mode == "blocked") {
                     sendToPeer("blocked");
                 }
-            } else if (mode == "resume" || mode == "handover") {
-                failResume = mode == "resume";
+            } else if (mode == "resume" || mode == "resume-shutdown" || mode == "handover") {
+                failResume = mode != "handover";
                 const bool accepted = sendToPeer("abc");
                 result.expectEqual(0, writeError, "send returns before onWriteError runs");
                 result.expectEqual(0, disconnected, "send returns before disconnection");
-                if (mode == "resume") {
+                if (mode != "handover") {
                     result.expectTrue(static_cast<Connection*>(getSocketConnection())->isActive(), "send returns before hard close");
                     result.expectTrue(!sendToPeer("second"), "a pending registration error rejects another send");
                 }
+                if (mode == "resume-shutdown") {
+                    shutdownWrite();
+                    auto* source = core::file::FileReader::open("/dev/null");
+                    result.expectTrue(source != nullptr && !streamToPeer(source), "failed writer rejects a new stream after shutdown");
+                    if (source != nullptr) {
+                        source->stop();
+                    }
+                }
                 result.expectTrue(accepted == (mode == "handover"), "write acceptance follows registration");
-                result.expectEqual(mode == "resume" ? 0 : 3, static_cast<int>(getTotalQueued()), "rejected bytes are never queued");
+                result.expectEqual(mode == "handover" ? 3 : 0, static_cast<int>(getTotalQueued()), "rejected bytes are never queued");
             } else if (initiator) {
                 sendToPeer("alpha\n");
                 sendToPeer("beta\n");
@@ -199,6 +210,7 @@ namespace {
         }
 
         void onWriteError(int error) override {
+            result.expectEqual(0, writeError, "write error delivered only once");
             writeError = error;
             getSocketConnection()->closeWithError(EPROTO);
             result.expectTrue(::fcntl(output, F_GETFD) >= 0, "disable retains output until publisher release");
@@ -222,13 +234,7 @@ extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) no
     return status;
 }
 
-int main(int argc, char* argv[]) {
-    mode = argc > 1 ? argv[1] : "pipes";
-    auto config = std::make_shared<Config>();
-    char file[] = "--config-file=/dev/null";
-    char quiet[] = "--quiet";
-    char* arguments[] = {argv[0], file, quiet};
-    core::SNodeC::init(3, arguments);
+static void testStdio(const std::shared_ptr<Config>& config) {
     int handles[4]{};
     int alias = -1;
     if (mode == "duplex") {
@@ -244,7 +250,7 @@ int main(int argc, char* argv[]) {
     input = handles[0];
     output = handles[3];
     const bool paired = mode == "pipes" || mode == "duplex";
-    const bool registration = mode == "resume" || mode == "handover";
+    const bool registration = mode == "resume" || mode == "resume-shutdown" || mode == "handover";
     const bool activity = mode == "receive" || mode == "transmit" || mode == "blocked";
     const auto onDisconnect = [paired, registration, activity](Connection* connection) {
         result.expectTrue(connection->getSocketContext() == nullptr, "callback follows context destruction");
@@ -343,6 +349,54 @@ int main(int argc, char* argv[]) {
         result.expectTrue(::fcntl(reused, F_GETFD) >= 0, "teardown did not close reused number");
         ::close(reused);
     }
+}
 
+static void testPipeSource() {
+    core::pipe::Pipe pipe;
+    std::string events;
+    if (auto* source = pipe.releaseWriteAsSource()) {
+        output = source->getRegisteredFd();
+        source->setOnError([&events](int error) {
+            result.expectEqual(ENOSPC, error, "original reactivation error");
+            events += 'E';
+        });
+        source->setOnClosed([&events]() {
+            events += 'C';
+        });
+
+        failResume = true;
+        result.expectTrue(!source->send("abc"), "failed reactivation rejects the write");
+        result.expectTrue(source->getQueuedBytes() == 0, "no rejected bytes queued");
+        result.expectTrue(events.empty(), "send returns before callbacks");
+        if (mode == "pipe-close") {
+            source->close();
+        } else {
+            source->eof();
+        }
+        result.expectTrue(events.empty(), "shutdown returns before callbacks");
+        if (mode != "pipe-shutdown") {
+            core::SNodeC::tick();
+            result.expectTrue(events.ends_with('C'), "the next tick closes the writer");
+        }
+    } else {
+        result.expectTrue(false, "write endpoint transfers to PipeSource");
+    }
+    core::SNodeC::free();
+    result.expectTrue(events == (mode == "pipe-close" ? "C" : "EC"), "only an explicit abort cancels the error before closure");
+}
+
+int main(int argc, char* argv[]) {
+    mode = argc > 1 ? argv[1] : "pipes";
+    const bool pipe = mode == "pipe-eof" || mode == "pipe-close" || mode == "pipe-shutdown";
+    auto config = pipe ? nullptr : std::make_shared<Config>();
+    char file[] = "--config-file=/dev/null";
+    char quiet[] = "--quiet";
+    char* arguments[] = {argv[0], file, quiet};
+    core::SNodeC::init(3, arguments);
+    if (pipe) {
+        testPipeSource();
+    } else {
+        testStdio(config);
+    }
     return result.processResult();
 }

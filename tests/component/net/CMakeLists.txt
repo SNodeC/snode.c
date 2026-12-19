@@ -846,7 +846,16 @@ set(stdio_modes
     blocked
 )
 if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
-    list(APPEND stdio_modes resume handover)
+    list(APPEND stdio_modes resume resume-shutdown handover)
+    foreach(mode IN ITEMS eof close shutdown)
+        add_test(NAME PipeSource-registration-${mode}
+                 COMMAND StdioConnectionTest pipe-${mode}
+        )
+        set_tests_properties(
+            PipeSource-registration-${mode}
+            PROPERTIES TIMEOUT 5 LABELS "component;core;pipe;registration"
+        )
+    endforeach()
 endif()
 foreach(mode IN LISTS stdio_modes)
     add_test(NAME StdioConnection-${mode} COMMAND StdioConnectionTest ${mode})
