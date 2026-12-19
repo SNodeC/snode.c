@@ -225,7 +225,7 @@ namespace {
 extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) noexcept {
     static const auto real = reinterpret_cast<decltype(&epoll_ctl)>(dlsym(RTLD_NEXT, "epoll_ctl"));
     int status = -1;
-    if (failResume && fd == output && operation == EPOLL_CTL_ADD && (event->events & EPOLLOUT) != 0) {
+    if (failResume && fd == output && operation == EPOLL_CTL_MOD && (event->events & EPOLLOUT) != 0) {
         failResume = false;
         errno = ENOSPC;
     } else {

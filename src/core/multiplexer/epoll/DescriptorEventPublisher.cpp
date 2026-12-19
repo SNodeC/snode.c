@@ -104,20 +104,15 @@ namespace core::multiplexer::epoll {
     }
 
     bool DescriptorEventPublisher::EPollEvents::muxMod(int fd, uint32_t events, core::DescriptorEventReceiver* eventReceiver) const {
-        if (epfd < 0) {
-            errno = EBADF;
-            return false;
-        }
-
         epoll_event ePollEvent{events, {eventReceiver}};
-
-        if (core::system::epoll_ctl(epfd, EPOLL_CTL_MOD, fd, &ePollEvent) != 0) {
+        const bool registered = core::system::epoll_ctl(epfd, EPOLL_CTL_MOD, fd, &ePollEvent) == 0;
+        if (!registered) {
             const int errnum = errno;
             muxLog().sysError(logger::LogLevel::Error, errnum, "core.mux epoll_ctl MOD failed: fd={}", fd);
             errno = errnum;
-            return false;
         }
-        return true;
+
+        return registered;
     }
 
     int DescriptorEventPublisher::EPollEvents::getEPFd() const {
@@ -143,11 +138,15 @@ namespace core::multiplexer::epoll {
     }
 
     bool DescriptorEventPublisher::muxOn(core::DescriptorEventReceiver* eventReceiver) {
-        return muxAdd(eventReceiver);
+        return ePollEvents.muxMod(eventReceiver->getRegisteredFd(), ePollEvents.events, eventReceiver);
     }
 
     void DescriptorEventPublisher::muxOff(core::DescriptorEventReceiver* eventReceiver) {
-        muxDel(eventReceiver->getRegisteredFd());
+        const utils::PreserveErrno preserveErrno;
+        const int fd = eventReceiver->getRegisteredFd();
+        if (!ePollEvents.muxMod(fd, EPOLLONESHOT, nullptr)) {
+            muxDel(fd);
+        }
     }
 
     void DescriptorEventPublisher::spanActiveEvents() {

@@ -13,12 +13,15 @@
 #include EXPECTED_MUX_HEADER
 
 #include <cerrno>
-#include <chrono>
-#include <compare>
 #include <csignal> // IWYU pragma: keep
-#include <ctime>
+#include <dlfcn.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <string>
+#ifdef __linux__
+#include <sys/epoll.h>
+#endif
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <type_traits>
 #include <typeinfo>
@@ -29,6 +32,8 @@ namespace core::multiplexer::epoll {
 }
 
 namespace {
+    int readyDescriptors = -1;
+
     class Reader final : public core::eventreceiver::ReadEventReceiver {
     public:
         explicit Reader(const std::string& name)
@@ -102,14 +107,19 @@ namespace {
         second.disable();
         mux.getDescriptorEventPublisher(core::EventMultiplexer::RD).releaseDisabledEvents({});
         pipe.closeRead();
-        const auto started = std::chrono::steady_clock::now();
-        const auto cpu = std::clock();
-        mux.tick(utils::Timeval({0, 20000}), mask);
-        const auto elapsed = std::chrono::steady_clock::now() - started;
-        result.expectTrue(double(std::clock() - cpu) / CLOCKS_PER_SEC < std::chrono::duration<double>(elapsed).count() / 2,
-                          "idle wait spends less than half its time on CPU");
-        result.expectTrue(elapsed >= std::chrono::milliseconds(20), "a suspended writer does not wake the loop on reader loss");
+        mux.tick({}, mask);
+        readyDescriptors = -1;
+        mux.tick({}, mask);
+        result.expectEqual(0, readyDescriptors, "a suspended writer cannot repeatedly wake the loop on reader loss");
         result.expectEqual(0, writer.events, "a suspended writer stays suspended on error");
+
+        result.expectTrue(writer.resume(), "resume after the loop has consumed any suspended notification");
+        mux.tick({}, mask);
+        result.expectEqual(1, writer.events, "the resumed writer observes the pending error");
+        mux.tick({}, mask);
+        result.expectEqual(2, writer.events, "the active writer keeps level-triggered interest");
+        writer.suspend();
+
         Writer front("front");
         result.expectTrue(front.enable(pipe.getWriteFd()), "another writer takes over the suspended descriptor");
         mux.tick({}, mask);
@@ -117,10 +127,10 @@ namespace {
         front.disable();
         mux.getDescriptorEventPublisher(core::EventMultiplexer::WR).releaseDisabledEvents({});
         mux.tick({}, mask);
-        result.expectEqual(0, writer.events, "restoring a suspended writer preserves suspension");
+        result.expectEqual(2, writer.events, "restoring a suspended writer preserves suspension");
         writer.resume();
         mux.tick({}, mask);
-        result.expectEqual(1, writer.events, "reader loss wakes the writer even without free space");
+        result.expectEqual(3, writer.events, "reader loss wakes the writer even without free space");
         writer.disable();
         mux.getDescriptorEventPublisher(core::EventMultiplexer::WR).releaseDisabledEvents({});
     }
@@ -211,6 +221,29 @@ namespace {
         result.expectEqual(baseline, publisher.getObservedEventReceiverCount(), "releasing the last reader removes the registration");
     }
 } // namespace
+
+#ifdef __linux__
+extern "C" int epoll_pwait(int epfd, epoll_event* events, int count, int timeout, const sigset_t* mask) {
+    static const auto real = reinterpret_cast<decltype(&epoll_pwait)>(dlsym(RTLD_NEXT, "epoll_pwait"));
+    readyDescriptors = real(epfd, events, count, timeout, mask);
+
+    return readyDescriptors;
+}
+#endif
+
+extern "C" int ppoll(pollfd* fds, nfds_t count, const timespec* timeout, const sigset_t* mask) {
+    static const auto real = reinterpret_cast<decltype(&ppoll)>(dlsym(RTLD_NEXT, "ppoll"));
+    readyDescriptors = real(fds, count, timeout, mask);
+
+    return readyDescriptors;
+}
+
+extern "C" int pselect(int count, fd_set* readfds, fd_set* writefds, fd_set* exceptfds, const timespec* timeout, const sigset_t* mask) {
+    static const auto real = reinterpret_cast<decltype(&pselect)>(dlsym(RTLD_NEXT, "pselect"));
+    readyDescriptors = real(count, readfds, writefds, exceptfds, timeout, mask);
+
+    return readyDescriptors;
+}
 
 int main(int, char** argv) {
     core::SNodeC::init(1, argv);

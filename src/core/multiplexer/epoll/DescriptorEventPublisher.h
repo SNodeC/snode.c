@@ -67,10 +67,6 @@ namespace core::multiplexer::epoll {
         public:
             explicit EPollEvents(int& epfd, uint32_t event);
 
-        private:
-            bool muxMod(int fd, uint32_t events, core::DescriptorEventReceiver* eventReceiver) const;
-
-        public:
             bool muxAdd(core::DescriptorEventReceiver* eventReceiver, std::size_t count);
             void muxDel(int fd);
 
@@ -78,6 +74,10 @@ namespace core::multiplexer::epoll {
             epoll_event* getEvents();
 
         private:
+            friend class DescriptorEventPublisher;
+
+            bool muxMod(int fd, uint32_t events, core::DescriptorEventReceiver* eventReceiver) const;
+
             int& epfd;
             uint32_t events;
 
