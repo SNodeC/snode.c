@@ -35,7 +35,7 @@ int main(int argc, char* argv[]) {
             [&due] {
                 ++due;
             },
-            0.01);
+            0.1);
         core::SNodeC::tick(1);
         testResult.expectEqual(1, due, "manual tick dispatches a timer due during its wait");
         int intervals = 0;
