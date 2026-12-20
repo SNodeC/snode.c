@@ -6,10 +6,10 @@ if [ "$(printf '%s' "$TARGET_JSON" | jq -r '.distribution + "-" + .release')" = 
 fi
 build=/tmp/codex/build/snodec/wave
 mkdir -p "$build" "$OUTPUT_DIR"
-export TMPDIR="$build"
+export TMPDIR="$build" CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
 cmake -S "$SOURCE_DIR" -B "$build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr -DSNODEC_BUILD_TESTS=ON
-cmake --build "$build" --parallel "$(nproc)"
+cmake --build "$build"
 ctest --test-dir "$build" -LE mariadb --output-on-failure
 case "$family" in
     deb) set -- -G DEB -D "CPACK_PACKAGE_VERSION=$PACKAGE_VERSION-$PACKAGE_RELEASE" ;;
