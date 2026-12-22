@@ -86,11 +86,14 @@ namespace iot::mqtt::server::broker {
     private:
         class TopicLevel {
         public:
-            explicit TopicLevel(iot::mqtt::server::broker::Broker* broker, const std::string& topicLevel);
+            explicit TopicLevel(const std::string& topicLevel);
 
             void subscribe(const std::string& clientId, uint8_t qoS, std::optional<std::string_view> topic);
 
-            void publish(Message& message, std::optional<std::string_view> topic, bool root = false);
+            void collectRecipients(const Message& message,
+                                   std::optional<std::string_view> topic,
+                                   std::map<std::string, uint8_t>& recipients,
+                                   bool root = false) const;
 
             bool unsubscribe(const std::string& clientId, std::optional<std::string_view> topic);
             bool unsubscribe(const std::string& clientId);
@@ -102,16 +105,12 @@ namespace iot::mqtt::server::broker {
             TopicLevel& fromJson(const nlohmann::json& json);
             nlohmann::json toJson() const;
 
-            void clear();
-
         private:
             const logger::BoundaryLogger& log() const;
 
             std::list<std::string> getSubscriptions(const std::string& absoluteTopicLevel, const std::string& clientId) const;
             std::map<std::string, std::list<std::pair<std::string, uint8_t>>>
             getSubscriptionTree(const std::string& absoluteTopicLevel) const;
-
-            iot::mqtt::server::broker::Broker* broker;
 
             std::map<std::string, uint8_t> clientIds;
             std::map<std::string, TopicLevel> topicLevels;
@@ -123,7 +122,8 @@ namespace iot::mqtt::server::broker {
 
         const logger::BoundaryLogger& log() const;
 
-        TopicLevel head;
+        Broker* broker;
+        TopicLevel head{""};
         mutable std::optional<logger::BoundaryLogger> log_;
         mutable unsigned long logGeneration_ = 0;
     };
