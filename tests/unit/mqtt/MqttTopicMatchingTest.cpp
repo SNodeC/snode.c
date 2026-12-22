@@ -7,6 +7,8 @@
 #include "iot/mqtt/server/broker/RetainTree.h"
 #include "tests/support/TestResult.h"
 
+#include <cstdint>
+#include <initializer_list>
 #include <list>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -38,6 +40,29 @@ int main() {
         for (auto* session : {live, late}) {
             result.expectEqual(matches ? 1 : 0, session->toJson()["message_queue"].size(), filter + " matching " + name);
         }
+    }
+    {
+        BufferContext reader(new server::Mqtt("reader", broker), socket, connectPacket("reader", true));
+        reader.process();
+        broker->subscribe("reader", "room/temp", 0);
+        broker->subscribe("reader", "room/+", 2);
+        broker->subscribe("reader", "room/#", 1);
+
+        auto* offline = broker->newSession("offline", nullptr);
+        broker->subscribe("offline", "room/temp", 1);
+        broker->subscribe("offline", "room/#", 1);
+
+        std::uint16_t packetId = 0;
+        for (const auto publishQoS : std::initializer_list<std::uint8_t>{2, 2, 1}) {
+            reader.output.clear();
+            broker->publish("sensor", "room/temp", "value", publishQoS, false);
+            const auto expected = packets::Publish(++packetId, "room/temp", "value", publishQoS, false, false).serialize();
+            result.expectTrue(reader.output == expected, "one PUBLISH per publication at the highest matching QoS capped by publish QoS");
+        }
+
+        const auto queued = server::broker::Message("sensor", "room/temp", "value", 1, false).toJson();
+        result.expectTrue(offline->toJson()["message_queue"] == nlohmann::json::array({queued, queued, queued}),
+                          "offline client queues each publication once at its own highest matching QoS");
     }
     {
         server::broker::RetainTree restored(nullptr);

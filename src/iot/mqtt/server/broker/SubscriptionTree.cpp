@@ -47,6 +47,7 @@
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
@@ -56,7 +57,7 @@
 namespace iot::mqtt::server::broker {
 
     SubscriptionTree::SubscriptionTree(iot::mqtt::server::broker::Broker* broker)
-        : head(broker, "") {
+        : broker(broker) {
     }
 
     const logger::BoundaryLogger& SubscriptionTree::log() const {
@@ -84,7 +85,12 @@ namespace iot::mqtt::server::broker {
 
     void SubscriptionTree::publish(Message&& message) {
         if (isValidTopicName(message.getTopic())) {
-            head.publish(message, message.getTopic(), true);
+            std::map<std::string, uint8_t> recipients;
+            head.collectRecipients(message, message.getTopic(), recipients, true);
+
+            for (const auto& [clientId, qoS] : recipients) {
+                broker->sendPublish(clientId, message, qoS, false);
+            }
         } else {
             log().error() << "Publish: Invalid topic: " << message.getTopic();
         }
@@ -121,12 +127,11 @@ namespace iot::mqtt::server::broker {
     }
 
     void SubscriptionTree::clear() {
-        head.clear();
+        head = TopicLevel("");
     }
 
-    SubscriptionTree::TopicLevel::TopicLevel(Broker* broker, const std::string& topicLevel)
-        : broker(broker)
-        , topicLevel(topicLevel) {
+    SubscriptionTree::TopicLevel::TopicLevel(const std::string& topicLevel)
+        : topicLevel(topicLevel) {
     }
 
     const logger::BoundaryLogger& SubscriptionTree::TopicLevel::log() const {
@@ -141,7 +146,7 @@ namespace iot::mqtt::server::broker {
     void SubscriptionTree::TopicLevel::subscribe(const std::string& clientId, uint8_t qoS, std::optional<std::string_view> topic) {
         if (topic) {
             const std::string level(takeTopicLevel(topic));
-            topicLevels.try_emplace(level, broker, level).first->second.subscribe(clientId, qoS, topic);
+            topicLevels.try_emplace(level, level).first->second.subscribe(clientId, qoS, topic);
         } else {
             log().info() << "Subscribe";
             log().info() << "ClientId: " << clientId;
@@ -149,15 +154,18 @@ namespace iot::mqtt::server::broker {
         }
     }
 
-    void SubscriptionTree::TopicLevel::publish(Message& message, std::optional<std::string_view> topic, bool root) {
+    void SubscriptionTree::TopicLevel::collectRecipients(const Message& message,
+                                                         std::optional<std::string_view> topic,
+                                                         std::map<std::string, uint8_t>& recipients,
+                                                         bool root) const {
         const bool matchWildcard = !root || !message.getTopic().starts_with('$');
         if (topic) {
             const std::string level(takeTopicLevel(topic));
             if (const auto exact = topicLevels.find(level); exact != topicLevels.end()) {
-                exact->second.publish(message, topic);
+                exact->second.collectRecipients(message, topic, recipients);
             }
             if (const auto plus = topicLevels.find("+"); matchWildcard && plus != topicLevels.end()) {
-                plus->second.publish(message, topic);
+                plus->second.collectRecipients(message, topic, recipients);
             }
         } else {
             const auto& log = this->log();
@@ -165,11 +173,12 @@ namespace iot::mqtt::server::broker {
             log.info() << "Topic: '" << message.getTopic() << "'";
             log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
             for (const auto& [clientId, qoS] : clientIds) {
-                broker->sendPublish(clientId, message, qoS, false);
+                auto& highestQoS = recipients[clientId];
+                highestQoS = std::max(highestQoS, qoS);
             }
         }
         if (const auto hash = topicLevels.find("#"); matchWildcard && hash != topicLevels.end()) {
-            hash->second.publish(message, std::nullopt);
+            hash->second.collectRecipients(message, std::nullopt, recipients);
         }
     }
 
@@ -287,15 +296,11 @@ namespace iot::mqtt::server::broker {
 
         if (json.contains("topic_filter")) {
             for (const auto& topicLevelItem : json["topic_filter"].items()) {
-                topicLevels.emplace(topicLevelItem.key(), TopicLevel(broker, topicLevelItem.key()).fromJson(topicLevelItem.value()));
+                topicLevels.emplace(topicLevelItem.key(), TopicLevel(topicLevelItem.key()).fromJson(topicLevelItem.value()));
             }
         }
 
         return *this;
-    }
-
-    void SubscriptionTree::TopicLevel::clear() {
-        *this = TopicLevel(broker, "");
     }
 
 } // namespace iot::mqtt::server::broker
