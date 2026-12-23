@@ -869,6 +869,25 @@ add_executable(StdioLaunchTest StdioLaunchTest.cpp)
 target_link_libraries(
     StdioLaunchTest PRIVATE snodec-test-support snodec::net-stdio-stream
 )
+
+# Manual F13 qualification requires epoll traces and inspection of the child
+# link.
+if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll" AND CMAKE_CXX_COMPILER_ID STREQUAL
+                                              "GNU"
+)
+    add_executable(
+        StdioShutdownQualification EXCLUDE_FROM_ALL
+        stdio-shutdown/ShutdownQualification.cpp
+    )
+    target_compile_options(
+        StdioShutdownQualification PRIVATE -fno-access-control
+    )
+    target_link_libraries(
+        StdioShutdownQualification PRIVATE snodec-test-support
+                                           snodec::net-stdio-stream
+    )
+endif()
+
 set(launch_failures observer-failure observer-shutdown)
 if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
     list(APPEND launch_failures enable-failure)
