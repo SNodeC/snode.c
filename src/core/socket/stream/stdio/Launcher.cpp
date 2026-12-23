@@ -41,9 +41,11 @@
 
 #include "core/socket/stream/stdio/Launcher.h"
 
+#include "core/State.h"
 #include "core/file/File.h"
 #include "core/pipe/Pipe.h"
 #include "core/socket/stream/stdio/FlowController.h"
+#include "core/timer/Timer.h"
 #include "log/SemanticLogger.h"
 #include "utils/SubCommand.h"
 
@@ -51,6 +53,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <compare>
 #include <csignal>
 #include <fcntl.h>
 #include <functional>
@@ -68,37 +72,26 @@ namespace core::socket::stream::stdio {
 
     namespace {
 
-        int takePipeEnd(core::Descriptor& owner, int fd) {
-            int error = 0;
-            if (fd < 3) {
-                const int relocated = ::fcntl(fd, F_DUPFD_CLOEXEC, 3);
-                error = relocated < 0 ? errno : 0;
-                ::close(fd);
-                fd = relocated;
-            }
-            owner = fd;
-
-            return error;
-        }
-
         int spawn(pid_t& pid, char* const argv[], core::Descriptor& input, core::Descriptor& output) {
             core::pipe::Pipe toChild;
             core::pipe::Pipe fromChild;
             core::file::File childInput;
             core::file::File childOutput;
             int error = toChild.getError() != 0 ? toChild.getError() : fromChild.getError();
-            if (error == 0) {
-                error = takePipeEnd(childInput, toChild.releaseReadFd());
-            }
-            if (error == 0) {
-                error = takePipeEnd(childOutput, fromChild.releaseWriteFd());
-            }
-            if (error == 0) {
-                error = takePipeEnd(input, fromChild.releaseReadFd());
-            }
-            if (error == 0) {
-                error = takePipeEnd(output, toChild.releaseWriteFd());
-            }
+            const auto takePipeEnd = [&error](core::Descriptor& owner, int fd) {
+                if (error == 0 && fd < 3) {
+                    const int relocated = ::fcntl(fd, F_DUPFD_CLOEXEC, 3);
+                    error = relocated < 0 ? errno : 0;
+                    ::close(fd);
+                    fd = relocated;
+                }
+                owner = fd;
+            };
+            takePipeEnd(childInput, toChild.releaseReadFd());
+            takePipeEnd(childOutput, fromChild.releaseWriteFd());
+            takePipeEnd(input, fromChild.releaseReadFd());
+            takePipeEnd(output, toChild.releaseWriteFd());
+
             posix_spawn_file_actions_t actions;
             if (error == 0 && (error = ::posix_spawn_file_actions_init(&actions)) == 0) {
                 posix_spawnattr_t attributes;
@@ -170,16 +163,15 @@ namespace core::socket::stream::stdio {
 
         if (error == 0) {
             std::unique_ptr<Launcher> launcher(new Launcher(flow, termTimeout, killTimeout));
-            pid_t child = -1;
             core::file::File parentRead;
             core::file::File parentWrite;
-            error = spawn(child, argv.data(), parentRead, parentWrite);
+            error = spawn(launcher->pid, argv.data(), parentRead, parentWrite);
             if (error == 0) {
-                launcher->pid = child;
                 flow->childAwaitingReap = launcher.get();
-                launcher->pidFd = static_cast<int>(::syscall(SYS_pidfd_open, child, 0));
+                launcher->pidFd = static_cast<int>(::syscall(SYS_pidfd_open, launcher->pid, 0));
                 if (launcher->pidFd < 0 || !launcher->enable(launcher->pidFd)) {
                     error = errno;
+                    launcher.release()->unobservedEvent();
                 } else {
                     input = std::move(parentRead);
                     output = std::move(parentWrite);
@@ -192,20 +184,13 @@ namespace core::socket::stream::stdio {
     }
 
     Launcher::~Launcher() {
-        if (pid > 0 && pidFd < 0) {
-            reap(WNOHANG);
-        }
-        if (pid > 0) {
-            signalChild(SIGKILL);
-            reap(0);
-        }
         if (pidFd >= 0) {
             ::close(pidFd);
         }
     }
 
     void Launcher::stop() {
-        if (pid > 0 && nextSignal == 0) {
+        if (isEnabled() && nextSignal == 0) {
             nextSignal = SIGTERM;
             setTimeout(termTimeout);
         }
@@ -213,12 +198,8 @@ namespace core::socket::stream::stdio {
 
     void Launcher::readTimeout() {
         signalChild(nextSignal);
-        if (nextSignal == SIGTERM) {
-            nextSignal = SIGKILL;
-            setTimeout(killTimeout);
-        } else {
-            setTimeout(TIMEOUT::DISABLE);
-        }
+        setTimeout(nextSignal == SIGTERM ? killTimeout : TIMEOUT::DISABLE);
+        nextSignal = SIGKILL;
     }
 
     void Launcher::signalChild(int signal) const {
@@ -230,47 +211,65 @@ namespace core::socket::stream::stdio {
     }
 
     void Launcher::shutdownEvent(const core::ShutdownContext&) {
-        if (pid > 0) {
-            if (flow->shutdownWrite) {
-                flow->shutdownWrite();
-            }
-            signalChild(SIGTERM);
-            nextSignal = SIGKILL;
-            setTimeout(TIMEOUT::DISABLE);
+        if (flow->shutdownWrite) {
+            flow->shutdownWrite();
         }
+        signalChild(SIGTERM);
+        nextSignal = SIGKILL;
+        setTimeout(TIMEOUT::DISABLE);
     }
 
     void Launcher::readEvent() {
-        reap(WNOHANG);
-        if (pid < 0) {
+        if (reap()) {
             disable();
         }
     }
 
-    void Launcher::reap(int options) {
+    bool Launcher::reap(bool finalAttempt) {
         int status = 0;
-        pid_t waited = -1;
-        do {
-            waited = ::waitpid(pid, &status, options);
-        } while (waited < 0 && errno == EINTR);
-
-        if (waited == pid || (waited < 0 && errno == ECHILD)) {
+        const pid_t waited = ::waitpid(pid, &status, WNOHANG);
+        if (waited == pid || (waited < 0 && errno == ECHILD) || finalAttempt) {
             if (waited == pid) {
                 flow->completion.child = Exited{status};
                 log().debug("Child {} exited with wait status {}", pid, status);
             } else {
-                flow->completion.child = StatusUnavailable{ECHILD};
+                flow->completion.child = StatusUnavailable{waited < 0 ? errno : ETIMEDOUT};
                 log().warn("Child {} wait status unavailable", pid);
             }
             pid = -1;
             flow->childAwaitingReap = nullptr;
-            setTimeout(TIMEOUT::DISABLE);
             flow->complete();
         }
+
+        return pid < 0;
     }
 
     void Launcher::unobservedEvent() {
-        delete this;
+        if (pid > 0 && (pidFd >= 0 || !reap())) {
+            signalChild(SIGKILL);
+        }
+
+        release(0.001);
+    }
+
+    void Launcher::release(double delay) {
+        if (pid > 0 && core::eventLoopState() != core::State::STOPPING) {
+            // Timer release returns ownership even if teardown cancels the callback.
+            const std::shared_ptr<Launcher> owner(this, [delay](Launcher* launcher) {
+                launcher->release(std::min(delay * 2, 0.064));
+            });
+            core::timer::Timer::singleshotTimer(std::bind_front(&Launcher::reap, owner, false), delay);
+        } else {
+            if (pid > 0) {
+                // Framework teardown cancels timers. Budget 64 ms per remaining child.
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(64);
+                while (!reap(std::chrono::steady_clock::now() >= deadline)) {
+                    ::usleep(1000);
+                }
+            }
+
+            delete this;
+        }
     }
 
 } // namespace core::socket::stream::stdio

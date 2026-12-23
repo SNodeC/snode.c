@@ -81,7 +81,8 @@ namespace core::socket::stream::stdio {
         void readTimeout() final;
         void shutdownEvent(const core::ShutdownContext& context) final;
         void unobservedEvent() final;
-        void reap(int options);
+        bool reap(bool finalAttempt = false);
+        void release(double delay);
         void signalChild(int signal) const;
 
         std::shared_ptr<FlowController> flow;

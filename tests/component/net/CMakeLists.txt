@@ -869,6 +869,10 @@ add_executable(StdioLaunchTest StdioLaunchTest.cpp)
 target_link_libraries(
     StdioLaunchTest PRIVATE snodec-test-support snodec::net-stdio-stream
 )
+set(launch_failures observer-failure observer-shutdown)
+if(SNODEC_IO_MULTIPLEXER STREQUAL "epoll")
+    list(APPEND launch_failures enable-failure)
+endif()
 foreach(
     mode IN
     ITEMS final-output
@@ -878,7 +882,8 @@ foreach(
           reply-after-eof
           escalation
           activation-failure
-          observer-failure
+          ${launch_failures}
+          destroy
           unavailable
           shutdown
           queue-clear
@@ -890,9 +895,9 @@ foreach(
     )
 endforeach()
 
-set_tests_properties(
-    StdioLaunch-observer-failure PROPERTIES SKIP_RETURN_CODE 77
-)
+foreach(mode IN LISTS launch_failures)
+    set_tests_properties(StdioLaunch-${mode} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
 
 add_executable(StdioEndpointTest StdioEndpointTest.cpp)
 target_link_libraries(
