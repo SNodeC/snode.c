@@ -899,6 +899,26 @@ foreach(mode IN LISTS launch_failures)
     set_tests_properties(StdioLaunch-${mode} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 
+find_program(STRACE_EXECUTABLE strace)
+if(STRACE_EXECUTABLE)
+    foreach(mode IN ITEMS ${launch_failures} destroy escalation reply-after-eof
+                          shutdown
+    )
+        add_test(
+            NAME StdioLaunch-trace-${mode}
+            COMMAND
+                ${Python3_EXECUTABLE} -B
+                ${CMAKE_CURRENT_SOURCE_DIR}/stdio_reap_test.py
+                ${STRACE_EXECUTABLE} $<TARGET_FILE:StdioLaunchTest> ${mode}
+        )
+        set_tests_properties(
+            StdioLaunch-trace-${mode}
+            PROPERTIES TIMEOUT 15 LABELS "component;net;stdio;launch;strace"
+                       SKIP_RETURN_CODE 77
+        )
+    endforeach()
+endif()
+
 add_executable(StdioEndpointTest StdioEndpointTest.cpp)
 target_link_libraries(
     StdioEndpointTest PRIVATE snodec-test-support snodec::net-stdio-stream
