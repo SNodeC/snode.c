@@ -41,11 +41,40 @@ import errno
 import os
 from pathlib import Path
 import pty
+import re
 import shlex
 import subprocess
 import sys
 import tempfile
 import tty
+
+
+def terminal_output(command, env, *, diagnostic=False):
+    master, slave = pty.openpty()
+    tty.setraw(slave)
+    try:
+        result = subprocess.run(command, env=env, timeout=5,
+                                stdout=subprocess.PIPE if diagnostic else slave,
+                                stderr=slave if diagnostic else subprocess.PIPE)
+        assert result.returncode == 2 and not (result.stdout if diagnostic else result.stderr), result
+        os.close(slave)
+        slave = -1
+        data = b""
+        ended = False
+        while not ended:
+            try:
+                chunk = os.read(master, 65536)
+                data += chunk
+                ended = not chunk
+            except OSError as error:
+                assert error.errno == errno.EIO, error
+                ended = True
+    finally:
+        if slave >= 0:
+            os.close(slave)
+        os.close(master)
+
+    return data
 
 
 def run(executable, project_version):
@@ -100,29 +129,35 @@ def run(executable, project_version):
                                 capture_output=True, env=env, timeout=5)
         assert forced.returncode == 2 and not forced.stdout and b"bogus" in forced.stderr, forced
         assert b"\x1b" not in forced.stderr, forced
-        master, slave = pty.openpty()
-        tty.setraw(slave)
-        try:
-            terminal = subprocess.run(command + ["--monochrom=false", "--bogus"],
-                                      stdout=subprocess.PIPE, stderr=slave, env=env, timeout=5)
-            os.close(slave)
-            slave = -1
-            data = b""
-            ended = False
-            while not ended:
-                try:
-                    chunk = os.read(master, 65536)
-                    data += chunk
-                    ended = not chunk
-                except OSError as error:
-                    assert error.errno == errno.EIO, error
-                    ended = True
-            assert terminal.returncode == 2 and not terminal.stdout and b"\x1b[31m" in data, (terminal, data)
-        finally:
-            if slave >= 0:
-                os.close(slave)
-            os.close(master)
-        print("PASS: requested stdout, diagnostic stderr, unchanged exits, stderr-specific color and write-config outcomes")
+        diagnostic = terminal_output(command + ["--monochrom=false", "--bogus"], env, diagnostic=True)
+        assert b"\x1b[31m" in diagnostic, diagnostic
+
+        scoped = ["--log-level", "6", "mcp-http", "local", "--port", "8088"]
+        for arguments in (scoped + ["--command-line"],
+                          ["--command-line=required", "mcp-http", "--disabled=true"],
+                          scoped + ["--command-line=active"],
+                          ["--monochrom=false", *scoped, "--command-line=complete"]):
+            plain = subprocess.run(command + arguments, capture_output=True, env=env, timeout=5)
+            assert plain.returncode == 2 and not plain.stderr and b"\x1b" not in plain.stdout, plain
+            colored = terminal_output(command + arguments, env)
+            assert re.sub(rb"\x1b\[[0-9;]+m", b"", colored) == plain.stdout, (colored, plain)
+            legend, template = colored.split(b"\n\n", 1)
+            assert b"\x1b[1;31m<REQUIRED>\x1b[0m" in legend, legend
+            program = re.match(rb"\x1b\[1;32m([^\x1b\n]+)\x1b\[0m ", template)
+            assert program and shlex.split(os.fsdecode(program[1])) == [executable], template
+            assert b"    \x1b[1;36mmcp-http\x1b[0m" in template, template
+            assert b" \x1b[2;90m\\\n" in template, template
+            if "--command-line=required" in arguments:
+                assert b"\x1b[32m--disabled\x1b[0m=true" in template, template
+            else:
+                assert b"        \x1b[1;36mlocal\x1b[0m" in template, template
+                assert b"            \x1b[32m--port\x1b[0m 8088" in template, template
+            if "--command-line=complete" in arguments:
+                assert b"\x1b[33m<OMIT>\x1b[0m" in legend, legend
+
+        monochrome = terminal_output(command + ["--monochrom", *scoped, "--command-line"], env)
+        assert b"\x1b" not in monochrome and b"--port 8088" in monochrome, monochrome
+        print("PASS: requested stdout, diagnostic stderr, unchanged exits, stream-specific color and write-config outcomes")
 
 
 if __name__ == "__main__":
