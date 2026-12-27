@@ -147,10 +147,10 @@ namespace utils {
                                                          }
                                                      },
                                                      "Print command-line\n"
-                                                     "* standard (default): Show all non-default and required options\n"
-                                                     "* active: Show all active options\n"
-                                                     "* complete: Show the complete option set with default values\n"
-                                                     "* required: Show only required options")
+                                                     "* standard (default): Configured and required options of active instances\n"
+                                                     "* active: Active options with configured values and usable defaults\n"
+                                                     "* complete: All options, including disabled instances, with values or defaults\n"
+                                                     "* required: Required options and changes to instance selection")
                                                  ->type_name("MODE")
                                                  ->take_first()
                                                  ->check(CLI::IsMember({"standard", "active", "complete", "required"}))

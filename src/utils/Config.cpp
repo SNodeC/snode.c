@@ -261,148 +261,112 @@ namespace utils {
         return result;
     }
 
-    static void createCommandLineOptions(std::stringstream& out, CLI::App* app, utils::CallForCommandline::Mode mode) {
+    static std::string commandLineChildPrefix(const std::string& parentPrefix) {
+        return (parentPrefix.empty() ? " \\\n" : parentPrefix) + "    ";
+    }
+
+    static void
+    createCommandLineOptions(std::ostream& out, CLI::App* app, utils::CallForCommandline::Mode mode, const std::string& linePrefix) {
         using Mode = utils::CallForCommandline::Mode;
         const CLI::Option* disabledOpt = app->get_option_no_throw("--disabled");
         const bool disabled = disabledOpt != nullptr && disabledOpt->as<bool>();
         const bool showDefaults = mode == Mode::ACTIVE || mode == Mode::COMPLETE;
-        if (!disabled || mode == Mode::COMPLETE) {
-            for (const CLI::Option* option : app->get_options()) {
-                if (option->get_configurable() && (mode != Mode::REQUIRED || option->get_required())) {
-                    const bool optionalValue = option->get_items_expected_min() == 0;
-                    const std::string prefix = "--" + option->get_single_name() + (optionalValue ? "=" : " ");
-                    std::string value;
-                    if (option->count() > 0) {
-                        try {
-                            value = CLI::detail::join(option->reduced_results(), commandLineArgument, optionalValue ? " " + prefix : " ");
-                        } catch (const CLI::ParseError& e) {
-                            value =
-                                std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " + e.what() + ">";
-                        }
-                    } else if (showDefaults && (!option->get_required() || !option->get_default_str().empty())) {
-                        value = commandLineArgument(option->get_default_str());
-                    } else if (option->get_required()) {
-                        value = "<REQUIRED>";
-                    }
+        const bool showOptions = !disabled || mode == Mode::COMPLETE;
 
-                    if (!value.empty()) {
-                        out << prefix << value << " ";
+        for (const CLI::Option* option : app->get_options()) {
+            const bool selectionChanged = option == disabledOpt && disabled != (option->get_default_str() == "true");
+            const bool showOption = showOptions && (mode != Mode::REQUIRED || option->get_required());
+
+            if (option->get_configurable() && (selectionChanged || showOption)) {
+                const bool optionalValue = option->get_items_expected_min() == 0;
+                const std::string prefix = linePrefix + "--" + option->get_single_name() + (optionalValue ? "=" : " ");
+                std::string value;
+
+                if (option->count() > 0) {
+                    try {
+                        value = CLI::detail::join(option->reduced_results(), commandLineArgument, optionalValue ? prefix : " ");
+                    } catch (const CLI::ParseError& e) {
+                        value = std::string{"<["} + Color::Code::FG_RED + e.get_name() + Color::Code::FG_DEFAULT + "] " + e.what() + ">";
+                    }
+                } else if (option->get_required()) {
+                    value = "<REQUIRED>";
+                } else if (showDefaults) {
+                    const std::string defaultValue = option->get_default_str();
+                    if (defaultValue.empty() && option->get_items_expected_max() == 0) {
+                        value = option->as<bool>() ? "true" : "false";
+                    } else if ((!defaultValue.empty() || optionalValue) && defaultValue.find('\0') == std::string::npos) {
+                        value = commandLineArgument(defaultValue);
+                    } else if (mode == Mode::COMPLETE) {
+                        value = "<OMIT>";
                     }
                 }
+
+                if (!value.empty()) {
+                    out << prefix << value;
+                }
             }
-        } else if (disabledOpt->get_default_str() == "false") {
-            out << "--disabled=true ";
         }
     }
 
-    static std::string createCommandLineOptions(CLI::App* app, utils::CallForCommandline::Mode mode) {
-        std::stringstream out;
+    static std::string createCommandLineParents(std::ostream& out, CLI::App* app, utils::CallForCommandline::Mode mode) {
+        std::string linePrefix;
+        if (CLI::App* parent = app->get_parent()) {
+            linePrefix = createCommandLineParents(out, parent, mode);
+            out << linePrefix << commandLineArgument(parent->get_name());
 
-        createCommandLineOptions(out, app, mode);
-
-        std::string optionString = out.str();
-        if (!optionString.empty() && optionString.back() == ' ') {
-            optionString.pop_back();
+            linePrefix = commandLineChildPrefix(linePrefix);
+            createCommandLineOptions(out, parent, mode, linePrefix);
         }
 
-        return optionString;
+        return linePrefix;
     }
 
-    static void createCommandLineTemplate(std::stringstream& out, CLI::App* app, utils::CallForCommandline::Mode mode);
-
-    static std::string createCommandLineSubcommands(CLI::App* app, utils::CallForCommandline::Mode mode) {
-        std::stringstream out;
+    static void
+    createCommandLineTemplate(std::ostream& out, CLI::App* app, utils::CallForCommandline::Mode mode, const std::string& linePrefix) {
+        const std::string childPrefix = commandLineChildPrefix(linePrefix);
+        std::ostringstream body;
+        createCommandLineOptions(body, app, mode, childPrefix);
 
         const CLI::Option* disabledOpt = app->get_option_no_throw("--disabled");
         if (disabledOpt == nullptr || !disabledOpt->as<bool>() || mode == utils::CallForCommandline::Mode::COMPLETE) {
             for (CLI::App* subcommand : app->get_subcommands({})) {
                 if (!subcommand->get_name().empty()) {
-                    createCommandLineTemplate(out, subcommand, mode);
+                    createCommandLineTemplate(body, subcommand, mode, childPrefix);
                 }
             }
         }
 
-        return std::move(out).str();
-    }
-
-    static void createCommandLineTemplate(std::stringstream& out, CLI::App* app, utils::CallForCommandline::Mode mode) {
-        std::string outString;
-
-        outString = createCommandLineOptions(app, mode);
-        if (!outString.empty()) {
-            outString += " ";
+        if (app->get_parent() == nullptr || !body.view().empty()) {
+            out << linePrefix << commandLineArgument(app->get_name()) << body.view();
         }
-
-        outString += createCommandLineSubcommands(app, mode);
-
-        if (!outString.empty()) {
-            out << commandLineArgument(app->get_name()) << " " << outString;
-        }
-    }
-
-    static std::string createCommandLineTemplate(CLI::App* app, utils::CallForCommandline::Mode mode) {
-        std::stringstream out;
-
-        createCommandLineTemplate(out, app, mode);
-
-        std::string outString = out.str();
-        while (app->get_parent() != nullptr) {
-            app = app->get_parent();
-            std::string parentOptions = createCommandLineOptions(app, mode);
-            outString = commandLineArgument(app->get_name())
-                            .append(" ")
-                            .append(!parentOptions.empty() ? parentOptions.append(" ") : "")
-                            .append(outString);
-        }
-
-        if (outString.empty()) {
-            outString = commandLineArgument(Config::getApplicationName());
-        }
-
-        return outString;
     }
 
     static std::string getCommandLine(CLI::App* commandlineTriggerApp) {
         const std::string modeString = commandlineTriggerApp->get_option("--command-line")->as<std::string>();
 
-        utils::CallForCommandline::Mode mode = utils::CallForCommandline::Mode::STANDARD;
+        using Mode = utils::CallForCommandline::Mode;
+        Mode mode = Mode::STANDARD;
         std::ostringstream out;
 
-        if (modeString == "standard") {
-            out << "Below is a command line viewing all non-default and required options:\n"
-                   "* Options show their configured value\n"
-                   "* Required but not yet configured options show <REQUIRED> as value\n"
-                   "* Options marked as <REQUIRED> need to be configured for a successful bootstrap"
-                << std::endl;
-            mode = utils::CallForCommandline::Mode::STANDARD;
-
+        if (modeString == "required") {
+            mode = Mode::REQUIRED;
+            out << "Required options and changes to instance selection\n";
         } else if (modeString == "active") {
-            out << "Below is a command line viewing the active set of options with their default or configured values:\n"
-                   "* Options show either their configured or default value\n"
-                   "* Required but not yet configured options show <REQUIRED> as value\n"
-                   "* Options marked as <REQUIRED> need to be configured for a successful bootstrap"
-                << std::endl;
-            mode = utils::CallForCommandline::Mode::ACTIVE;
+            mode = Mode::ACTIVE;
+            out << "Active options with configured values and usable defaults\n";
         } else if (modeString == "complete") {
-            out << "Below is a command line viewing the complete set of options with their default values\n"
-                   "* Options show their default value\n"
-                   "* Required but not yet configured options show <REQUIRED> as value\n"
-                   "* Options marked as <REQUIRED> need to be configured for a successful bootstrap"
-                << std::endl;
-            mode = utils::CallForCommandline::Mode::COMPLETE;
-        } else if (modeString == "required") {
-            out << "Below is a command line viewing required options only:\n"
-                   "* Options show either their configured or default value\n"
-                   "* Required but not yet configured options show <REQUIRED> as value\n"
-                   "* Options marked as <REQUIRED> need to be configured for a successful bootstrap"
-                << std::endl;
-            mode = utils::CallForCommandline::Mode::REQUIRED;
+            mode = Mode::COMPLETE;
+            out << "All options with configured values and defaults, including disabled instances\n"
+                   "* Leave out options marked <OMIT> to retain their unset or automatic defaults\n";
+        } else {
+            out << "Configured and required options for active instances, including changes to instance selection\n";
         }
 
-        out << std::endl
-            << Color::Code::FG_GREEN << "command@line" << Color::Code::FG_DEFAULT << ":" << Color::Code::FG_BLUE << "~/> "
-            << Color::Code::FG_DEFAULT << createCommandLineTemplate(commandlineTriggerApp, mode) << std::endl
-            << std::endl;
+        out << "* Supply a value for each option marked <REQUIRED> before starting the application\n\n";
+
+        const std::string linePrefix = createCommandLineParents(out, commandlineTriggerApp, mode);
+        createCommandLineTemplate(out, commandlineTriggerApp, mode, linePrefix);
+        out << "\n\n";
 
         return std::move(out).str();
     }

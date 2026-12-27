@@ -50,6 +50,28 @@ with tempfile.TemporaryDirectory() as directory:
         base = ["program with spaces", *arguments[1:]]
         prefix = output("exec-quote", *base)
         levels = ["--log-origin-level=framework=info", "--log-origin-level=application=debug"]
+
+        def read_command(shown):
+            template = shown.decode().split("\n\n", 1)[1]
+            lines = template.removesuffix("\n\n").split(" \\\n")
+            assert all(line and "\n" not in line and line == line.rstrip() for line in lines), lines
+            assert not lines[0][0].isspace() and shlex.split(lines[0]) == [str(endpoint)], lines
+
+            # Have the shell parse the displayed command without starting the endpoint.
+            script = "set -- " + template + "printf '%s\\0' \"$@\""
+            arguments = subprocess.check_output(["/bin/sh", "-ec", script], env=environment, timeout=5)
+
+            return lines, os.fsdecode(arguments).split("\0")[:-1]
+
+        disabled = ["peer", "--disabled=true"]
+        for mode in ("standard", "required", "active"):
+            shown = output("exec-config", "--config-file", "/dev/null", *disabled, "remote", "--command-line=" + mode)
+            _, words = read_command(shown)
+            assert words[words.index("peer"):] == disabled, words
+
+        shown = output("exec-config", "--config-file", "/dev/null", "--command-line=complete", *disabled)
+        assert b"--exec <OMIT>" in shown, shown
+
         for size in (100, 101, 256):
             args = [*base, "x" * (size - len(prefix) - 3)]
             command = output("exec-quote", *args).decode()
@@ -61,7 +83,12 @@ with tempfile.TemporaryDirectory() as directory:
 
             for mode in ("standard", "required", "active", "complete"):
                 shown = output("exec-config", "--config-file", str(config), "--command-line=" + mode, *levels)
-                words = shlex.split(shown.decode().split("~/> ", 1)[1])
+                lines, words = read_command(shown)
+                assert "    peer" in lines and "        remote" in lines, lines
+                assert any(line.startswith("            --exec ") for line in lines), lines
+                overrides = [line for line in lines if line.lstrip().startswith("--log-origin-level=")]
+                assert overrides == ([] if mode == "required" else ["    " + value for value in levels]), lines
+
                 assert words[0] == str(endpoint), words
                 displayed = [word for word in words if word.startswith("--log-origin-level=")]
                 assert displayed == ([] if mode == "required" else levels), words

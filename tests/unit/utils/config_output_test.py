@@ -41,6 +41,7 @@ import errno
 import os
 from pathlib import Path
 import pty
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -57,7 +58,7 @@ def run(executable, project_version):
             ("help", ["--help"], True, b"Usage:"),
             ("version", ["--version"], True, project_version.encode("ascii")),
             ("config", ["-s"], True, b"log-console"),
-            ("command", ["--command-line"], True, b"command@line"),
+            ("command", ["--command-line"], True, os.fsencode(Path(executable).name)),
             ("write", ["-w", directory + "/success.conf"], True, b"SUCCESS"),
             ("write-error", missing_path, False, missing_error),
             ("write-validation", ["-w", directory], False, b"Error"),
@@ -72,6 +73,9 @@ def run(executable, project_version):
             selected = result.stdout if normal else result.stderr
             other = result.stderr if normal else result.stdout
             assert marker in selected and not other, (name, result)
+            if name == "command":
+                template = result.stdout.decode().split("\n\n", 1)[1]
+                assert shlex.split(template) == [executable], result
             if name == "version":
                 assert result.stdout == marker + b"\n\n", result
                 foreground = subprocess.run(command + ["--daemonize", "--version"], capture_output=True, env=env, timeout=5)
