@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.18)
 
-add_library(snodec-control-test-support STATIC TestResult.cpp TestResult.h)
+add_library(
+    snodec-control-test-support STATIC EXCLUDE_FROM_ALL TestResult.cpp
+                                                        TestResult.h
+)
 target_include_directories(
     snodec-control-test-support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
 )
@@ -42,5 +45,13 @@ if(BUILD_PACKAGING_TESTS)
 endif()
 
 if(BUILD_DEVELOPMENT_TESTS)
-    snodec_control_add_test(SnodecControlSpawnFailureTest)
+    set(test_runner "${CMAKE_CROSSCOMPILING_EMULATOR}")
+    if(NOT test_runner AND IS_SYMLINK "/proc/thread-self/exe")
+        # With binfmt_misc, CMake itself runs under the QEMU interpreter.
+        file(READ_SYMLINK "/proc/thread-self/exe" test_runner)
+    endif()
+
+    if(NOT test_runner MATCHES "(^|[/;])qemu-[^/;]+(;|$)")
+        snodec_control_add_test(SnodecControlSpawnFailureTest)
+    endif()
 endif()
