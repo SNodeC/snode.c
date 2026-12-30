@@ -6,7 +6,7 @@ target_include_directories(
 )
 
 function(snodec_control_add_test target)
-    add_executable(${target} ${ARGN})
+    add_executable(${target} ${target}.cpp)
     target_link_libraries(
         ${target} PRIVATE snodec-control-test-support snodec-control-core
                           snodec-control-ui-logic
@@ -15,49 +15,32 @@ function(snodec_control_add_test target)
     set_tests_properties(${target} PROPERTIES TIMEOUT 10)
 endfunction()
 
-snodec_control_add_test(
-    SnodecControlConfigParserTest SnodecControlConfigParserTest.cpp
-)
-snodec_control_add_test(SnodecControlMetadataTest SnodecControlMetadataTest.cpp)
-snodec_control_add_test(
-    SnodecControlModelMetadataEnrichmentTest
-    SnodecControlModelMetadataEnrichmentTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlSniRegressionTest SnodecControlSniRegressionTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlJsonWriterTest SnodecControlJsonWriterTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlMaterializerTest SnodecControlMaterializerTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlConfigEditorTest SnodecControlConfigEditorTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlCommandBuilderTest SnodecControlCommandBuilderTest.cpp
-)
-snodec_control_add_test(SnodecControlUiTreeTest SnodecControlUiTreeTest.cpp)
-snodec_control_add_test(
-    SnodecControlUiTreeMetadataTest SnodecControlUiTreeMetadataTest.cpp
-)
-snodec_control_add_test(SnodecControlUiStateTest SnodecControlUiStateTest.cpp)
-snodec_control_add_test(
-    SnodecControlLineEditorTest SnodecControlLineEditorTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlRenderUtilTest SnodecControlRenderUtilTest.cpp
-)
-snodec_control_add_test(
-    SnodecControlProcessRunnerTest SnodecControlProcessRunnerTest.cpp
-)
+if(BUILD_PACKAGING_TESTS)
+    snodec_control_add_test(SnodecControlConfigParserTest)
+    snodec_control_add_test(SnodecControlMetadataTest)
+    snodec_control_add_test(SnodecControlModelMetadataEnrichmentTest)
+    snodec_control_add_test(SnodecControlSniRegressionTest)
+    snodec_control_add_test(SnodecControlJsonWriterTest)
+    snodec_control_add_test(SnodecControlMaterializerTest)
+    snodec_control_add_test(SnodecControlConfigEditorTest)
+    snodec_control_add_test(SnodecControlCommandBuilderTest)
+    snodec_control_add_test(SnodecControlUiTreeTest)
+    snodec_control_add_test(SnodecControlUiTreeMetadataTest)
+    snodec_control_add_test(SnodecControlUiStateTest)
+    snodec_control_add_test(SnodecControlLineEditorTest)
+    snodec_control_add_test(SnodecControlRenderUtilTest)
+    snodec_control_add_test(SnodecControlProcessRunnerTest)
 
-# Only this test needs the actual Ui.h entry point
-# (isUiAvailable()/runInteractiveUi()), to verify whichever of
-# CursesUi.cpp/UiUnavailable.cpp this build picked behaves per its documented
-# contract.
-snodec_control_add_test(
-    SnodecControlUiAvailabilityTest SnodecControlUiAvailabilityTest.cpp
-)
-target_link_libraries(SnodecControlUiAvailabilityTest PRIVATE snodec-control-ui)
+    # Only this test needs the actual Ui.h entry point
+    # (isUiAvailable()/runInteractiveUi()), to verify whichever of
+    # CursesUi.cpp/UiUnavailable.cpp this build picked behaves per its
+    # documented contract.
+    snodec_control_add_test(SnodecControlUiAvailabilityTest)
+    target_link_libraries(
+        SnodecControlUiAvailabilityTest PRIVATE snodec-control-ui
+    )
+endif()
+
+if(BUILD_DEVELOPMENT_TESTS)
+    snodec_control_add_test(SnodecControlSpawnFailureTest)
+endif()

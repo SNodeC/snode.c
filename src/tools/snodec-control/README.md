@@ -70,9 +70,11 @@ This produces `build/src/snodec-control`. Relevant CMake options:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `BUILD_PACKAGING_TESTS` | `OFF` | Build the control unit tests (`ctest` in the build directory) |
-| `BUILD_DEVELOPMENT_TESTS` | `OFF` | Select additional framework checks. The standalone control project has no extra cases. |
+| `BUILD_PACKAGING_TESTS` | `OFF` | Build the portable control tests, including process exit codes, signals and argument handling. |
+| `BUILD_DEVELOPMENT_TESTS` | `OFF` | Build the test for an immediate spawn error when an executable is missing. QEMU user mode can report child exit 127 instead. |
 | `SNODEC_CONTROL_BUILD_TUI` | `ON` | Build interactive UI support (`--ui`) if Curses (`find_package(Curses)`) is found |
+
+Enable either test suite or both, then run `ctest --output-on-failure` in the build directory.
 
 If `SNODEC_CONTROL_BUILD_TUI` is `OFF`, or it is `ON` but Curses isn't found on the system, the build
 still succeeds and every non-UI feature works exactly as before — only `--ui` itself fails at runtime

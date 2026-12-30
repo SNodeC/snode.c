@@ -45,6 +45,6 @@ fails with a clear runtime message and every other feature still builds and work
 add_subdirectory(src)
 
 enable_testing()
-if(BUILD_PACKAGING_TESTS)
+if(BUILD_PACKAGING_TESTS OR BUILD_DEVELOPMENT_TESTS)
     add_subdirectory(tests)
 endif()

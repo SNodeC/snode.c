@@ -82,12 +82,6 @@ namespace {
         testResult.expectEqual(SIGTERM, result.signalNumber, "signaled: the correct signal number is reported");
     }
 
-    void testSpawnFailureForNonexistentExecutable(snodec::control::test::TestResult& testResult) {
-        const ProcessResult result = runProcessAttachedAsForegroundJob("/does/not/exist/snodec-control-fake", {});
-        testResult.expectTrue(!result.spawned, "spawn failure: a nonexistent executable is never reported as spawned");
-        testResult.expectTrue(!result.spawnError.empty(), "spawn failure: a descriptive spawn error is set");
-    }
-
     // A basic smoke check that the function still works when given real arguments (not just -c scripts),
     // matching how CursesUi.cpp actually calls it (executable + a real argv, never a shell command line).
     void testWithRealArguments(snodec::control::test::TestResult& testResult) {
@@ -104,7 +98,6 @@ int main() {
     testNormalExitCode(testResult);
     testCustomExitCode(testResult);
     testSignaledProcessIsReportedCorrectly(testResult);
-    testSpawnFailureForNonexistentExecutable(testResult);
     testWithRealArguments(testResult);
 
     return testResult.processResult();
