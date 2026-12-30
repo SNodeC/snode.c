@@ -6,7 +6,6 @@
 #include "core/socket/stream/SocketContext.h"
 #include "core/socket/stream/SocketContextFactory.h"
 #include "core/timer/Timer.h"
-#include "tests/support/TestResult.h"
 
 #include <arpa/inet.h>
 #include <chrono>
@@ -67,6 +66,7 @@ namespace tests::support {
         bool ok = generator && EVP_PKEY_keygen_init(generator) == 1 &&
                   EVP_PKEY_CTX_set_ec_paramgen_curve_nid(generator, NID_X9_62_prime256v1) == 1 && EVP_PKEY_keygen(generator, &key) == 1;
         EVP_PKEY_CTX_free(generator);
+
         X509* cert = X509_new();
         if (ok && cert) {
             X509_set_version(cert, 2);
@@ -74,14 +74,22 @@ namespace tests::support {
             X509_gmtime_adj(X509_get_notBefore(cert), -60);
             X509_gmtime_adj(X509_get_notAfter(cert), 3600);
             X509_set_pubkey(cert, key);
-            X509_NAME* name = X509_get_subject_name(cert);
-            X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1, 0);
-            X509_set_issuer_name(cert, name);
-            ok = X509_sign(cert, key, EVP_sha256()) > 0 && SSL_CTX_use_certificate(ctx, cert) == 1 && SSL_CTX_use_PrivateKey(ctx, key) == 1;
-        } else
+
+            X509_NAME* name = X509_NAME_new();
+            const unsigned char commonName[] = "localhost";
+            ok = name && X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, commonName, -1, -1, 0) == 1 &&
+                 X509_set_subject_name(cert, name) == 1 && X509_set_issuer_name(cert, name) == 1;
+            X509_NAME_free(name);
+
+            ok = ok && X509_sign(cert, key, EVP_sha256()) > 0 && SSL_CTX_use_certificate(ctx, cert) == 1 &&
+                 SSL_CTX_use_PrivateKey(ctx, key) == 1;
+        } else {
             ok = false;
+        }
+
         X509_free(cert);
         EVP_PKEY_free(key);
+
         return ok;
     }
 

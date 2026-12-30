@@ -9,6 +9,7 @@
 #include "net/in/stream/tls/SocketServer.h"
 #include "net/in6/stream/legacy/SocketClient.h"
 #include "net/in6/stream/legacy/SocketServer.h"
+#include "support/NetworkTest.h"
 #include "support/TestResult.h"
 
 #include <algorithm>
@@ -21,13 +22,8 @@
 #include <fstream>
 #include <netdb.h>
 #include <netinet/in.h>
-#include <openssl/asn1.h>
-#include <openssl/ec.h>
-#include <openssl/evp.h>
-#include <openssl/obj_mac.h>
 #include <openssl/ssl.h>
 #include <openssl/types.h>
-#include <openssl/x509.h>
 #include <sys/epoll.h>
 #include <unistd.h>
 #include <utility>
@@ -277,28 +273,7 @@ namespace {
         client.getConfig()->Instance::forceUnrequired();
         client.getConfig()->setCaCertAcceptUnknown();
         SSL_CTX* context = server.getConfig()->getSslCtx();
-        EVP_PKEY_CTX* keyContext = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, nullptr);
-        EVP_PKEY* key = nullptr;
-        const bool keyReady = keyContext && EVP_PKEY_keygen_init(keyContext) == 1 &&
-                              EVP_PKEY_CTX_set_ec_paramgen_curve_nid(keyContext, NID_X9_62_prime256v1) == 1 &&
-                              EVP_PKEY_keygen(keyContext, &key) == 1;
-        EVP_PKEY_CTX_free(keyContext);
-        X509* certificate = X509_new();
-        bool ready = context && keyReady && certificate;
-        if (ready) {
-            X509_set_version(certificate, 2);
-            ASN1_INTEGER_set(X509_get_serialNumber(certificate), 1);
-            X509_gmtime_adj(X509_get_notBefore(certificate), -60);
-            X509_gmtime_adj(X509_get_notAfter(certificate), 3600);
-            X509_set_pubkey(certificate, key);
-            X509_NAME* name = X509_get_subject_name(certificate);
-            X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1, 0);
-            X509_set_issuer_name(certificate, name);
-            ready = X509_sign(certificate, key, EVP_sha256()) > 0 && SSL_CTX_use_certificate(context, certificate) == 1 &&
-                    SSL_CTX_use_PrivateKey(context, key) == 1;
-        }
-        X509_free(certificate);
-        EVP_PKEY_free(key);
+        const bool ready = context && tests::support::installCertificate(context);
         result.expectTrue(ready, "in-memory TLS certificate is installed");
         if (ready) {
             int handshakes = 0;
