@@ -39,7 +39,14 @@
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 if(TARGET jsonrpc-calculator)
-    foreach(transport IN ITEMS stdio unix tcp websocket)
+    set(transports)
+    if(BUILD_PACKAGING_TESTS)
+        list(APPEND transports stdio unix)
+    endif()
+    if(BUILD_DEVELOPMENT_TESTS)
+        list(APPEND transports tcp websocket)
+    endif()
+    foreach(transport IN LISTS transports)
         foreach(framing IN ITEMS newline content-length)
             if(NOT transport STREQUAL "websocket" OR framing STREQUAL "newline")
                 add_test(

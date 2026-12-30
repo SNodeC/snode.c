@@ -234,7 +234,7 @@ extern "C" int epoll_ctl(int epfd, int operation, int fd, epoll_event* event) no
     return status;
 }
 
-static void testStdio(const std::shared_ptr<Config>& config) {
+static void testStdio(const std::shared_ptr<Config>& config, bool measure) {
     int handles[4]{};
     int alias = -1;
     if (mode == "duplex") {
@@ -337,7 +337,7 @@ static void testStdio(const std::shared_ptr<Config>& config) {
         result.expectTrue(mode == "epipe" ? writeError == EPIPE : reply == "alpha\nbeta\n" && reads > 2,
                           "exact fragmented/coalesced duplex bytes or EPIPE");
     }
-    if (mode != "terminate" && !activity) {
+    if (measure && mode != "terminate" && !activity) {
         result.expectTrue(elapsed < 0.25, "completion precedes the 0.3 second terminate timeout");
     }
     if (alias >= 0) {
@@ -396,7 +396,7 @@ int main(int argc, char* argv[]) {
     if (pipe) {
         testPipeSource();
     } else {
-        testStdio(config);
+        testStdio(config, argc == 3 && std::string(argv[2]) == "--measure");
     }
     return result.processResult();
 }

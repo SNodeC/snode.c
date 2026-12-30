@@ -27,7 +27,14 @@ add_compile_options(
     -Wall -Wextra -Wconversion -Wuninitialized -Wunreachable-code -Wfloat-equal
 )
 
-option(SNODEC_CONTROL_BUILD_TESTS "Build snodec-control unit tests" OFF)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    option(BUILD_PACKAGING_TESTS
+           "Build functional tests for distribution packages" OFF
+    )
+    option(BUILD_DEVELOPMENT_TESTS
+           "Build additional development and qualification tests" OFF
+    )
+endif()
 option(
     SNODEC_CONTROL_BUILD_TUI
     "Build the interactive curses-based configuration UI (--ui). If Curses is not found, --ui \
@@ -35,13 +42,9 @@ fails with a clear runtime message and every other feature still builds and work
     ON
 )
 
-if(SNODEC_CONTROL_BUILD_TESTS)
-    include(CTest)
-    enable_testing()
-endif()
-
 add_subdirectory(src)
 
-if(SNODEC_CONTROL_BUILD_TESTS)
+enable_testing()
+if(BUILD_PACKAGING_TESTS)
     add_subdirectory(tests)
 endif()

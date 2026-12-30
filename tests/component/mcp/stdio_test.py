@@ -106,6 +106,18 @@ class Client:
         return errors
 
 
+def cancel_duplicate(client, ident, modern=True):
+    held = request("tools/call", ident, {"name": "delay", "arguments": {"hold": True}}, modern)
+    client.send(held)
+    client.send(held)
+    duplicate = client.receive()
+    assert duplicate == {"jsonrpc": "2.0", "id": ident, "error": {"code": -32600, "message": "Duplicate id or in-flight limit"}}
+    client.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": ident}})
+    client.send(request("tools/call", "release", {"name": "delay", "arguments": {"release": True}}, modern))
+    released = client.receive()
+    assert released["id"] == "release" and released["result"]["content"][0]["text"] == "inactive"
+
+
 def run(executable):
     with tempfile.TemporaryDirectory(prefix="mcp-stdio-") as directory:
         for flags in [[], ["--quiet"], ["--log-console", "stderr"]]:
@@ -117,16 +129,11 @@ def run(executable):
             client.process.stdin.write(b"{broken}\nnull\n")
             assert client.receive()["error"]["code"] == -32700
             assert client.receive()["error"]["code"] == -32600
-            client.send(request("tools/call", 3, {"name": "delay"}))
-            client.send(request("tools/call", 3, {"name": "delay"}))
-            duplicate = client.receive()
-            assert duplicate == {"jsonrpc": "2.0", "id": 3, "error": {"code": -32600, "message": "Duplicate id or in-flight limit"}}
-            client.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3}})
+            cancel_duplicate(client, 3)
             client.send(request("tools/list", 4))
             assert client.receive()["id"] == 4
-            time.sleep(0.25)
             errors = client.finish()
-            assert all(message.get("id") != 3 or message == duplicate for message in client.messages)
+            assert sum(message.get("id") == 3 for message in client.messages) == 1
             if not flags:
                 assert b"MCP fixture ready" in errors, errors
         batch = Client(executable, ["--quiet"], directory)
@@ -195,18 +202,13 @@ def run(executable):
                                                "clientInfo": {"name": "test", "version": "1"}}, False))
         assert legacy.receive()["result"]["protocolVersion"] == "2025-11-25"
         legacy.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        legacy.send(request("tools/call", 11, {"name": "delay"}, False))
-        legacy.send(request("tools/call", 11, {"name": "delay"}, False))
-        duplicate = legacy.receive()
-        assert duplicate == {"jsonrpc": "2.0", "id": 11, "error": {"code": -32600, "message": "Duplicate id or in-flight limit"}}
-        legacy.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 11}})
+        cancel_duplicate(legacy, 11, False)
         legacy.send(request("ping", 12, modern=False))
         assert legacy.receive() == {"jsonrpc": "2.0", "id": 12, "result": {}}
         legacy.send(request("tools/list", 13))
         assert legacy.receive()["result"]["resultType"] == "complete"
-        time.sleep(0.25)
         legacy.finish()
-        assert all(message.get("id") != 11 or message == duplicate for message in legacy.messages)
+        assert sum(message.get("id") == 11 for message in legacy.messages) == 1
         subscription = Client(executable, [], directory)
         subscription.send(request("subscriptions/listen", "listen"))
         assert subscription.receive()["method"] == "notifications/subscriptions/acknowledged"

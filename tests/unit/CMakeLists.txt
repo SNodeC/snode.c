@@ -38,19 +38,14 @@
 # THE SOFTWARE.
 
 add_subdirectory(core)
-
-add_subdirectory(net)
-
-add_subdirectory(http)
-
-add_subdirectory(websocket)
-
+add_subdirectory(mcp)
 add_subdirectory(log)
 
-add_subdirectory(mqtt)
-
-add_subdirectory(utils)
-
-add_subdirectory(mcp)
-
-add_subdirectory(jsonrpc)
+if(BUILD_PACKAGING_TESTS)
+    add_subdirectory(net)
+    add_subdirectory(http)
+    add_subdirectory(websocket)
+    add_subdirectory(mqtt)
+    add_subdirectory(utils)
+    add_subdirectory(jsonrpc)
+endif()

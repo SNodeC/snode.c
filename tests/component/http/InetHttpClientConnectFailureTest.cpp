@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 namespace {
@@ -11,27 +12,6 @@ namespace {
         int clientConnectFailureCount = 0, unexpectedConnectOkCount = 0, httpConnectedCount = 0, httpDisconnectedCount = 0,
             clientResponseCount = 0, parseErrorCount = 0;
     };
-
-    std::uint16_t reserveAndReleaseLocalPort() {
-        const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        addr.sin_port = 0;
-        if (fd < 0 || ::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
-            if (fd >= 0)
-                ::close(fd);
-            return 0;
-        }
-        socklen_t len = sizeof(addr);
-        if (::getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &len) != 0) {
-            ::close(fd);
-            return 0;
-        }
-        const auto port = ntohs(addr.sin_port);
-        ::close(fd);
-        return port;
-    }
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -41,7 +21,18 @@ int main(int argc, char* argv[]) {
         tests::support::printRootWithoutSNodeCGroupSkipMessage("InetHttpClientConnectFailureTest");
     } else {
         State state;
-        const std::uint16_t port = reserveAndReleaseLocalPort();
+
+        // Keep the port bound but not listening until the refusal has been observed.
+        const int reservation = ::socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        socklen_t length = sizeof(address);
+        const bool reserved = reservation >= 0 && ::bind(reservation, reinterpret_cast<sockaddr*>(&address), length) == 0 &&
+                              ::getsockname(reservation, reinterpret_cast<sockaddr*>(&address), &length) == 0;
+        const auto port = ntohs(address.sin_port);
+        testResult.expectTrue(reserved && port != 0, "reserve a non-listening loopback port");
+
         core::SNodeC::init(argc, argv);
         web::http::legacy::in::Client client(
             "ipv4-http-connect-failure-client",
@@ -68,15 +59,18 @@ int main(int argc, char* argv[]) {
             ++state.parseErrorCount;
         } else {
             client.connect(net::in::SocketAddress("127.0.0.1", port), [&state](const auto&, core::socket::State connectState) {
-                if (connectState != core::socket::State::OK)
+                if (connectState != core::socket::State::OK) {
                     ++state.clientConnectFailureCount;
-                else
+                } else {
                     ++state.unexpectedConnectOkCount;
+                }
                 core::SNodeC::stop();
             });
         }
         const int startResult = core::SNodeC::start(utils::Timeval({1, 0}));
-        testResult.expectTrue(port != 0, "reserved a deterministic loopback port before releasing it");
+        if (reservation >= 0) {
+            ::close(reservation);
+        }
         testResult.expectEqual(0, startResult, "event loop stops successfully after IPv4 legacy HTTP connect failure");
         testResult.expectEqual(1, state.clientConnectFailureCount, "HTTP client connect callback reports one failure");
         testResult.expectEqual(0, state.unexpectedConnectOkCount, "HTTP client connect callback never reports OK");

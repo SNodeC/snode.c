@@ -69,18 +69,20 @@ include(doxygen)
 include(uninstall)
 include(graphwiz)
 
-option(SNODEC_BUILD_TESTS "Build SNode.C tests" OFF)
+option(BUILD_PACKAGING_TESTS "Build functional tests for distribution packages"
+       OFF
+)
+option(BUILD_DEVELOPMENT_TESTS
+       "Build additional development and qualification tests" OFF
+)
 option(SNODEC_BUILD_APPS "Build SNode.C apps" ON)
 
-if(SNODEC_BUILD_TESTS)
-    configure_file(cmake/CTestCustom.cmake CTestCustom.cmake COPYONLY)
-    include(CTest)
-    enable_testing()
-endif()
+enable_testing()
 
 add_subdirectory(src)
 
-if(SNODEC_BUILD_TESTS)
+if(BUILD_PACKAGING_TESTS OR BUILD_DEVELOPMENT_TESTS)
+    configure_file(cmake/CTestCustom.cmake CTestCustom.cmake COPYONLY)
     add_subdirectory(tests)
 endif()
 

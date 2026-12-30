@@ -42,10 +42,16 @@ add_subdirectory(net)
 add_subdirectory(http)
 add_subdirectory(express)
 add_subdirectory(websocket)
-add_subdirectory(eventsource)
-
-add_subdirectory(database)
-
-add_subdirectory(mcp)
-
 add_subdirectory(jsonrpc)
+
+if(TARGET mcp-app-stdio)
+    add_subdirectory(mcp)
+endif()
+
+if(BUILD_PACKAGING_TESTS)
+    add_subdirectory(eventsource)
+endif()
+
+if(BUILD_DEVELOPMENT_TESTS)
+    add_subdirectory(database)
+endif()

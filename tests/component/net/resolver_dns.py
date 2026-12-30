@@ -106,7 +106,7 @@ class DNS:
                     self.socket.sendto(reply, peer)
 
 
-def measure(program, mode, dns, env):
+def echo(program, mode, dns, env, measure):
     first = None
     with subprocess.Popen([program, mode, "--config-file=/dev/null"], env=env,
                           stdout=subprocess.PIPE, text=True) as process:
@@ -121,17 +121,19 @@ def measure(program, mode, dns, env):
                 first = socket.create_connection(("127.0.0.1", port), timeout=2, source_address=("127.0.0.2", 0))
             if mode != "numeric" and not dns.pending.wait(2):
                 raise RuntimeError("expected DNS request never arrived")
-            started = time.monotonic_ns()
+            if measure:
+                started = time.monotonic_ns()
             with socket.create_connection(("127.0.0.1", port), timeout=2) as client:
                 client.sendall(b"x")
                 assert client.recv(1) == b"x"
-            finished = time.monotonic_ns()
-            if mode != "numeric":
-                # First request on a fresh channel has a 900 ms DNS deadline.
-                assert finished - dns.first_unanswered_ns < 900_000_000, "DNS deadline elapsed before echo"
-            elapsed = (finished - started) / 1e6
-            print(f"{mode} connect through echo: {elapsed:.3f} ms", flush=True)
-            assert elapsed <= 100, elapsed
+            if measure:
+                finished = time.monotonic_ns()
+                if mode != "numeric":
+                    # First request on a fresh channel has a 900 ms DNS deadline.
+                    assert finished - dns.first_unanswered_ns < 900_000_000, "DNS deadline elapsed before echo"
+                elapsed = (finished - started) / 1e6
+                print(f"{mode} connect through echo: {elapsed:.3f} ms", flush=True)
+                assert elapsed <= 100, elapsed
             if first:
                 first.sendall(b"y")
                 assert first.recv(1) == b"y", "first connection must finish after numeric fallback"
@@ -181,6 +183,7 @@ def main():
     parser.add_argument("program")
     parser.add_argument("mode")
     parser.add_argument("--delay-ms", type=int, default=0)
+    parser.add_argument("--measure", action="store_true")
     args = parser.parse_args()
     program, mode = args.program, args.mode
     multi_answers = [("127.0.0.2", "127.0.0.1")]
@@ -192,7 +195,7 @@ def main():
     dns.thread.start()
     env = dict(os.environ, SNODEC_TEST_DNS_PORT=str(dns.socket.getsockname()[1]))
     if mode in {"numeric", "a", "ptr"}:
-        measure(program, mode, dns, env)
+        echo(program, mode, dns, env, args.measure)
     elif mode == "idle-channel":
         with tempfile.NamedTemporaryFile(prefix="resolver-") as config:
             env["SNODEC_TEST_RESOLV_CONF"] = config.name

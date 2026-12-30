@@ -341,16 +341,22 @@ target_link_libraries(echoserver PRIVATE echo-context)
 add_executable(echoclient echoclient.cpp)
 target_link_libraries(echoclient PRIVATE echo-context)
 
-include(CTest)
+option(BUILD_PACKAGING_TESTS "Build functional tests for distribution packages"
+       OFF
+)
+option(BUILD_DEVELOPMENT_TESTS
+       "Build additional development and qualification tests" OFF
+)
 
-if(BUILD_TESTING)
+enable_testing()
+if(BUILD_PACKAGING_TESTS OR BUILD_DEVELOPMENT_TESTS)
     add_subdirectory(tests)
 endif()
 ```
 
 `find_package(snodec ...)` requests exactly the installed component needed by this application. `snodec::net-in-stream-legacy` supplies the installed include path and its transitive framework link dependencies. `echo-context` is application code shared by the two executables.
 
-`include(CTest)` provides the standard `BUILD_TESTING` option. With testing enabled, the standalone project adds its own `tests` directory; it does not depend on SNode.C's in-tree test harness.
+Both test options default to `OFF`. Enabling either adds the standalone project's `tests` directory. Enable both to register every example test.
 
 ## 6. Install SNode.C and build the project
 
@@ -360,7 +366,6 @@ Install SNode.C into a normal prefix first. A user-local prefix keeps this path 
 cmake -S /path/to/snode.c -B /tmp/snodec-build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DSNODEC_BUILD_APPS=OFF \
-  -DSNODEC_BUILD_TESTS=OFF \
   -DCMAKE_INSTALL_PREFIX="$HOME/.local"
 
 cmake --build /tmp/snodec-build --parallel 8
@@ -374,13 +379,14 @@ cd /path/to/snode.c/examples/echo
 
 cmake -S . -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_PACKAGING_TESTS=ON -DBUILD_DEVELOPMENT_TESTS=ON \
   -DCMAKE_PREFIX_PATH="$HOME/.local"
 
 cmake --build build --parallel 8
 mkdir -p build/echo-config
 ```
 
-`CMAKE_PREFIX_PATH` is needed only when the SNode.C installation prefix is not already in CMake's normal package search path. Python 3 is required when `BUILD_TESTING` is enabled, which is the default provided by `CTest`.
+`CMAKE_PREFIX_PATH` is needed only when the SNode.C installation prefix is not already in CMake's normal package search path. Python 3 is required when either test option is enabled.
 
 The resulting application artifacts are:
 
@@ -457,61 +463,23 @@ SocketServer.listen()                 SocketClient.connect()
 
 ## 8. CTest: verify the complete application
 
-The standalone project registers four application-level tests. They complement SNode.C's lower-level IPv4/plain component tests rather than duplicating them.
+The standalone project uses Python to drive the actual executables. Its [test registrations](tests/CMakeLists.txt) assign labels and ten-second timeouts.
 
-`tests/CMakeLists.txt` uses Python only as the deterministic peer/process driver:
+| CTest | Selection | What it establishes |
+| --- | --- | --- |
+| `echo.config-surface` | Packaging | The binaries expose the documented `echoserver/local` and `echoclient/remote` configuration hierarchy. |
+| `echo.client-external-peer` | Packaging | The actual client sends the exact greeting to a Python server and reflects the returned greeting. |
+| `echo.server-external-peer` | Development | The actual server accepts a Python peer and reflects a binary-safe payload byte for byte. |
+| `echo.pair-smoke` | Development | The server and client run together for a bounded interval without either process terminating unexpectedly. |
 
-```cmake
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-
-set(ECHO_TEST_DRIVER "${CMAKE_CURRENT_SOURCE_DIR}/echo_tests.py")
-
-add_test(
-    NAME echo.config-surface
-    COMMAND
-        "${Python3_EXECUTABLE}" "${ECHO_TEST_DRIVER}" config
-        --server "$<TARGET_FILE:echoserver>"
-        --client "$<TARGET_FILE:echoclient>"
-)
-
-add_test(
-    NAME echo.server-external-peer
-    COMMAND
-        "${Python3_EXECUTABLE}" "${ECHO_TEST_DRIVER}" server
-        --server "$<TARGET_FILE:echoserver>"
-)
-
-add_test(
-    NAME echo.client-external-peer
-    COMMAND
-        "${Python3_EXECUTABLE}" "${ECHO_TEST_DRIVER}" client
-        --client "$<TARGET_FILE:echoclient>"
-)
-
-add_test(
-    NAME echo.pair-smoke
-    COMMAND
-        "${Python3_EXECUTABLE}" "${ECHO_TEST_DRIVER}" pair
-        --server "$<TARGET_FILE:echoserver>"
-        --client "$<TARGET_FILE:echoclient>"
-)
-```
-
-The complete [`tests/CMakeLists.txt`](../../examples/echo/tests/CMakeLists.txt) also assigns focused labels and 10-second timeouts.
-
-| CTest | What it establishes |
-| --- | --- |
-| `echo.config-surface` | The actual binaries expose the documented `echoserver/local` and `echoclient/remote` configuration hierarchy. |
-| `echo.server-external-peer` | The real server accepts a deterministic Python peer and reflects a binary-safe payload byte for byte. |
-| `echo.client-external-peer` | The real client sends the exact greeting to a deterministic Python server and reflects the returned greeting. |
-| `echo.pair-smoke` | The real server and client can run together for a bounded smoke interval without either process terminating unexpectedly. |
+The two development tests release a probe socket before starting the server. Another process can claim its port in that interval.
 
 The test driver creates isolated temporary `XDG_CONFIG_HOME` directories and uses ephemeral IPv4 loopback ports, so the tests do not depend on the manual `18001` example port or the developer's existing SNode.C configuration. The real-pair smoke test suppresses application-level information logging during its short self-reflecting run; the deterministic peer tests exercise the payload paths without creating an unbounded echo loop.
 
 Run the complete suite with:
 
 ```sh
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --no-tests=error --output-on-failure
 ```
 
 Useful focused runs include:

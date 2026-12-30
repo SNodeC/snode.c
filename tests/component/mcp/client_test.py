@@ -107,19 +107,23 @@ class DisconnectProxy:
                     chunk = source.recv(65536)
                     if not chunk:
                         pumping = False
+                    elif source is downstream:
+                        request += chunk
+                        if b"last-event-id:" in request.lower():
+                            self.resumed = True
+                        upstream.sendall(chunk)
                     else:
-                        destination = upstream if source is downstream else downstream
-                        destination.sendall(chunk)
-                        if source is downstream:
-                            request += chunk
-                            if b"last-event-id:" in request.lower():
-                                self.resumed = True
-                        else:
-                            response += chunk
-                            if (not self.dropped and b'"name":"delay"' in request and
-                                    b"id: " in response and b"data:\n\n" in response):
-                                self.dropped = True
-                                pumping = False
+                        offset = len(response)
+                        response += chunk
+                        # Disconnect after the initial SSE id, even when the
+                        # result arrived in the same socket read.
+                        marker = b"data:\n\n\r\n"  # include the HTTP chunk terminator
+                        if (not self.dropped and b'"name":"delay"' in request and
+                                b"id: " in response and marker in response):
+                            chunk = response[offset:response.index(marker) + len(marker)]
+                            self.dropped = True
+                            pumping = False
+                        downstream.sendall(chunk)
         except (OSError, TimeoutError):
             pass
         finally:

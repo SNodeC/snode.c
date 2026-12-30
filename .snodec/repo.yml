@@ -4,13 +4,15 @@ ci:
   apt:
   - libc-ares-dev
   - libncurses-dev
-  - mariadb-server
   deps: []
   cmake_options:
   - -DCMAKE_BUILD_TYPE=Debug
-  - -DSNODEC_BUILD_TESTS=ON
+  - -DBUILD_PACKAGING_TESTS=ON
+  - -DBUILD_DEVELOPMENT_TESTS=OFF
+  - -DCHECK_INCLUDES=OFF
   - -DSNODEC_BUILD_APPS=ON
   ctest_args:
+  - --no-tests=error
   - --output-on-failure
   - --parallel
   - '8'

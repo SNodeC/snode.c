@@ -43,12 +43,17 @@ namespace {
     int contexts = 0;
     int attachments = 0;
     int failRegistration = 0;
+    int refusalFd = -1;
     int pendingFd = -1;
     int pendingPeer = -1;
     std::uint16_t testPort = 0;
     int injectedError = 0;
     int forcedFailures = 0;
     const char* busyListener = nullptr;
+
+    bool multipleCandidates() {
+        return mode == "client" || mode == "client6" || mode == "client-tls" || mode == "retry";
+    }
 
     std::string numericHost(const sockaddr* address) {
         char host[INET6_ADDRSTRLEN]{};
@@ -108,38 +113,71 @@ extern "C" int connect(int fd, const sockaddr* address, socklen_t length) {
                                                     : (inet ? ntohs(reinterpret_cast<const sockaddr_in*>(address)->sin_port) : 0);
     int type = 0;
     socklen_t typeSize = sizeof(type);
-    if (inet && port == testPort && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &typeSize) == 0 && type == SOCK_STREAM) {
+    int result = -1;
+    const bool tracked = inet && port == testPort && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &typeSize) == 0 && type == SOCK_STREAM;
+    if (tracked) {
         attempts.push_back(numericHost(address));
-        if (forcedFailures > 0) {
-            --forcedFailures;
-            if (mode.starts_with("async") || mode.starts_with("timer")) {
-                pendingFd = fd;
-                if (mode.starts_with("timer")) {
-                    // A full socket-pair send buffer stays non-writable until
-                    // the framework timeout, without contacting any network.
-                    int pair[2];
-                    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, pair) != 0)
-                        std::abort();
-                    char data[4096]{};
-                    while (send(pair[0], data, sizeof(data), MSG_NOSIGNAL) > 0) {
-                    }
-                    if (dup2(pair[0], fd) < 0)
-                        std::abort();
-                    close(pair[0]);
-                    pendingPeer = pair[1];
-                } else {
-                    // A completed connection makes the descriptor writable;
-                    // the SO_ERROR fixture controls the reported failure.
-                    real(fd, address, length);
-                }
-                errno = EINPROGRESS;
-            } else {
-                errno = injectedError;
-            }
-            return -1;
-        }
     }
-    return real(fd, address, length);
+
+    if (tracked && forcedFailures > 0) {
+        --forcedFailures;
+        if (mode.starts_with("async") || mode.starts_with("timer")) {
+            pendingFd = fd;
+            if (mode.starts_with("timer")) {
+                // A full socket-pair send buffer stays non-writable until
+                // the framework timeout, without contacting any network.
+                int pair[2];
+                if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, pair) != 0) {
+                    std::abort();
+                }
+                char data[4096]{};
+                while (send(pair[0], data, sizeof(data), MSG_NOSIGNAL) > 0) {
+                }
+                if (dup2(pair[0], fd) < 0) {
+                    std::abort();
+                }
+                close(pair[0]);
+                pendingPeer = pair[1];
+            } else {
+                // A completed connection makes the descriptor writable;
+                // the SO_ERROR fixture controls the reported failure.
+                real(fd, address, length);
+            }
+            errno = EINPROGRESS;
+        } else {
+            errno = injectedError;
+        }
+    } else if (tracked && (multipleCandidates() || mode.ends_with("-list4") || mode.ends_with("-list6")) &&
+               !attempts.back().ends_with("127.0.0.1")) {
+        // Only the final candidate belongs to the listener. Preserve real
+        // asynchronous refusal on the others without reaching another process.
+        sockaddr_storage target{};
+        auto* refused = reinterpret_cast<sockaddr*>(&target);
+        socklen_t size = sizeof(target);
+        if (refusalFd < 0) {
+            refusalFd = socket(address->sa_family, SOCK_STREAM, 0);
+            if (address->sa_family == AF_INET) {
+                auto* local = reinterpret_cast<sockaddr_in*>(refused);
+                local->sin_family = AF_INET;
+                local->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            } else {
+                auto* local = reinterpret_cast<sockaddr_in6*>(refused);
+                local->sin6_family = AF_INET6;
+                local->sin6_addr = in6addr_loopback;
+            }
+            if (bind(refusalFd, refused, length) != 0) {
+                std::abort();
+            }
+        }
+        if (getsockname(refusalFd, refused, &size) != 0) {
+            std::abort();
+        }
+        result = real(fd, refused, size);
+    } else {
+        result = real(fd, address, length);
+    }
+
+    return result;
 }
 
 extern "C" int getsockopt(int fd, int level, int option, void* value, socklen_t* length) noexcept {
@@ -362,7 +400,7 @@ namespace {
         client.getConfig()->Instance::forceUnrequired();
         client.getConfig()->setRetry(true)->setRetryTimeout(0.01)->setRetryTries(1);
         int connected = 0;
-        const bool multiple = mode == "client" || mode == "client6" || mode == "client-tls" || mode == "retry";
+        const bool multiple = multipleCandidates();
         for (int i = 0; i < count; ++i)
             client.connect(Address(multiple ? "multi.test" : "127.0.0.1", testPort), [&](const Address&, core::socket::State state) {
                 if (state == core::socket::State::OK && ++connected == count) {
@@ -796,5 +834,9 @@ int main(int argc, char* argv[]) {
             clientTest<net::in::stream::legacy::SocketClient<Factory>, net::in::SocketAddress>(result, mode == "client" ? 2 : 1);
     }
     core::SNodeC::free();
+    if (refusalFd >= 0) {
+        close(refusalFd);
+    }
+
     return result.processResult();
 }

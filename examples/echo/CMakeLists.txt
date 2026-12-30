@@ -24,8 +24,14 @@ target_link_libraries(echoserver PRIVATE echo-context)
 add_executable(echoclient echoclient.cpp)
 target_link_libraries(echoclient PRIVATE echo-context)
 
-include(CTest)
+option(BUILD_PACKAGING_TESTS "Build functional tests for distribution packages"
+       OFF
+)
+option(BUILD_DEVELOPMENT_TESTS
+       "Build additional development and qualification tests" OFF
+)
 
-if(BUILD_TESTING)
+enable_testing()
+if(BUILD_PACKAGING_TESTS OR BUILD_DEVELOPMENT_TESTS)
     add_subdirectory(tests)
 endif()

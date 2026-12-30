@@ -59,7 +59,6 @@
 #include "net/stdio/stream/config/ConfigServer.h"
 #include "utils/Config.h"
 
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <atomic>
@@ -69,6 +68,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <unistd.h>
@@ -110,6 +110,7 @@ int main(int argc, char* argv[]) {
                       std::string("valid"),
                       CLI::IsMember({"valid", "invalid", "throw", "throw-int", "stop"}));
     config->addOption("--fixture-reparse-config", "Bootstrap reparse fixture", "path", std::string(""), CLI::Validator());
+    std::shared_ptr<mcp::server::ToolReply> pending;
     mcp::server::Server server("stdio-fixture", "test-version");
     int result = 1;
     int failure = 0;
@@ -139,16 +140,24 @@ int main(int argc, char* argv[]) {
                     std::cerr << "echo rejected" << std::endl;
                 }
             });
-            server.tool({"delay", {}, objectSchema}, [config](const auto&, const auto& reply) {
-                core::timer::Timer::singleshotTimer(
-                    [reply, config] {
-                        if (config->getOption("--fixture-schema")->as<std::string>() == "stop") {
-                            core::SNodeC::stop();
-                        } else {
-                            reply->result(ToolResult::content({}));
-                        }
-                    },
-                    utils::Timeval(0.2));
+            server.tool({"delay", {}, objectSchema}, [config, &pending](const auto& call, const auto& reply) {
+                if (call.arguments.value("hold", false)) {
+                    pending = reply;
+                } else if (call.arguments.value("release", false)) {
+                    const bool cancelled = pending && pending->result(ToolResult::content({})) == mcp::Completion::Inactive;
+                    pending.reset();
+                    reply->result(ToolResult::text(cancelled ? "inactive" : "not cancelled"));
+                } else {
+                    core::timer::Timer::singleshotTimer(
+                        [reply, config] {
+                            if (config->getOption("--fixture-schema")->as<std::string>() == "stop") {
+                                core::SNodeC::stop();
+                            } else {
+                                reply->result(ToolResult::content({}));
+                            }
+                        },
+                        utils::Timeval(0.2));
+                }
             });
             if (config->getOption("--fixture-schema")->as<std::string>() == "invalid") {
                 server.tool({"bad", {}, nlohmann::ordered_json::parse(R"json(

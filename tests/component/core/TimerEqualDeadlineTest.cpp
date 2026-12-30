@@ -55,7 +55,7 @@ int main(int argc, char* argv[]) {
         testResult.expectEqual(2, intervals, "next interval keeps the original phase");
         interval.cancel();
         core::SNodeC::tick({});
-        freezeClock = false;
+
         int repeats = 0;
         core::timer::Timer self;
         self = core::timer::Timer::singleshotTimer(
@@ -64,10 +64,14 @@ int main(int argc, char* argv[]) {
                     self.restart();
                 }
             },
-            0.002);
+            utils::Timeval({0, 2000}));
+        frozenTime = {101, 12000};
+        core::SNodeC::tick({});
+        testResult.expectEqual(1, repeats, "the first callback restarts the single-shot timer");
+        frozenTime = {101, 14000};
+        core::SNodeC::tick({});
+
         int first = 0, second = 0, cancelled = 0;
-        ::gettimeofday(&frozenTime, nullptr);
-        freezeClock = true;
         core::timer::Timer one = core::timer::Timer::singleshotTimer(
             [&first] {
                 ++first;
@@ -83,12 +87,16 @@ int main(int argc, char* argv[]) {
                 ++cancelled;
             },
             utils::Timeval(0.01));
-        freezeClock = false;
+
         // Restart and cancellation must identify an individual timer even when
         // all three initially share a deadline.
         two.cancel();
         two.restart();
         three.cancel();
+        frozenTime = {101, 24000};
+        core::SNodeC::tick({});
+        freezeClock = false;
+
         core::timer::Timer::singleshotTimer(
             [] {
                 core::SNodeC::stop();

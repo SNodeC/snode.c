@@ -1,5 +1,7 @@
 # MCP application and protocol regressions
 
+`BUILD_PACKAGING_TESTS` selects functional checks such as `McpDevelopmentFunctionalTest` for the assistant's stdio and HTTP operations on an isolated header tree. `McpSchemaTest` exercises runtime schemas. Enable `BUILD_DEVELOPMENT_TESTS` for the separate source check in `McpSchemaFormattingTest`, preview compilation and cancellation timing in `McpDevelopmentTest`, source searches, replay expiry and the optional SDK regressions. Use both switches for the full suite.
+
 `McpReadTest` checks exact source-header byte ranges over stdio and HTTP, including the complete structured result and its serialized text mirror. `McpReadSdkTest` repeats the declaration read through the official TypeScript SDK on both transports.
 
 To enable the SDK test, install `@modelcontextprotocol/client@2.4.0` in an external test dependency directory and configure `SNODEC_MCP_SDK_ROOT` with the package directory containing `package.json` and `dist/`. Node.js must be available. The server and normal build do not depend on this test package.
@@ -12,7 +14,7 @@ To enable the SDK test, install `@modelcontextprotocol/client@2.4.0` in an exter
 
 `McpDevelopmentInventory_*` guards both development-assistant transports and protocol eras against the exact `69b16419a` inventories: four tools, two resources, one prompt and one resource template, each on one page. It also rejects showcase registrations, synthetic HTTP routes and synthetic CLI policy options. Showcase tours, raw-wire tests, SDK tests and independent HTTP/HTTPS policy checks target `snodec-mcp-showcase-stdio` and `snodec-mcp-showcase-http`. The reusable router fixture regressions remain independent library controls.
 
-`McpReplyTypeTest` is a regular C++20 unit test. Its compile-time assertions check that the three matching reply/result pairs are accepted and all six mismatches are rejected. The normal build compiles the checks, and CTest runs the resulting executable.
+`McpReplyTypeTest` is a regular C++20 unit test. Its compile-time assertions check that the three matching reply/result pairs are accepted and all six mismatches are rejected. The development build compiles the checks, and CTest runs the resulting executable.
 
 The showcase now includes `sampling` and `roots` (37 tools total). Every typed tour answers sampling with a deterministic model and roots with an informational `file:///showcase/workspace` URI; no model provider or filesystem access is performed. Raw-wire cases independently check the sampling text/tool-use and roots envelopes, including result metadata, over both protocol eras and all three transports. `McpClientInputsTest` covers mixed elicitation/sampling/roots rounds, independent asynchronous replies, missing capabilities, application refusal, exceptions, abandonment, deadlines, cancellation and disconnect. Native-client sampling and roots remain unqualified.
 

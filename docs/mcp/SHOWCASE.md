@@ -11,8 +11,8 @@ The [public API inventory](SHOWCASE-API.md) maps the installed entry points to t
 Initialize submodules, install PCRE2, then use an external build directory as described in the [MCP README](README.md). These dedicated showcase executables leave the development assistant unchanged. The development assistant retains its original four tools, two resources, one prompt and one resource template on a single page. Set `BUILD_DIR` and `HEADER_ROOT` for your environment. `HEADER_ROOT` is the directory containing installed `core/`, `express/`, etc.
 
 ```sh
-cmake -S . -B "$BUILD_DIR" -DSNODEC_BUILD_APPS=ON -DSNODEC_BUILD_TESTS=ON \
-  -DSNODEC_CONTROL_BUILD_TESTS=ON
+cmake -S . -B "$BUILD_DIR" -DSNODEC_BUILD_APPS=ON \
+  -DBUILD_PACKAGING_TESTS=ON -DBUILD_DEVELOPMENT_TESTS=ON
 cmake --build "$BUILD_DIR"
 ```
 

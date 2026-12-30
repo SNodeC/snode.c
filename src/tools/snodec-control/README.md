@@ -62,7 +62,7 @@ its own final validation — snodec-control's checks are local preflight conveni
 ```sh
 cd src/tools/snodec-control
 mkdir build && cd build
-cmake -DSNODEC_CONTROL_BUILD_TESTS=ON ..
+cmake -DBUILD_PACKAGING_TESTS=ON ..
 cmake --build .
 ```
 
@@ -70,7 +70,8 @@ This produces `build/src/snodec-control`. Relevant CMake options:
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `SNODEC_CONTROL_BUILD_TESTS` | `OFF` | Also build the unit tests (`ctest` in the build directory) |
+| `BUILD_PACKAGING_TESTS` | `OFF` | Build the control unit tests (`ctest` in the build directory) |
+| `BUILD_DEVELOPMENT_TESTS` | `OFF` | Select additional framework checks. The standalone control project has no extra cases. |
 | `SNODEC_CONTROL_BUILD_TUI` | `ON` | Build interactive UI support (`--ui`) if Curses (`find_package(Curses)`) is found |
 
 If `SNODEC_CONTROL_BUILD_TUI` is `OFF`, or it is `ON` but Curses isn't found on the system, the build

@@ -348,7 +348,7 @@ The Rocky Linux 9 package hook activates GCC Toolset 14.
 
 [Engineering instructions for coding agents](AGENTS.md).
 
-[Report a bug or propose a feature](https://github.com/SNodeC/snode.c/issues). Include the framework version, transport, configuration with secrets removed, and a small reproducer where possible. Source builds can enable the framework’s tests with `SNODEC_BUILD_TESTS=ON`; see the [developer build instructions](docs/guides/build-from-source.md#select-build-features).
+[Report a bug or propose a feature](https://github.com/SNodeC/snode.c/issues). Include the framework version, transport, configuration with secrets removed, and a small reproducer where possible. For the functional and development test options, see the [developer build instructions](docs/guides/build-from-source.md#select-build-features).
 
 SNode.C began as a teaching framework at the University of Applied Sciences Upper Austria, Hagenberg, in 2020. Its separation of runtime, connection and protocol responsibilities remains visible in the public API.
 

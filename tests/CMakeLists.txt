@@ -54,24 +54,29 @@ add_subdirectory(support)
 add_subdirectory(unit)
 add_subdirectory(component)
 
-add_test(
-    NAME StagedInstalledConsumerTest
-    COMMAND
-        ${CMAKE_COMMAND} -DSNODEC_BUILD_DIR=${CMAKE_BINARY_DIR}
-        -DSNODEC_INSTALL_LIBDIR=${CMAKE_INSTALL_LIBDIR}
-        "-DSNODEC_INSTALL_DATADIR=${CMAKE_INSTALL_DATADIR}"
-        -DSNODEC_BUILD_APPS=${SNODEC_BUILD_APPS}
-        -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-        "-DSNODEC_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
-        "-DSNODEC_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
-        "-DSNODEC_FIND_ROOT_PATH=${CMAKE_FIND_ROOT_PATH}"
-        "-DSNODEC_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
-        "-DSNODEC_MCP_HTTP_LIBRARY=$<TARGET_FILE_NAME:mcp-server-http>"
-        "-DSNODEC_MCP_LIBRARY=$<TARGET_FILE_NAME:mcp>"
-        "-DSNODEC_MCP_STDIO_FIXTURE=$<TARGET_FILE:McpStdioFixture>" -P
-        ${CMAKE_CURRENT_SOURCE_DIR}/StagedInstalledConsumerTest.cmake
-)
-set_tests_properties(
-    StagedInstalledConsumerTest PROPERTIES LABELS "install;consumer" TIMEOUT
-                                           480
-)
+if(BUILD_DEVELOPMENT_TESTS)
+    if(TARGET McpStdioFixture)
+        set(stdio_fixture "$<TARGET_FILE:McpStdioFixture>")
+    endif()
+    add_test(
+        NAME StagedInstalledConsumerTest
+        COMMAND
+            ${CMAKE_COMMAND} -DSNODEC_BUILD_DIR=${CMAKE_BINARY_DIR}
+            -DSNODEC_INSTALL_LIBDIR=${CMAKE_INSTALL_LIBDIR}
+            "-DSNODEC_INSTALL_DATADIR=${CMAKE_INSTALL_DATADIR}"
+            -DSNODEC_BUILD_APPS=${SNODEC_BUILD_APPS}
+            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            "-DSNODEC_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+            "-DSNODEC_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
+            "-DSNODEC_FIND_ROOT_PATH=${CMAKE_FIND_ROOT_PATH}"
+            "-DSNODEC_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+            "-DSNODEC_MCP_HTTP_LIBRARY=$<TARGET_FILE_NAME:mcp-server-http>"
+            "-DSNODEC_MCP_LIBRARY=$<TARGET_FILE_NAME:mcp>"
+            "-DSNODEC_MCP_STDIO_FIXTURE=${stdio_fixture}" -P
+            ${CMAKE_CURRENT_SOURCE_DIR}/StagedInstalledConsumerTest.cmake
+    )
+    set_tests_properties(
+        StagedInstalledConsumerTest PROPERTIES LABELS "install;consumer"
+                                               TIMEOUT 480
+    )
+endif()

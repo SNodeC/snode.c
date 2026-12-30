@@ -40,6 +40,7 @@
 import base64
 import json
 import os
+import re
 import signal
 import socket
 import ssl
@@ -67,15 +68,10 @@ def headers(value):
 
 class Server:
     def __init__(self, executable, directory, tls, extra=(), curl=None):
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        self.port = sock.getsockname()[1]
-        sock.close()
         self.tls = tls
         self.curlCommand = curl or sys.argv[2]
-        self.url = ("https" if tls else "http") + "://127.0.0.1:" + str(self.port) + "/mcp"
         self.errors = tempfile.TemporaryFile()
-        args = [executable, "--log-console", "stderr", "mcp-http", "local", "--port", str(self.port),
+        args = [executable, "--config-file", "/dev/null", "--log-console", "stderr", "mcp-http", "local", "--host", "127.0.0.1", "--port", "0",
                 "mcp", "--allowed-origin", "http://localhost:3000"]
         args += list(extra)
         if tls:
@@ -85,18 +81,23 @@ class Server:
             args += ["tls", "--cert", cert, "--cert-key", key]
         self.process = subprocess.Popen(args, stdout=self.errors, stderr=self.errors,
                                         env=dict(os.environ, XDG_CONFIG_HOME=directory, XDG_STATE_HOME=directory))
-        connected = False
-        until = time.monotonic() + 5
-        while not connected and time.monotonic() < until and self.process.poll() is None:
-            try:
-                probe = socket.create_connection(("127.0.0.1", self.port), timeout=0.1)
-                probe.close()
-                connected = True
-            except OSError:
+        # Both the fixture and the real assistant announce their bound address.
+        # Read without changing the open file offset shared with the child.
+        ready = None
+        until = time.monotonic() + 8
+        while not ready and time.monotonic() < until and self.process.poll() is None:
+            output = os.pread(self.errors.fileno(), 65536, 0)
+            ready = re.search(rb"ready on 127\.0\.0\.1:(\d+)\b", output)
+            if not ready:
                 time.sleep(0.02)
-        if not connected:
+        if not ready:
+            self.process.kill()
+            self.process.wait()
             self.errors.seek(0)
-            raise AssertionError(self.errors.read().decode(errors="replace"))
+            with self.errors:
+                raise AssertionError(self.errors.read().decode(errors="replace"))
+        self.port = int(ready.group(1))
+        self.url = ("https" if tls else "http") + "://127.0.0.1:" + str(self.port) + "/mcp"
 
     def curl(self, value=None, overrides=None, method="POST", raw=None):
         fields = headers(value) if value is not None else {"Authorization": "Bearer fixture"}
@@ -120,12 +121,18 @@ class Server:
 
     def stop(self):
         self.process.send_signal(signal.SIGTERM)
-        self.process.wait(timeout=4)
-        self.errors.seek(0)
-        output = self.errors.read()
+        try:
+            self.process.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+            raise
+        finally:
+            self.errors.seek(0)
+            output = self.errors.read()
+            self.errors.close()
         assert self.process.returncode == 241, (self.process.returncode, output)
         assert b"AddressSanitizer" not in output, output.decode(errors="replace")
-        self.errors.close()
 
 
 def wire(value, overrides=None):

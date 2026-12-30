@@ -160,7 +160,7 @@ The remainder of this section records `0292f96bc` and its original test environm
 
 ### Historical build discipline
 
-Use separate external GCC and Clang build directories. Configure, build and test each directory sequentially: Doxygen configuration writes into the source tree. Enable `SNODEC_CONTROL_BUILD_TESTS`, applications and `CHECK_INCLUDES`; set `SNODEC_MCP_SDK_ROOT` to the installed official client package. The SDK regression also needs the adjacent official server package. All npm qualification dependencies belong in temporary storage, never the checkout. Run CTest with a short `TMPDIR` and `-j 1`.
+Use separate external GCC and Clang build directories. Configure, build and test each directory sequentially: Doxygen configuration writes into the source tree. Enable `BUILD_PACKAGING_TESTS`, `BUILD_DEVELOPMENT_TESTS`, applications and `CHECK_INCLUDES`; set `SNODEC_MCP_SDK_ROOT` to the installed official client package. The SDK regression also needs the adjacent official server package. All npm qualification dependencies belong in temporary storage, never the checkout. Run CTest with a short `TMPDIR` and `-j 1`.
 
 The strict Clang configuration uses the repository warning baseline with `-Weverything -Werror`, AddressSanitizer and frame pointers. Run with `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:abort_on_error=1`. Existing third-party warning and include-analysis exclusions remain unchanged. Formatting checks use the committed configurations and exclude the schema-validator submodule.
 

@@ -40,6 +40,7 @@
  */
 
 #include "Features.h"
+#include "core/socket/State.h"
 #include "core/timer/Timer.h"
 #include "mcp/Types.h"
 #include "mcp/server/Config.h"
@@ -53,6 +54,7 @@
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <cstddef>
+#include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <stdexcept>
@@ -176,7 +178,10 @@ int main(int argc, char* argv[]) {
         routerOptions);
     router.mountMetadata(app);
     app.use("/mcp", router);
-    app.listen([](const auto&, const auto&) {
+    app.listen([](const auto& address, const auto& state) {
+        if (state == core::socket::State::OK) {
+            std::cerr << "MCP fixture ready on " << address.toString() << std::endl;
+        }
     });
 
     return WebApp::start();

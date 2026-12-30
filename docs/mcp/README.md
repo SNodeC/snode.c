@@ -12,7 +12,7 @@ Initialize dependencies with `git submodule update --init --recursive` (or clone
 
 ```sh
 cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug \
-  -DSNODEC_BUILD_APPS=ON -DSNODEC_BUILD_TESTS=ON
+  -DSNODEC_BUILD_APPS=ON -DBUILD_PACKAGING_TESTS=ON -DBUILD_DEVELOPMENT_TESTS=ON
 cmake --build "$BUILD_DIR" --target snodec-dev-stdio snodec-dev-http
 ```
 
@@ -177,12 +177,12 @@ ln -s "<datadir>/snode.c/skills/snodec-development" ~/.claude/skills/snodec-deve
 
 [Codex loads personal skills](https://learn.chatgpt.com/docs/build-skills) from `~/.agents/skills`; [Claude Code loads personal skills](https://code.claude.com/docs/en/skills) from `~/.claude/skills` and supports symlinked skill directories. The installation does not modify either user directory.
 
-CTest uses the existing repository mechanism: `McpServerTest` covers dispatch and schema enforcement; `McpStdioTest` covers framing, cancellation, EOF, pressure, logging, quiet mode, and CLI stdout purity; `McpHttpTest` and `McpTlsTest` use curl plus wire-level checks for headers, SSE framing/chunk termination, authentication, cancellation, and era isolation; `McpDevelopmentTest` covers confinement, slicing, cancellation, budgets, previews compiled against the staged installation, and both applications. The independent four-mode `InetHttpServerSseModeTest` verifies the framework's response-based SSE lifetime.
+CTest uses the existing repository mechanism: `McpServerTest` covers dispatch and schema enforcement; `McpStdioTest` covers framing, cancellation, EOF, pressure, logging, quiet mode, and CLI stdout purity; `McpHttpTest` and `McpTlsTest` use curl plus wire-level checks for headers, SSE framing/chunk termination, authentication, cancellation, and era isolation; `McpDevelopmentFunctionalTest` covers confinement, slicing and budgets over stdio and HTTP. The development suite adds `McpDevelopmentTest` for cancellation, deadlines and previews compiled against the staged installation. The independent four-mode `InetHttpServerSseModeTest` verifies the framework's response-based SSE lifetime.
 
 ```sh
 cmake --build "$BUILD_DIR"
 mkdir -p /tmp/snc
-TMPDIR=/tmp/snc ctest --test-dir "$BUILD_DIR" -L mcp --output-on-failure
+TMPDIR=/tmp/snc ctest --test-dir "$BUILD_DIR" -L "^(mcp|consumer)$" --no-tests=error --output-on-failure
 ```
 
 Use a short external temporary directory for all CTest runs because database fixtures reject long Unix-socket paths. The installed-consumer test must run before preview compilation in a fresh build. Official Inspector/SDK and real-client qualification are testing-only operations; neither npm packages nor MCP clients are build dependencies. Exact tool versions, commands, transcripts, and any skipped checks belong in the local qualification report rather than a claim that all future client versions interoperate.

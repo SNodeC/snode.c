@@ -68,22 +68,26 @@ To install under a non-system prefix, change `CMAKE_INSTALL_PREFIX`, omit `sudo`
 | CMake option | Purpose |
 | --- | --- |
 | `SNODEC_BUILD_APPS=OFF` | Omit demos |
-| `SNODEC_BUILD_TESTS=ON` | Enable tests |
+| `BUILD_PACKAGING_TESTS=ON` | Build and register the functional tests used for native packages, including snodec-control |
+| `BUILD_DEVELOPMENT_TESTS=ON` | Build and register additional checks for developers and release qualification |
 | `SNODEC_ENABLE_ASAN=ON` | Enable ASan |
 | `SNODEC_CONTROL_BUILD_TUI=OFF` | CLI only |
 
 `SNODEC_CONTROL_BUILD_TUI=OFF` builds `snodec-control` without its optional Curses terminal UI. AddressSanitizer (ASan) helps detect memory errors during development.
 
-For a development build with tests enabled:
+Both test options default to `OFF`. Enable either one independently or both together. Selection happens during CMake configuration, so CTest needs no label exclusions. Native package builds enable only `BUILD_PACKAGING_TESTS`. OpenWrt cross-builds leave both options off.
+
+The development tests include timing limits, source and compile-time checks, staged installations, and cases that require host facilities such as IPv6 or a disposable MariaDB instance. The functional tests retain timeouts to detect hangs. For a development build with both sets enabled, run
 
 ```text
 cmake -S . -B build-check -G Ninja \
-  -DCMAKE_BUILD_TYPE=Debug -DSNODEC_BUILD_TESTS=ON
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DBUILD_PACKAGING_TESTS=ON -DBUILD_DEVELOPMENT_TESTS=ON
 cmake --build build-check --parallel
-ctest --test-dir build-check --output-on-failure --parallel
+ctest --test-dir build-check --no-tests=error --output-on-failure --parallel
 ```
 
-When MariaDB support is built, the normal test suite uses Python 3 and the installed MariaDB server tools (`mariadb-install-db` and `mariadbd`) to create disposable test databases automatically. No running database service, credentials, additional CMake options or environment-variable setup is required. Each instance uses a Unix socket with TCP disabled and is stopped and removed after its test. Missing server tools produce a clear test failure rather than silently skipping the database cases.
+When MariaDB support is built, the development suite uses Python 3 and the installed MariaDB server tools (`mariadb-install-db` and `mariadbd`) to create disposable test databases automatically. No running database service, credentials, additional CMake options or environment-variable setup is required. Keep the temporary directory path short enough for Unix sockets. Each instance uses a Unix socket with TCP disabled and is stopped and removed after its test. Missing server tools produce a clear test failure rather than silently skipping the database cases.
 
 Hardware-specific capabilities still need an appropriate device and environment. See the framework’s [network test notes](../../tests/component/net/README.md#banner).
 
