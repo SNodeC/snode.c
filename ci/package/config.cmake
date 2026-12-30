@@ -11,11 +11,14 @@ foreach(component IN LISTS CPACK_COMPONENTS_ALL)
     endif()
 endforeach()
 list(JOIN full_requires ", " CPACK_RPM_FULL_PACKAGE_REQUIRES)
-# Publication inventory comes from the same component model as the packages.
-file(MAKE_DIRECTORY "${CPACK_OUTPUT_FILE_PREFIX}")
-file(WRITE "${CPACK_OUTPUT_FILE_PREFIX}/${CPACK_PACKAGE_NAME}.packages"
-     "${names}"
-)
+
+# The worker accepts only package archives at the output root.
+if(NOT DEFINED ENV{OUTPUT_DIR})
+    file(MAKE_DIRECTORY "${CPACK_OUTPUT_FILE_PREFIX}")
+    file(WRITE "${CPACK_OUTPUT_FILE_PREFIX}/${CPACK_PACKAGE_NAME}.packages"
+         "${names}"
+    )
+endif()
 
 set(CPACK_DEBIAN_COMMON_PACKAGE_CONTROL_EXTRA
     "${CMAKE_CURRENT_LIST_DIR}/debian/postinst"
