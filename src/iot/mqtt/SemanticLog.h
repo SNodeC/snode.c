@@ -5,11 +5,24 @@
 #include "log/LogScopeOwner.h"
 #include "log/Logger.h"
 
+#include <cstdint>
+#include <iomanip>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <utility>
 
 namespace iot::mqtt::semantic {
+
+    template <typename Stream>
+    void
+    publishFields(Stream& record, const std::string& client, const std::string& topic, uint8_t qoS, bool retain, bool dup, uint16_t id) {
+        record << "\n   Client: " << nlohmann::json(client) << "\n    Topic: " << nlohmann::json(topic)
+               << "\n      QoS: " << static_cast<unsigned>(qoS) << "\n   Retain: " << std::boolalpha << retain << "\n      DUP: " << dup;
+        if (qoS != 0) {
+            record << "\nPacket ID: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+        }
+    }
 
     inline const logger::LogScopeOwner& mqttLogScope() {
         static const logger::LogScopeOwner scope(logger::LogOrigin::Framework, logger::LogBoundary::Connection, "iot.mqtt");

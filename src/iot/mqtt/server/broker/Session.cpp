@@ -44,13 +44,13 @@
 #include "iot/mqtt/SemanticLog.h"
 #include "iot/mqtt/server/Mqtt.h"
 
-
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 
 #include <algorithm>
 #include <deque>
 #include <iterator>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -76,49 +76,49 @@ namespace iot::mqtt::server::broker {
     bool Session::sendPublish(Message& message, uint8_t qoS, bool retain) {
         bool accepted = true;
         const auto& log = this->log();
-        log.info() << "TopicName: " << message.getTopic();
-        log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
-        log.debug() << "QoS: " << static_cast<uint16_t>(std::min(qoS, message.getQoS()));
+        const uint8_t effectiveQoS = std::min(message.getQoS(), qoS);
 
         if (isActive()) {
-            log.debug() << "ClientId: " << mqtt->getClientId();
-            log.debug() << "OriginClientId: " << message.getOriginClientId();
+            log.debug() << "ClientId: " << mqtt->getClientId() << "\nOriginClientId: " << message.getOriginClientId();
 
-            if ((mqtt->getReflect() || mqtt->getClientId() != message.getOriginClientId())) {
-                const auto result = mqtt->sendPublish(message.getTopic(),
-                                                      message.getMessage(),
-                                                      std::min(message.getQoS(), qoS),
-                                                      !mqtt->getReflect() ? message.getOriginRetain() || retain : retain);
+            if (mqtt->getReflect() || mqtt->getClientId() != message.getOriginClientId()) {
+                const bool effectiveRetain = retain || (!mqtt->getReflect() && message.getOriginRetain());
+                const auto result = mqtt->sendPublish(message.getTopic(), message.getMessage(), effectiveQoS, effectiveRetain);
                 using Status = iot::mqtt::Mqtt::Submission::Status;
                 accepted = result.status == Status::Submitted || result.status == Status::Pending;
+
                 if (!accepted) {
                     log.error() << "PUBLISH refused for " << mqtt->getClientId()
                                 << ", submission status=" << static_cast<int>(result.status);
+                } else if (log.enabled(logger::LogLevel::Info)) {
+                    std::ostringstream delivery;
+                    delivery << "PUBLISH submitted";
+                    semantic::publishFields(
+                        delivery, mqtt->getClientId(), message.getTopic(), effectiveQoS, effectiveRetain, false, result.packetIdentifier);
+                    delivery << "\n  Payload";
+                    log.hexDump(logger::LogLevel::Info, delivery.view(), message.getMessage());
                 }
             } else {
-                log.info() << "Suppress reflection to origin to avoid message looping";
+                log.info() << "Suppress PUBLISH to origin\n    Topic: " << nlohmann::json(message.getTopic());
             }
+        } else if (effectiveQoS > 0) {
+            messageQueue.emplace_back(message);
+            messageQueue.back().setQoS(effectiveQoS);
+            log.info() << "PUBLISH queued\n    Topic: " << nlohmann::json(message.getTopic())
+                       << "\n      QoS: " << static_cast<unsigned>(effectiveQoS);
         } else {
-            // Offline session behavior:
-            // - QoS 0 publications MUST NOT be queued (best-effort only).
-            // - QoS 1/2 publications may be queued for later delivery (persisted sessions).
-            const uint8_t effectiveQoS = static_cast<uint8_t>(std::min(message.getQoS(), qoS));
-            if (effectiveQoS > 0) {
-                messageQueue.emplace_back(message);
-                messageQueue.back().setQoS(effectiveQoS);
-            } else {
-                log.info() << "Drop QoS0 message for inactive session";
-            }
+            log.info() << "Drop QoS0 message for inactive session\n    Topic: " << nlohmann::json(message.getTopic());
         }
+
         return accepted;
     }
 
     void Session::publishQueued() {
-        log().info() << "send queued messages ...";
+        const auto queued = messageQueue.size();
         while (isActive() && !messageQueue.empty() && sendPublish(messageQueue.front(), messageQueue.front().getQoS(), false)) {
             messageQueue.pop_front();
         }
-        log().info() << "... done";
+        log().info() << "PUBLISH queue processed  Initial: " << queued << "  Remaining: " << messageQueue.size();
     }
 
     Session* Session::renew(iot::mqtt::server::Mqtt* mqtt) {

@@ -75,7 +75,6 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
-#include <sstream>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -242,12 +241,13 @@ namespace iot::mqtt::client {
 
     void Mqtt::_onConnack(const iot::mqtt::client::packets::Connack& connack) {
         const auto log = clientLog(*this);
-        log.info() << "Acknowledge Flag: " << static_cast<int>(connack.getAcknowledgeFlags());
-        log.info() << "Return code: " << static_cast<int>(connack.getReturnCode());
-        log.info() << "Session present: " << connack.getSessionPresent();
+        (connack.getReturnCode() == MQTT_CONNACK_ACCEPT ? log.info() : log.error())
+            << "CONNACK " << (connack.getReturnCode() == MQTT_CONNACK_ACCEPT ? "accepted" : "refused")
+            << "\n    Return code: " << static_cast<unsigned>(connack.getReturnCode())
+            << "\nSession present: " << connack.getSessionPresent() << "\n      Ack flags: 0x" << std::hex << std::setfill('0')
+            << std::setw(2) << static_cast<unsigned>(connack.getAcknowledgeFlags());
 
         if (connack.getReturnCode() != MQTT_CONNACK_ACCEPT) {
-            log.error() << "Negative ack received";
             sessionRejected();
             onConnackRejected(connack);
         } else if (!restoreSession(connack.getSessionPresent())) {
@@ -280,29 +280,24 @@ namespace iot::mqtt::client {
         const auto log = clientLog(*this);
         const auto id = suback.getPacketIdentifier();
         if (id == 0) {
-            log.error() << "PackageIdentifier missing";
+            log.error() << "SUBACK missing packet ID";
             mqttContext->close();
         } else {
-            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
-
             const auto& codes = suback.getReturnCodes();
             if (log.enabled(logger::LogLevel::Debug)) {
-                std::ostringstream ss;
-                std::size_t i = 0;
-                for (const uint8_t returnCode : codes) {
-                    if (i != 0 && i % 8 == 0) {
-                        ss << "\n                                                       ";
-                    }
-                    ++i;
-                    ss << "0x" << std::hex << std::setfill('0') << std::setw(2) << static_cast<uint16_t>(returnCode) << " ";
+                auto record = log.debug();
+                record << "SUBACK received\n   Packet ID: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << "\nReturn codes:";
+                for (const uint8_t code : codes) {
+                    record << " 0x" << std::setw(2) << static_cast<unsigned>(code);
                 }
-                log.debug() << "Return codes: " << ss.str();
             }
 
             if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second != 0) {
                 if (codes.size() != it->second || !std::ranges::all_of(codes, [](uint8_t code) {
                         return code <= 2 || code == 0x80;
                     })) {
+                    log.error() << "Invalid SUBACK for packet ID " << id << ": expected " << it->second << " valid results, received "
+                                << codes.size();
                     mqttContext->close();
                 } else {
                     subscriptions.erase(it);
@@ -317,10 +312,10 @@ namespace iot::mqtt::client {
         const auto log = clientLog(*this);
         const auto id = unsuback.getPacketIdentifier();
         if (id == 0) {
-            log.error() << "PacketIdentifier missing";
+            log.error() << "UNSUBACK missing packet ID";
             mqttContext->close();
         } else {
-            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
+            log.debug() << "UNSUBACK received  Packet ID: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
 
             if (auto it = subscriptions.find(id); it != subscriptions.end() && it->second == 0) {
                 subscriptions.erase(it);
@@ -369,7 +364,8 @@ namespace iot::mqtt::client {
         if (result.status == Submission::Status::Pending) {
             const auto log = clientLog(*this);
             for (const Topic& topic : topics) {
-                log.info() << "SUBSCRIBE with qos=" << static_cast<uint16_t>(topic.getQoS()) << " for " << topic.getName();
+                log.info() << "SUBSCRIBE  Filter: " << nlohmann::json(topic.getName()) << "  QoS: " << static_cast<unsigned>(topic.getQoS())
+                           << "  Packet ID: 0x" << std::hex << std::setfill('0') << std::setw(4) << result.packetIdentifier;
             }
 
             if (send(iot::mqtt::packets::Subscribe(result.packetIdentifier, topics))) {
@@ -392,7 +388,8 @@ namespace iot::mqtt::client {
         if (result.status == Submission::Status::Pending) {
             const auto log = clientLog(*this);
             for (const std::string& topic : topics) {
-                log.info() << "UNSUBSCRIBE from " << topic;
+                log.info() << "UNSUBSCRIBE  Filter: " << nlohmann::json(topic) << "  Packet ID: 0x" << std::hex << std::setfill('0')
+                           << std::setw(4) << result.packetIdentifier;
             }
 
             if (send(iot::mqtt::packets::Unsubscribe(result.packetIdentifier, topics))) {

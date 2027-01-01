@@ -67,6 +67,7 @@
 
 #include <cstdint>
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <optional>
 
 #endif // DOXYGEN_SHOULD_SKIP_THIS
@@ -184,16 +185,14 @@ namespace iot::mqtt::server {
         }
 
         if (broker->hasRetainedSession(clientId)) {
-            log.info() << "Retained session found for ClientId = " << clientId;
+            log.debug() << "Retained session found for client=" << nlohmann::json(clientId);
             if (cleanSession) {
-                log.debug() << "New SessionId = " << this;
                 sendConnack(MQTT_CONNACK_ACCEPT, MQTT_SESSION_NEW);
 
                 broker->unsubscribe(clientId);
                 initSession(broker->newSession(clientId, this), keepAlive);
                 sessionEstablished(false);
             } else {
-                log.debug() << "Renew SessionId = " << this;
                 sendConnack(MQTT_CONNACK_ACCEPT, MQTT_SESSION_PRESENT);
 
                 initSession(broker->renewSession(clientId, this), keepAlive);
@@ -201,9 +200,6 @@ namespace iot::mqtt::server {
                 broker->restartSession(clientId);
             }
         } else {
-            log.info() << "No session found for ClientId = " << clientId;
-            log.info() << "new SessionId = " << this;
-
             sendConnack(MQTT_CONNACK_ACCEPT, MQTT_SESSION_NEW);
 
             initSession(broker->newSession(clientId, this), keepAlive);
@@ -215,11 +211,9 @@ namespace iot::mqtt::server {
         if (broker->isActiveSession(clientId, this)) {
             if (cleanSession) {
                 log.debug() << prefix << "Delete session for ClientId = " << clientId;
-                log.debug() << prefix << "SessionId = " << this;
                 broker->deleteSession(clientId);
             } else {
                 log.debug() << prefix << "Retain session for ClientId = " << clientId;
-                log.debug() << prefix << "SessionId = " << this;
                 broker->retainSession(clientId);
             }
             session = nullptr;
@@ -249,30 +243,25 @@ namespace iot::mqtt::server {
 
     void Mqtt::_onConnect(const iot::mqtt::server::packets::Connect& connect) {
         const auto log = serverLog(*this);
-        log.info() << "Protocol: " << connect.getProtocol();
-        log.info() << "Version: " << static_cast<uint16_t>(connect.getLevel());
-        log.info() << "ConnectFlags: 0x" << std::hex << std::setfill('0') << std::setw(2)
-                   << static_cast<uint16_t>(connect.getConnectFlags()) << std::dec << std::setw(0);
-        log.info() << "KeepAlive: " << connect.getKeepAlive();
-        log.info() << "ClientID: " << connect.getClientId();
-        log.info() << "CleanSession: " << connect.getCleanSession();
+        log.info() << "CONNECT received"
+                   << "\n       Client: " << nlohmann::json(connect.getClientId())
+                   << "\n     Protocol: " << nlohmann::json(connect.getProtocol()) << " level " << static_cast<unsigned>(connect.getLevel())
+                   << "\n   Keep alive: " << connect.getKeepAlive() << " s"
+                   << "\nClean session: " << std::boolalpha << connect.getCleanSession() << "\n        Flags: 0x" << std::hex
+                   << std::setfill('0') << std::setw(2) << static_cast<unsigned>(connect.getConnectFlags());
 
-        if (connect.getWillFlag()) {
-            log.debug() << "WillTopic: " << connect.getWillTopic();
-            log.debug() << "WillMessage supplied: " << !connect.getWillMessage().empty() << " (size=" << connect.getWillMessage().size()
-                        << ")";
-            log.info() << "WillQoS: " << static_cast<uint16_t>(connect.getWillQoS());
-            log.info() << "WillRetain: " << connect.getWillRetain();
+        if (connect.getWillFlag() && log.enabled(logger::LogLevel::Debug)) {
+            log.debug() << "CONNECT will\n    Topic: " << nlohmann::json(connect.getWillTopic())
+                        << "\n      QoS: " << static_cast<unsigned>(connect.getWillQoS()) << "\n   Retain: " << std::boolalpha
+                        << connect.getWillRetain() << "\n    Bytes: " << connect.getWillMessage().size();
         }
-        log.debug() << "Username supplied: " << connect.getUsernameFlag();
-        log.debug() << "Password supplied: " << connect.getPasswordFlag();
 
         if (connect.getProtocol() != "MQTT") {
             log.error() << "Wrong Protocol: " << connect.getProtocol();
             sessionRejected(connect.getClientId());
             mqttContext->close();
         } else if ((connect.getLevel()) != MQTT_VERSION_3_1_1) {
-            log.error() << "Wrong Protocol Level: " << MQTT_VERSION_3_1_1 << " != " << connect.getLevel();
+            log.error() << "Wrong Protocol Level: " << MQTT_VERSION_3_1_1 << " != " << static_cast<unsigned>(connect.getLevel());
             sendConnack(MQTT_CONNACK_UNACEPTABLEVERSION, MQTT_SESSION_NEW);
 
             sessionRejected(connect.getClientId());
@@ -340,20 +329,17 @@ namespace iot::mqtt::server {
     void Mqtt::_onSubscribe(const iot::mqtt::server::packets::Subscribe& subscribe) {
         const auto log = serverLog(*this);
         if (subscribe.getPacketIdentifier() == 0) {
-            log.error() << "PackageIdentifier missing";
+            log.error() << "SUBSCRIBE missing packet ID";
             mqttContext->close();
         } else {
-            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << subscribe.getPacketIdentifier()
-                        << std::dec;
-
-            for (const iot::mqtt::Topic& topic : subscribe.getTopics()) {
-                log.info() << "Topic filter: '" << topic.getName() << "', QoS: " << static_cast<uint16_t>(topic.getQoS());
-            }
-
             std::list<uint8_t> returnCodes;
             for (const iot::mqtt::Topic& topic : subscribe.getTopics()) {
                 const uint8_t returnCode = broker->subscribe(clientId, topic.getName(), topic.getQoS());
                 returnCodes.push_back(returnCode);
+                (returnCode == SUBSCRIPTION_FAILURE ? log.warn() : log.info())
+                    << "SUBSCRIBE  Filter: " << nlohmann::json(topic.getName()) << "  QoS: " << static_cast<unsigned>(topic.getQoS())
+                    << "  Result: 0x" << std::hex << std::setfill('0') << std::setw(2) << static_cast<unsigned>(returnCode)
+                    << "  Packet ID: 0x" << std::setw(4) << subscribe.getPacketIdentifier();
             }
 
             sendSuback(subscribe.getPacketIdentifier(), returnCodes);
@@ -365,17 +351,12 @@ namespace iot::mqtt::server {
     void Mqtt::_onUnsubscribe(const iot::mqtt::server::packets::Unsubscribe& unsubscribe) {
         const auto log = serverLog(*this);
         if (unsubscribe.getPacketIdentifier() == 0) {
-            log.error() << "PackageIdentifier missing";
+            log.error() << "UNSUBSCRIBE missing packet ID";
             mqttContext->close();
         } else {
-            log.debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << unsubscribe.getPacketIdentifier()
-                        << std::dec;
-
             for (const std::string& topic : unsubscribe.getTopics()) {
-                log.info() << "Topic: " << topic;
-            }
-
-            for (const std::string& topic : unsubscribe.getTopics()) {
+                log.info() << "UNSUBSCRIBE  Filter: " << nlohmann::json(topic) << "  Packet ID: 0x" << std::hex << std::setfill('0')
+                           << std::setw(4) << unsubscribe.getPacketIdentifier();
                 broker->unsubscribe(clientId, topic);
             }
 

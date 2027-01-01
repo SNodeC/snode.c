@@ -305,6 +305,8 @@ namespace logger {
     private:
         BoundaryLogger(OwnedLogScope scope, Sink sink, LogLevel threshold, Clock clock);
 
+        LogRecord makeRecord(LogLevel level, std::string message, LogRecordOptions options = {}) const;
+
         template <class... Args>
         void emitFormatted(LogLevel level, std::string_view format, Args&&... args) const {
             if (!enabled(level)) {

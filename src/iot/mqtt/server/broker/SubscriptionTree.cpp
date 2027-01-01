@@ -74,6 +74,8 @@ namespace iot::mqtt::server::broker {
 
         if (isValidTopicFilter(topic)) {
             head.subscribe(clientId, qoS, topic);
+            log().debug() << "Subscription set  Client: " << nlohmann::json(clientId) << "  Filter: " << nlohmann::json(topic)
+                          << "  QoS: " << static_cast<unsigned>(qoS);
 
             success = true;
         } else {
@@ -99,6 +101,7 @@ namespace iot::mqtt::server::broker {
     void SubscriptionTree::unsubscribe(const std::string& topic, const std::string& clientId) {
         if (isValidTopicFilter(topic)) {
             head.unsubscribe(clientId, topic);
+            log().debug() << "Unsubscribe  Client: " << nlohmann::json(clientId) << "  Filter: " << nlohmann::json(topic);
         } else {
             log().error() << "Unsubscribe: Invalid topic: " << topic;
         }
@@ -106,6 +109,7 @@ namespace iot::mqtt::server::broker {
 
     void SubscriptionTree::unsubscribe(const std::string& clientId) {
         head.unsubscribe(clientId);
+        log().debug() << "Unsubscribe all  Client: " << nlohmann::json(clientId);
     }
 
     std::list<std::string> SubscriptionTree::getSubscriptions(const std::string& clientId) const {
@@ -148,8 +152,6 @@ namespace iot::mqtt::server::broker {
             const std::string level(takeTopicLevel(topic));
             topicLevels.try_emplace(level, level).first->second.subscribe(clientId, qoS, topic);
         } else {
-            log().info() << "Subscribe";
-            log().info() << "ClientId: " << clientId;
             clientIds[clientId] = qoS;
         }
     }
@@ -168,10 +170,6 @@ namespace iot::mqtt::server::broker {
                 plus->second.collectRecipients(message, topic, recipients);
             }
         } else {
-            const auto& log = this->log();
-            log.info() << "Found match:";
-            log.info() << "Topic: '" << message.getTopic() << "'";
-            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
             for (const auto& [clientId, qoS] : clientIds) {
                 auto& highestQoS = recipients[clientId];
                 highestQoS = std::max(highestQoS, qoS);
@@ -184,11 +182,7 @@ namespace iot::mqtt::server::broker {
 
     bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId, std::optional<std::string_view> topic) {
         if (!topic) {
-            if (clientIds.erase(clientId) != 0) {
-                log().info() << "Unsubscribe";
-                log().info() << "ClientId: " << clientId;
-                log().info() << "Topic: " << topicLevel;
-            }
+            clientIds.erase(clientId);
         } else {
             const std::string topicLevel(takeTopicLevel(topic));
 
@@ -206,11 +200,7 @@ namespace iot::mqtt::server::broker {
     }
 
     bool SubscriptionTree::TopicLevel::unsubscribe(const std::string& clientId) {
-        if (clientIds.erase(clientId) != 0) {
-            log().info() << "Unsubscribe";
-            log().info() << "ClientId: " << clientId;
-            log().info() << "Topic: " << topicLevel;
-        }
+        clientIds.erase(clientId);
 
         for (auto it = topicLevels.begin(); it != topicLevels.end();) {
             if (it->second.unsubscribe(clientId)) {

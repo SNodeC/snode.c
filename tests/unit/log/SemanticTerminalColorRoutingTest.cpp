@@ -270,6 +270,7 @@ int main() {
             logger::Logger::disableLogToFile();
             const std::string file = readFile(filePath);
             result.expectTrue(stripAnsi(output) == file, "new API sends equivalent plain and terminal content");
+            result.expectTrue(!contains(file, "1970-01-01T00:00:00.000Z"), "public hex dumps carry their emission time");
             result.expectTrue(contains(file, "Binary (5 bytes)") && contains(file, "Bytes (5 bytes)") &&
                                   contains(file, "Empty (0 bytes)") && contains(file, "41 00 1b 0a 5a"),
                               "both public overloads preserve binary bytes and explicit empty input");
@@ -283,17 +284,24 @@ int main() {
         resetLogger();
         logger::Logger::setDisableColor(true);
         std::vector<logger::LogRecord> records;
-        auto log = makeLogger(
-            {logger::LogOrigin::Application, logger::LogBoundary::Application, "hex-api", {}, logger::LogRole::Unknown, {}},
-            [&](logger::LogRecord record) {
-                records.push_back(std::move(record));
-            },
-            logger::LogLevel::Info);
+        const auto capture = [&](logger::LogRecord record) {
+            records.push_back(std::move(record));
+        };
+        const logger::LogScope scope{
+            logger::LogOrigin::Application, logger::LogBoundary::Application, "hex-api", {}, logger::LogRole::Unknown, {}};
+        auto log = makeLogger(scope, capture, logger::LogLevel::Info, fixedClock());
         log.hexDump(logger::LogLevel::Trace, "Suppressed", "payload");
         result.expectTrue(records.empty(), "disabled hex dump does not emit");
         log.hexDump(logger::LogLevel::Info, "Plain", "payload");
         result.expectTrue(records.size() == 1 && (!records[0].terminalMessage || records[0].terminalMessage->empty()),
                           "plain-only output does not construct a colored dump");
+
+        auto deferred = makeLogger(scope, {capture, true}, logger::LogLevel::Info, fixedClock());
+        deferred.hexDump(logger::LogLevel::Info, "Deferred", "payload");
+        deferred.hexDump(logger::LogLevel::Info, "Empty", "");
+        result.expectTrue(records.size() == 3 && records[0].ts == fixedTimestamp() && records[1].ts == fixedTimestamp() &&
+                              records[2].ts == fixedTimestamp(),
+                          "immediate, deferred and empty dumps all use the logger clock");
     }
     return result.processResult();
 }

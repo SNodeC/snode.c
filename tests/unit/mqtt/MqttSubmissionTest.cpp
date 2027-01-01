@@ -317,6 +317,11 @@ int main() {
         wire.receive(packets::Suback(3, {1, 0x80}).serialize());
         sender->sendUnsubscribe({"room/+"});
         wire.receive(packets::Unsuback(4).serialize());
+
+        sender->sendPublish("room/clear", "", 0, true);
+        wire.receive(packets::Publish(0, "room/live", "fresh", 0, false, false).serialize());
+        wire.receive(packets::Publish(42, "room/\nvalue", "retry", 1, true, true).serialize());
+
         for (const auto& packet : {packets::Puback(0).serialize(),
                                    packets::Pubrec(0).serialize(),
                                    packets::Pubcomp(0).serialize(),
@@ -334,23 +339,48 @@ int main() {
                                   Capture::matchingIdentityAndLevel(records, component, "diagnostics", message, level),
                               std::string(message));
         };
-        check("iot.mqtt", "Topic: room/value", "debug");
+        check("iot.mqtt", "PUBLISH send\n   Client: \"id\"", "debug", 3);
+        check("iot.mqtt", "PUBLISH received\n   Client: \"id\"", "debug", 2);
+        check("iot.mqtt",
+              "PUBLISH send\n   Client: \"id\"\n    Topic: \"room/value\"\n      QoS: 1\n   Retain: true\n      DUP: false\nPacket ID: "
+              "0x0001",
+              "debug");
+        check("iot.mqtt",
+              "PUBLISH send\n   Client: \"id\"\n    Topic: \"room/other\"\n      QoS: 2\n   Retain: false\n      DUP: false\nPacket ID: "
+              "0x0002",
+              "debug");
+        check("iot.mqtt",
+              "PUBLISH received\n   Client: \"id\"\n    Topic: \"room/\\nvalue\"\n      QoS: 1\n   Retain: true\n      DUP: true\nPacket "
+              "ID: 0x002a",
+              "debug");
+        for (const auto& record : records) {
+            const auto message = record.value("message", "");
+            if (message.starts_with("PUBLISH ") && message.find("QoS: 0") != std::string::npos) {
+                result.expectTrue(message.find("Packet ID") == std::string::npos, "QoS 0 has no packet identifier");
+            }
+        }
+        check("iot.mqtt",
+              "PUBLISH send\n   Client: \"id\"\n    Topic: \"room/clear\"\n      QoS: 0\n   Retain: true\n      DUP: false",
+              "debug");
+        check("iot.mqtt",
+              "PUBLISH received\n   Client: \"id\"\n    Topic: \"room/live\"\n      QoS: 0\n   Retain: false\n      DUP: false",
+              "debug");
         check("iot.mqtt", "Message (4 bytes)", "trace");
-        check("iot.mqtt", "QoS: 1", "debug");
-        check("iot.mqtt", "PacketIdentifier: 1", "debug");
-        check("iot.mqtt", "DUP: ", "debug", 2);
-        check("iot.mqtt", "Retain: ", "debug", 2);
-        check("iot.mqtt", "PacketIdentifier: 0x0001", "debug");
-        check("iot.mqtt", "PacketIdentifier: 0x0002", "debug", 3);
-        check("iot.mqtt", "PackageIdentifier missing", "error", 3);
-        check("iot.mqtt.client", "PackageIdentifier missing", "error");
-        check("iot.mqtt.client", "PacketIdentifier missing", "error");
-        check("iot.mqtt.client", "SUBSCRIBE with qos=1 for room/+", "info");
-        check("iot.mqtt.client", "SUBSCRIBE with qos=0 for other", "info");
-        check("iot.mqtt.client", "PacketIdentifier: 0x0003", "debug");
-        check("iot.mqtt.client", "Return codes: 0x01 0x80", "debug");
-        check("iot.mqtt.client", "UNSUBSCRIBE from room/+", "info");
-        check("iot.mqtt.client", "PacketIdentifier: 0x0004", "debug");
+        check("iot.mqtt", "Message (5 bytes)", "trace", 2);
+        check("iot.mqtt", "PUBACK received: client=\"id\"\nPacket ID: 0x0001", "debug");
+        check("iot.mqtt", "PUBREC received: client=\"id\"\nPacket ID: 0x0002", "debug", 2);
+        check("iot.mqtt", "PUBREL send: client=\"id\"\nPacket ID: 0x0002", "debug", 2);
+        check("iot.mqtt", "PUBCOMP received: client=\"id\"\nPacket ID: 0x0002", "debug");
+        check("iot.mqtt", "PUBACK missing packet ID", "error");
+        check("iot.mqtt", "PUBREC missing packet ID", "error");
+        check("iot.mqtt", "PUBCOMP missing packet ID", "error");
+        check("iot.mqtt.client", "SUBACK missing packet ID", "error");
+        check("iot.mqtt.client", "UNSUBACK missing packet ID", "error");
+        check("iot.mqtt.client", "SUBSCRIBE  Filter: \"room/+\"  QoS: 1  Packet ID: 0x0003", "info");
+        check("iot.mqtt.client", "SUBSCRIBE  Filter: \"other\"  QoS: 0  Packet ID: 0x0003", "info");
+        check("iot.mqtt.client", "SUBACK received\n   Packet ID: 0x0003\nReturn codes: 0x01 0x80", "debug");
+        check("iot.mqtt.client", "UNSUBSCRIBE  Filter: \"room/+\"  Packet ID: 0x0004", "info");
+        check("iot.mqtt.client", "UNSUBACK received  Packet ID: 0x0004", "debug");
     }
     return result.processResult();
 }

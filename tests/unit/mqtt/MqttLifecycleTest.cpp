@@ -76,11 +76,16 @@ int main() {
 
     broker->newSession("client-resumed", nullptr);
     broker->retainSession("client-resumed");
+    broker->subscribe("client-resumed", "room/#", 1);
+    broker->subscribe("client-resumed", "room/+", 0);
+    broker->publish("sensor", "room/temp", "sample", 2, true);
+    broker->publish("sensor", "room/status", "offline", 0, false);
     {
         FakeSocketConnection socket(2, "socket-resumed");
         BufferContext context(new iot::mqtt::server::Mqtt("display-resumed", broker), socket, connectPacket("client-resumed", false));
         context.onConnected();
         context.process();
+        broker->subscribe("client-resumed", "room/temp", 0);
         context.onDisconnected();
     }
 
@@ -142,10 +147,26 @@ int main() {
     result.expectTrue(matchingLevel(records, "mqtt session ended", "info"), "MQTT session end uses Info");
     result.expectTrue(matchingLevel(records, "mqtt session rejected", "debug"), "MQTT session rejection uses Debug");
 
-    for (const auto* message : {"send queued messages ...", "... done"}) {
-        const auto* record = findRecord(records, "iot.mqtt.session", message);
-        result.expectTrue(record && record->value("level", "") == "info", message);
-    }
+    const auto* drained = findRecord(records, "iot.mqtt.session", "PUBLISH queue processed  Initial: 1  Remaining: 0");
+    result.expectTrue(drained && drained->value("level", "") == "info", "resumed queue reports original and remaining depth");
+
+    result.expectTrue(countMessage(records, "PUBLISH queued\n    Topic: \"room/temp\"\n      QoS: 1") == 1,
+                      "overlapping filters queue one message at the effective QoS");
+    result.expectTrue(countMessage(records, "Drop QoS0 message for inactive session\n    Topic: \"room/status\"") == 1,
+                      "an offline QoS 0 publication is logged as dropped");
+    using Capture = tests::support::SemanticLogCapture;
+    const auto submitted = [&](std::string_view fields) {
+        const std::string prefix = "PUBLISH submitted\n   Client: \"client-resumed\"\n    Topic: \"room/temp\"\n";
+        const std::string message = prefix + std::string(fields) + "\n  Payload (6 bytes)\n";
+
+        return Capture::count(records, "iot.mqtt.session", "", message) == 1;
+    };
+    result.expectTrue(submitted("      QoS: 1\n   Retain: false\n      DUP: false\nPacket ID: 0x0001") &&
+                          submitted("      QoS: 0\n   Retain: true\n      DUP: false"),
+                      "queued and retained delivery show the flags actually submitted and the corresponding payload");
+    result.expectTrue(Capture::count(records, "iot.mqtt.session", "", "PUBLISH submitted") == 2 &&
+                          !findRecord(records, "iot.mqtt.broker", "Message (") && !findRecord(records, "iot.mqtt.session", "Message ("),
+                      "only submitted deliveries dump the payload once, independent of matching filters");
 
     const nlohmann::json* commonDiagnostic = findRecord(records, "iot.mqtt", "Fixed Header: PacketType:");
     result.expectTrue(commonDiagnostic != nullptr, "common MQTT diagnostic is captured after connection binding");
@@ -184,7 +205,8 @@ int main() {
         }
     }
 
-    const nlohmann::json* serverDiagnostic = findRecord(records, "iot.mqtt.server", "ClientID: client-established");
+    const nlohmann::json* serverDiagnostic =
+        findRecord(records, "iot.mqtt.server", "CONNECT received\n       Client: \"client-established\"\n     Protocol: \"MQTT\" level 4");
     result.expectTrue(serverDiagnostic != nullptr, "role-specific server diagnostic is captured after connection binding");
     if (serverDiagnostic != nullptr) {
         const std::string message = serverDiagnostic->value("message", "");

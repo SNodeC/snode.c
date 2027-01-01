@@ -158,8 +158,9 @@ namespace iot::mqtt {
         static std::string toHexString(const std::string& data);
 
     private:
-        bool send(const std::vector<char>& data) const;
         const logger::BoundaryLogger& log() const;
+        void printPacket(const ControlPacket& packet, const char* direction) const;
+
         void sessionEstablished(bool resumed);
         void sessionRejected(const std::string& rejectedClientId = {});
 

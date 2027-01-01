@@ -172,7 +172,7 @@ namespace iot::mqtt::server::broker {
     }
 
     void Broker::restartSession(const std::string& clientId) {
-        log().info() << "Queued: Send PUBLISH: " << clientId;
+        log().info() << "Resume PUBLISH queue for client=" << clientId;
         sessionStore[clientId].publishQueued();
     }
 
@@ -238,7 +238,7 @@ namespace iot::mqtt::server::broker {
     }
 
     void Broker::sendPublish(const std::string& clientId, Message& message, uint8_t qoS, bool retain) {
-        log().info() << "Send PUBLISH: " << clientId;
+        log().info() << "Route PUBLISH to client=" << clientId;
 
         sessionStore[clientId].sendPublish(message, qoS, retain);
     }

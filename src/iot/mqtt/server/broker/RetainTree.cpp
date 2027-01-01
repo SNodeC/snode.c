@@ -133,12 +133,9 @@ namespace iot::mqtt::server::broker {
     }
 
     void RetainTree::TopicLevel::retain(Message&& message, std::optional<std::string_view> topic) {
-        const auto& log = this->log();
         if (!topic) {
-            log.debug() << "Retain:";
-            log.debug() << "Topic: " << message.getTopic();
-            log.hexDump(logger::LogLevel::Debug, "Message", message.getMessage());
-            log.debug() << "QoS: " << static_cast<uint16_t>(message.getQoS());
+            log().debug() << "Store retained PUBLISH\n    Topic: " << nlohmann::json(message.getTopic())
+                          << "\n      QoS: " << static_cast<unsigned>(message.getQoS()) << "\n    Bytes: " << message.getMessage().size();
 
             this->message = std::move(message);
         } else {
@@ -150,8 +147,7 @@ namespace iot::mqtt::server::broker {
 
     bool RetainTree::TopicLevel::release(std::optional<std::string_view> topic) {
         if (!topic) {
-            log().debug() << "Release retained:";
-            log().debug() << "Topic: " << message.getTopic();
+            log().debug() << "Release retained PUBLISH\n    Topic: " << nlohmann::json(message.getTopic());
 
             message = Message();
         } else {
@@ -173,10 +169,6 @@ namespace iot::mqtt::server::broker {
     void RetainTree::TopicLevel::appear(const std::string& clientId, std::optional<std::string_view> topic, uint8_t qoS, bool root) {
         const bool subtree = topic == "#";
         if ((!topic || subtree) && !message.getTopic().empty()) {
-            const auto& log = this->log();
-            log.info() << "Retained Topic found:";
-            log.info() << "Topic: " << message.getTopic();
-            log.hexDump(logger::LogLevel::Info, "Message", message.getMessage());
             broker->sendPublish(clientId, message, std::min(message.getQoS(), qoS), true);
         }
         if (topic) {

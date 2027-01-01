@@ -62,6 +62,8 @@
 #include <functional>
 #include <iomanip>
 #include <map>
+#include <nlohmann/json.hpp>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -144,6 +146,7 @@ namespace iot::mqtt {
                 consumed = fixedHeader.deserialize(mqttContext);
 
                 if (fixedHeader.isError()) {
+                    log().warn() << "Invalid MQTT fixed header, closing connection";
                     mqttContext->close();
                     break;
                 }
@@ -152,6 +155,8 @@ namespace iot::mqtt {
                 }
                 printFixedHeader(fixedHeader);
                 if (maximumRemainingLength != 0 && fixedHeader.getRemainingLength() > maximumRemainingLength) {
+                    log().warn() << "Packet too large: remaining bytes=" << fixedHeader.getRemainingLength()
+                                 << " limit=" << maximumRemainingLength;
                     mqttContext->closePacketTooLarge();
                     break;
                 }
@@ -161,13 +166,13 @@ namespace iot::mqtt {
                 fixedHeader.reset();
 
                 if (controlPacketDeserializer == nullptr) {
-                    log().debug() << "Received packet-type is unavailable ... closing connection";
+                    log().warn() << "Unexpected packet type, closing connection";
 
                     mqttContext->close();
                     break;
                 }
                 if (controlPacketDeserializer->isError()) {
-                    log().debug() << "Fixed header has error ... closing connection";
+                    log().warn() << "Invalid fixed header, closing connection";
 
                     delete controlPacketDeserializer;
                     controlPacketDeserializer = nullptr;
@@ -183,7 +188,7 @@ namespace iot::mqtt {
                 consumed += controlPacketDeserializer->deserialize(mqttContext);
 
                 if (controlPacketDeserializer->isError()) {
-                    log().debug() << "Control packet has error ... closing connection";
+                    log().warn() << "Malformed control packet, closing connection";
                     mqttContext->close();
 
                     delete controlPacketDeserializer;
@@ -230,7 +235,6 @@ namespace iot::mqtt {
         for (const auto* entry : inSequence(session->outgoingPublishMap, [](const auto& outgoing) {
                  return outgoing.sequence;
              })) {
-            log().debug() << "PUBLISH Resend";
             ++blockCount(entry->first);
             send(entry->second.publish);
         }
@@ -275,12 +279,9 @@ namespace iot::mqtt {
     }
 
     bool Mqtt::send(const ControlPacket& controlPacket) const {
-        log().debug() << controlPacket.getName() << " send: client=" << clientId;
+        printPacket(controlPacket, "send");
 
-        return send(controlPacket.serialize());
-    }
-
-    bool Mqtt::send(const std::vector<char>& data) const {
+        const auto data = controlPacket.serialize();
         log().hexDump(logger::LogLevel::Trace, "Send data (full message)", std::as_bytes(std::span(data)));
 
         return mqttContext->send(data.data(), data.size());
@@ -293,12 +294,7 @@ namespace iot::mqtt {
             if (!send(packets::Publish(id, topic, message, qoS, false, retain))) {
                 result = {Submission::Status::Rejected};
             } else {
-                log().debug() << "Topic: " << topic;
                 log().hexDump(logger::LogLevel::Trace, "Message", message);
-                log().debug() << "QoS: " << static_cast<uint16_t>(qoS);
-                log().debug() << "PacketIdentifier: " << id;
-                log().debug() << "DUP: " << false;
-                log().debug() << "Retain: " << retain;
 
                 if (id != 0) {
                     ++blockCount(id);
@@ -344,21 +340,16 @@ namespace iot::mqtt {
     bool Mqtt::_onPublish(const iot::mqtt::packets::Publish& publish) {
         bool deliver = true;
 
-        log().debug() << "Topic: " << publish.getTopic();
         if (log().enabled(logger::LogLevel::Trace)) {
             log().hexDump(logger::LogLevel::Trace, "Message", publish.getMessage());
         }
-        log().debug() << "QoS: " << static_cast<uint16_t>(publish.getQoS());
-        log().debug() << "PacketIdentifier: " << publish.getPacketIdentifier();
-        log().debug() << "DUP: " << publish.getDup();
-        log().debug() << "Retain: " << publish.getRetain();
 
         if (publish.getQoS() > 2) {
-            log().error() << "Received invalid QoS: " << publish.getQoS();
+            log().error() << "PUBLISH invalid QoS: " << static_cast<unsigned>(publish.getQoS());
             mqttContext->close();
             deliver = false;
         } else if (publish.getPacketIdentifier() == 0 && publish.getQoS() > 0) {
-            log().error() << "Received QoS > 0 but no PackageIdentifier present";
+            log().error() << "PUBLISH missing packet ID for QoS > 0";
             mqttContext->close();
             deliver = false;
         } else if (publish.getQoS() == 0 && publish.getDup()) {
@@ -388,11 +379,9 @@ namespace iot::mqtt {
     void Mqtt::_onPuback(const packets::Puback& puback) {
         const auto id = puback.getPacketIdentifier();
         if (id == 0) {
-            log().error() << "PackageIdentifier missing";
+            log().error() << "PUBACK missing packet ID";
             mqttContext->close();
         } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
-
             if (auto it = session->outgoingPublishMap.find(id);
                 it != session->outgoingPublishMap.end() && it->second.publish.getQoS() == 1) {
                 session->outgoingPublishMap.erase(it);
@@ -405,11 +394,9 @@ namespace iot::mqtt {
     void Mqtt::_onPubrec(const packets::Pubrec& pubrec) {
         const auto id = pubrec.getPacketIdentifier();
         if (id == 0) {
-            log().error() << "PackageIdentifier missing";
+            log().error() << "PUBREC missing packet ID";
             mqttContext->close();
         } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
-
             if (session->pubrelSequence.contains(id)) {
                 sendPubrel(id);
             } else if (auto it = session->outgoingPublishMap.find(id);
@@ -424,12 +411,9 @@ namespace iot::mqtt {
 
     void Mqtt::_onPubrel(const iot::mqtt::packets::Pubrel& pubrel) {
         if (pubrel.getPacketIdentifier() == 0) {
-            log().error() << "PackageIdentifier missing";
+            log().error() << "PUBREL missing packet ID";
             mqttContext->close();
         } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << pubrel.getPacketIdentifier()
-                          << std::dec;
-
             const uint16_t pid = pubrel.getPacketIdentifier();
 
             if (auto publication = session->incomingPublishMap.extract(pid)) {
@@ -445,11 +429,9 @@ namespace iot::mqtt {
     void Mqtt::_onPubcomp(const packets::Pubcomp& pubcomp) {
         const auto id = pubcomp.getPacketIdentifier();
         if (id == 0) {
-            log().error() << "PackageIdentifier missing";
+            log().error() << "PUBCOMP missing packet ID";
             mqttContext->close();
         } else {
-            log().debug() << "PacketIdentifier: 0x" << std::hex << std::setfill('0') << std::setw(4) << id << std::dec;
-
             if (session->pubrelSequence.erase(id)) {
                 released(id);
                 onPubcomp(pubcomp);
@@ -457,8 +439,44 @@ namespace iot::mqtt {
         }
     }
 
+    void Mqtt::printPacket(const ControlPacket& packet, const char* direction) const {
+        if (log().enabled(logger::LogLevel::Debug)) {
+            auto record = log().debug();
+            record << packet.getName() << ' ' << direction;
+
+            if (const auto* publish = dynamic_cast<const packets::Publish*>(&packet)) {
+                semantic::publishFields(record,
+                                        clientId,
+                                        publish->getTopic(),
+                                        publish->getQoS(),
+                                        publish->getRetain(),
+                                        publish->getDup(),
+                                        publish->getPacketIdentifier());
+            } else {
+                if (!clientId.empty()) {
+                    record << ": client=" << nlohmann::json(clientId);
+                }
+
+                std::optional<uint16_t> id;
+                if (const auto* ack = dynamic_cast<const packets::Puback*>(&packet)) {
+                    id = ack->getPacketIdentifier();
+                } else if (const auto* rec = dynamic_cast<const packets::Pubrec*>(&packet)) {
+                    id = rec->getPacketIdentifier();
+                } else if (const auto* rel = dynamic_cast<const packets::Pubrel*>(&packet)) {
+                    id = rel->getPacketIdentifier();
+                } else if (const auto* comp = dynamic_cast<const packets::Pubcomp*>(&packet)) {
+                    id = comp->getPacketIdentifier();
+                }
+
+                if (id) {
+                    record << "\nPacket ID: 0x" << std::hex << std::setfill('0') << std::setw(4) << *id;
+                }
+            }
+        }
+    }
+
     void Mqtt::printVP(const iot::mqtt::ControlPacket& packet) const {
-        log().debug() << packet.getName() << " received: client=" << clientId;
+        printPacket(packet, "received");
 
         if (log().enabled(logger::LogLevel::Trace)) {
             const auto bytes = packet.serializeVP();
@@ -476,10 +494,8 @@ namespace iot::mqtt {
 
         log().debug() << "Fixed Header: PacketType: 0x" << std::hex << std::setfill('0') << std::setw(2)
                       << static_cast<uint16_t>(fixedHeader.getType()) << " (" << iot::mqtt::mqttPackageName[fixedHeader.getType()] << ")"
-                      << std::dec;
-        log().debug() << "PacketFlags: 0x" << std::hex << std::setfill('0') << std::setw(2) << static_cast<uint16_t>(fixedHeader.getFlags())
-                      << std::dec;
-        log().debug() << "RemainingLength: " << fixedHeader.getRemainingLength();
+                      << "\nPacketFlags: 0x" << std::setw(2) << static_cast<uint16_t>(fixedHeader.getFlags())
+                      << "\nRemainingLength: " << std::dec << fixedHeader.getRemainingLength();
     }
 
     std::string Mqtt::toHexString(const std::vector<char>& data) {
