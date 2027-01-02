@@ -42,7 +42,6 @@
 #include "core/DescriptorEventPublisher.h"
 #include "core/EventLoop.h"
 #include "core/EventMultiplexer.h"
-#include "core/EventReceiver.h"
 #include "core/SNodeC.h"
 #include "core/socket/stream/SocketContextFactory.h"
 #include "core/timer/Timer.h"
@@ -63,7 +62,6 @@
 #include <chrono>
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <functional>
 #include <iostream>
 #include <sys/epoll.h>
 #include <sys/resource.h>

@@ -4,6 +4,9 @@
 #include "ProcessRunner.h"
 #include "TestResult.h"
 
+#include <string>
+#include <vector>
+
 int main() {
     snodec::control::test::TestResult testResult;
 

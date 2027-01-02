@@ -8,7 +8,6 @@
 #include "tests/support/TestResult.h"
 
 #include <cstdint>
-#include <initializer_list>
 #include <list>
 #include <memory>
 #include <nlohmann/json.hpp>

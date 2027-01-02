@@ -16,7 +16,7 @@
 #include <csignal> // IWYU pragma: keep
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <poll.h>
+#include <poll.h> // IWYU pragma: keep  // The select and epoll builds also intercept ppoll.
 #include <string>
 #ifdef __linux__
 #include <sys/epoll.h>
@@ -26,6 +26,8 @@
 #include <type_traits>
 #include <typeinfo>
 #include <unistd.h>
+
+struct timespec;
 
 namespace core::multiplexer::epoll {
     class EventMultiplexer; // IWYU pragma: keep

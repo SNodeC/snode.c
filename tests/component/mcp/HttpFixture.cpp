@@ -40,7 +40,6 @@
  */
 
 #include "Features.h"
-#include "core/socket/State.h"
 #include "core/timer/Timer.h"
 #include "mcp/Types.h"
 #include "mcp/server/Config.h"

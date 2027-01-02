@@ -49,7 +49,7 @@ namespace {
     void queueOpenSslError() {
         ERR_clear_error();
         ERR_new();
-        ERR_set_error(ERR_LIB_SSL, SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE, nullptr);
+        ERR_set_error(ERR_LIB_SSL, SSL_R_SSL_HANDSHAKE_FAILURE, nullptr);
     }
 } // namespace
 

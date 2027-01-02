@@ -68,6 +68,7 @@ include(format)
 include(doxygen)
 include(uninstall)
 include(graphwiz)
+include(src/cmake/iwyu.cmake)
 
 option(BUILD_PACKAGING_TESTS "Build functional tests for distribution packages"
        OFF

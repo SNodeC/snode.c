@@ -75,7 +75,6 @@ include(GetAllTargetsDependencies)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
-include(iwyu)
 
 set(SNODEC_INTREE_BUILD "YES")
 

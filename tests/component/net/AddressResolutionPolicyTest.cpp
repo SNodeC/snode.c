@@ -23,7 +23,6 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <openssl/ssl.h>
-#include <openssl/types.h>
 #include <sys/epoll.h>
 #include <unistd.h>
 #include <utility>
